@@ -1,0 +1,190 @@
+{
+  "date": "2026-12-14",
+  "machine": "Windows 11, AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+  "spec": "DatasetSpec(small_files=2000, folders=20, min_size=1024, max_size=32768, big_file_mib=64, seed=42)",
+  "results": [
+    {
+      "tool": "syncthing",
+      "version": "syncthing v2.2.0 \"Hafnium Hornet\"",
+      "setup": "Two instances, folder type send-receive, default versioning (none). Scans triggered through the REST API instead of the 10 s file watcher delay.",
+      "outcomes": [
+        {
+          "scenario": "1 first sync",
+          "seconds": 192.23,
+          "wire_bytes": 101713036,
+          "converged": true,
+          "correct": true,
+          "detail": "2001 files, 96.1 MiB of data",
+          "error": ""
+        },
+        {
+          "scenario": "2 small edit in big file",
+          "seconds": 46.29,
+          "wire_bytes": 173890,
+          "converged": true,
+          "correct": true,
+          "detail": "4 KiB changed in a 64 MiB file",
+          "error": ""
+        },
+        {
+          "scenario": "3 rename folder",
+          "seconds": 30.97,
+          "wire_bytes": 41801,
+          "converged": true,
+          "correct": true,
+          "detail": "folder holding the 64 MiB file renamed",
+          "error": ""
+        },
+        {
+          "scenario": "4 delete files",
+          "seconds": 13.08,
+          "wire_bytes": 4145,
+          "converged": true,
+          "correct": true,
+          "detail": "0/100 deleted files still recoverable with default settings",
+          "error": ""
+        },
+        {
+          "scenario": "5 conflicting edits",
+          "seconds": 116.37,
+          "wire_bytes": 26915,
+          "converged": true,
+          "correct": true,
+          "detail": "both devices edited file00040.dat while apart. Versions on a: ['a', 'b'], on b: ['a', 'b']. Files on a: ['file00040.dat', 'file00040.sync-conflict-20261214-011448-4IO6U6M.dat']",
+          "error": ""
+        },
+        {
+          "scenario": "6 offline device returns",
+          "seconds": 92.17,
+          "wire_bytes": 485824,
+          "converged": true,
+          "correct": true,
+          "detail": "a added 100 and edited 10 files, b edited 5 and deleted 5 while apart",
+          "error": ""
+        }
+      ]
+    },
+    {
+      "tool": "rclone-bisync",
+      "version": "rclone v1.76.1",
+      "setup": "Each device runs `rclone bisync` against a WebDAV cloud stand-in (rclone serve webdav, vendor=rclone so modtimes and hashes work). One sync round is a, then b, then a again. Default bisync flags.",
+      "outcomes": [
+        {
+          "scenario": "1 first sync",
+          "seconds": 266.55,
+          "wire_bytes": 205640879,
+          "converged": true,
+          "correct": true,
+          "detail": "2001 files, 96.1 MiB of data",
+          "error": ""
+        },
+        {
+          "scenario": "2 small edit in big file",
+          "seconds": 14.27,
+          "wire_bytes": 134433724,
+          "converged": true,
+          "correct": true,
+          "detail": "4 KiB changed in a 64 MiB file",
+          "error": ""
+        },
+        {
+          "scenario": "3 rename folder",
+          "seconds": 13.87,
+          "wire_bytes": 134434508,
+          "converged": true,
+          "correct": true,
+          "detail": "folder holding the 64 MiB file renamed",
+          "error": ""
+        },
+        {
+          "scenario": "4 delete files",
+          "seconds": 14.89,
+          "wire_bytes": 301521,
+          "converged": true,
+          "correct": true,
+          "detail": "0/100 deleted files still recoverable with default settings",
+          "error": ""
+        },
+        {
+          "scenario": "5 conflicting edits",
+          "seconds": 9.19,
+          "wire_bytes": 284756,
+          "converged": true,
+          "correct": true,
+          "detail": "both devices edited file00040.dat while apart. Versions on a: ['a', 'b'], on b: ['a', 'b']. Files on a: ['file00040.dat.conflict1', 'file00040.dat.conflict2']",
+          "error": ""
+        },
+        {
+          "scenario": "6 offline device returns",
+          "seconds": 16.62,
+          "wire_bytes": 1328579,
+          "converged": true,
+          "correct": true,
+          "detail": "a added 100 and edited 10 files, b edited 5 and deleted 5 while apart",
+          "error": ""
+        }
+      ]
+    },
+    {
+      "tool": "unison",
+      "version": "unison version 2.54.0 (ocaml 4.14.3)",
+      "setup": "Client syncs local root a with root b served by `unison -socket` on loopback. Flags: -batch -auto -times. Conflict handling left at its default.",
+      "outcomes": [
+        {
+          "scenario": "1 first sync",
+          "seconds": 6.87,
+          "wire_bytes": 102991113,
+          "converged": true,
+          "correct": true,
+          "detail": "2001 files, 96.1 MiB of data",
+          "error": ""
+        },
+        {
+          "scenario": "2 small edit in big file",
+          "seconds": 1.2,
+          "wire_bytes": 92957,
+          "converged": true,
+          "correct": true,
+          "detail": "4 KiB changed in a 64 MiB file",
+          "error": ""
+        },
+        {
+          "scenario": "3 rename folder",
+          "seconds": 0.8,
+          "wire_bytes": 11546,
+          "converged": true,
+          "correct": true,
+          "detail": "folder holding the 64 MiB file renamed",
+          "error": ""
+        },
+        {
+          "scenario": "4 delete files",
+          "seconds": 0.7,
+          "wire_bytes": 28767,
+          "converged": true,
+          "correct": true,
+          "detail": "0/100 deleted files still recoverable with default settings",
+          "error": ""
+        },
+        {
+          "scenario": "5 conflicting edits",
+          "seconds": 1.54,
+          "wire_bytes": 9453,
+          "converged": false,
+          "correct": false,
+          "detail": "both devices edited file00040.dat while apart. Versions on a: ['a'], on b: ['b']. Files on a: ['file00040.dat']. Tool skipped the conflict and left it for the user",
+          "error": ""
+        },
+        {
+          "scenario": "6 offline device returns",
+          "seconds": 1.15,
+          "wire_bytes": 579382,
+          "converged": true,
+          "correct": true,
+          "detail": "a added 100 and edited 10 files, b edited 5 and deleted 5 while apart",
+          "error": ""
+        }
+      ]
+    }
+  ]
+}
