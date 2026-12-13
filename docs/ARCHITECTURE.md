@@ -1,0 +1,292 @@
+# Syncmax architecture
+
+How Syncmax works inside. The product plan is in
+[plans/syncmax-plan.md](plans/syncmax-plan.md); the reasons behind each choice
+are in [DECISIONS.md](DECISIONS.md); the threat model is in
+[SECURITY.md](SECURITY.md).
+
+Status: design, not built. Claims about libraries carry the labels from
+[research/landscape.md](research/landscape.md) (V verified, A assumed, U unknown).
+
+## One picture
+
+```
+ +-------------------- every device --------------------+
+ |  UI shell (Flutter)      OS integration (native)     |
+ |  tray, phone app         Files on demand, share      |
+ |        |                 sheet, background jobs      |
+ |        +----------+----------+                       |
+ |                   |  FFI (flutter_rust_bridge,       |
+ |                   |       UniFFI for extensions)     |
+ |  +----------------v-----------------------------+    |
+ |  |               syncmax core (Rust)            |    |
+ |  |  fs: watch, scan, safe write                 |    |
+ |  |  chunker -> crypto -> index (SQLite)         |    |
+ |  |  engine: versions, conflicts, history        |    |
+ |  |  net (iroh)          store (OpenDAL)         |    |
+ |  +-------+------------------------+-------------+    |
+ +----------|------------------------|------------------+
+            | QUIC, end-to-end       | encrypted packs and
+            | encrypted              | signed logs only
+            v                        v
+   other devices, direct      any storage the user already has:
+   or via a relay that        Google Drive, OneDrive, Dropbox,
+   sees only ciphertext       S3/R2/B2, WebDAV, SFTP, USB disk
+```
+
+Two ideas carry the design:
+
+1. **Devices sync directly** whenever they can reach each other: LAN first,
+   then hole-punched internet, then a relay.
+2. **A "cloud peer" fills the gaps.** Any storage the user already has becomes
+   an always-on, blind member of the sync group. Devices drop encrypted changes
+   there; others pick them up later. Nobody needs to be online at the same time,
+   and the storage provider never sees a file name or a byte of content.
+
+## Modules
+
+Each module is a Rust crate with one job. Shells never touch the file system
+or network directly; they call the core.
+
+| Crate | Job |
+|---|---|
+| `syncmax-types` | Shared types: ids, file entries, version vectors, events |
+| `syncmax-crypto` | Keys, wrapping, chunk and metadata encryption, signatures |
+| `syncmax-chunker` | Content-defined chunking (FastCDC) and BLAKE3 keyed hashing |
+| `syncmax-index` | SQLite store of file entries, chunks, history, peers |
+| `syncmax-fs` | Watchers, scanner, safe writes, per-OS file name rules |
+| `syncmax-engine` | Sync state machine, conflict rules, history and retention |
+| `syncmax-net` | iroh transport, wire protocol, pairing |
+| `syncmax-store` | Cloud peer: pack and log format on top of OpenDAL |
+| `syncmax-send` | One-off transfers and share links |
+| `syncmax-ffi` | Bindings: flutter_rust_bridge for the app, UniFFI for Swift/Kotlin extensions |
+| `syncmax-daemon`, `syncmax-cli` | Desktop background service and command line |
+
+Outside the core:
+
+| Folder | Job |
+|---|---|
+| `apps/syncmax` | Flutter UI for all five platforms |
+| `platform/android` | Kotlin: WorkManager jobs, DocumentsProvider, share target, notification listener |
+| `platform/apple` | Swift: File Provider extensions (iOS, macOS), background tasks, share extension |
+| `platform/windows` | Rust: Cloud Files API sync root, Explorer context menu |
+| `sim` | Deterministic simulator for the engine (see Testing) |
+| `lab` | Benchmark harness that runs Syncmax and competitors through the same scenarios |
+
+Swapping a piece means swapping one crate. `syncmax-net` and `syncmax-store`
+sit behind traits, so a different transport or storage library can replace
+iroh or OpenDAL without touching the engine.
+
+## Identity, pairing and the "space"
+
+- Each device has an Ed25519 key pair. Its public key is its address on the
+  network (iroh dials by key, not IP (V, iroh 1.0 docs)). The private key lives
+  in the OS key store: DPAPI or Credential Manager on Windows, Keychain on Apple,
+  Android Keystore, Secret Service on Linux.
+- A user's devices form a **space**. A space has a random root key. No account,
+  no email, no server.
+- **Pairing**: the new device shows a QR code (or a 6-word code) holding its
+  public key and a one-time secret. An existing device scans it and both run a
+  PAKE (SPAKE2) over the connection, so a man in the middle cannot join. The
+  existing device then adds a signed "device added" record to the space's
+  membership log and hands over the keys of the folders it shares.
+- **Membership log**: append-only, every entry signed by an existing member.
+  Every device verifies the whole chain, so the cloud peer cannot add a device.
+- **Recovery phrase**: the space root key as 24 words. With the phrase and the
+  cloud peer, a brand-new device can restore everything even if every old device
+  is lost. Without a cloud peer the phrase restores membership only.
+- **Removing a device**: a signed "device removed" record, then new folder keys
+  for future writes. A removed device keeps whatever it already had; no system
+  can take back copies, and the UI says so.
+
+## Data model
+
+A **folder** is the unit of sharing. Each folder has its own random 256-bit key,
+wrapped to each member device with HPKE (RFC 9180).
+
+A **file entry**:
+
+```
+path            relative, normalized to NFC, "/" separators
+kind            file | dir | symlink
+size, mtime     mtime is a hint only, never used to order changes
+mode            portable subset: executable bit, read-only
+chunks          list of (chunk_id, length)
+version         version vector: device_id -> counter
+deleted         tombstone flag, kept until every member has seen it
+origin          device that made this version
+sequence        local, monotonic; lets peers ask "what changed since N"
+```
+
+**Chunks**: FastCDC with min 16 KiB, average 64 KiB, max 256 KiB. Content-defined
+boundaries mean an insert near the start of a file changes only nearby chunks;
+fixed-size blocks (Syncthing's 128 KiB) shift everything after an insert.
+`chunk_id = BLAKE3-keyed(folder_chunk_key, plaintext)`. The key makes ids
+useless to anyone outside the folder, so the cloud cannot test "does this user
+have file X". Dedupe works within a folder.
+
+Sizes above are starting points; spike M1 measures them (see the plan).
+
+## How a change travels
+
+```
+edit on device A
+  -> watcher event (or periodic rescan as backup)
+  -> scanner: size+mtime+inode changed? then chunk and hash
+  -> index: new entry, bump A's counter in the version vector, new sequence
+  -> announce to connected peers ("changes since N")
+  -> append to A's change log on the cloud peer, upload missing chunks in packs
+
+device B receives the entry
+  -> compare version vectors:
+       new dominates old  -> apply
+       old dominates new  -> ignore (stale)
+       concurrent         -> conflict (rules below)
+  -> find needed chunks: local index first (renames and copies cost nothing),
+     then fastest connected peers in parallel, then cloud packs
+  -> write temp file in the same folder, fsync, verify hash
+  -> stash the replaced version in history, then atomic rename over the target
+```
+
+## Never lose a file
+
+These rules are the product's core promise. Each one has a simulator test.
+
+1. **No in-place writes.** Temp file, fsync, verify, atomic rename.
+2. **Everything replaced or deleted goes to history first.** Default retention
+   30 days, capped by a disk budget the user can see. History stores chunks, so
+   keeping old versions of a big file costs only the changed chunks.
+3. **Edit beats delete.** If one device deletes a file another device edited,
+   the edit survives and the user gets a notice.
+4. **Concurrent edits keep both.** The version with the later mtime stays at the
+   path (ties broken by device id). The other becomes
+   `name (conflict, Pixel 9, 2026-12-14 1032).ext` and appears in the Conflicts
+   view with "keep mine / keep theirs / keep both" and a diff for text files.
+   History holds the common ancestor, so a three-way merge for text is possible.
+5. **Mass-change guard.** If one batch would delete or overwrite more than 25%
+   of a folder (or more than 1,000 files), sync pauses for that folder and asks.
+6. **Missing folder is not "everything deleted".** A marker file in the folder
+   root; if the root or marker vanishes (unplugged drive), the folder stops.
+7. **Names that cannot exist on a target OS** (`CON`, trailing dots, `:` on
+   Windows, case-only differences on case-insensitive disks) are held back with
+   a clear message and a rename button, never silently mangled.
+
+## Cloud peer format
+
+The storage needs only list, get, put and delete. No locks, no atomic rename,
+no server code. That is what lets it run on Google Drive or a USB stick.
+
+```
+<space-id>/
+  members/<device-id>/<n>.log            signed membership entries
+  folders/<folder-id>/
+    logs/<device-id>/<first>-<last>.log   change log segments, encrypted and signed
+    snapshots/<device-id>/<seq>.snap      compacted state, written now and then
+    packs/<xx>/<random-id>.pack           many encrypted chunks plus an encrypted index
+    leases/gc.lease                       who may garbage-collect, with an expiry
+```
+
+- **Each device writes only its own files.** Two devices never write the same
+  object, so there are no write races on dumb storage.
+- **Packs** bundle chunks into files of about 8 MiB (restic's idea (A)). The
+  bench showed per-file overhead dominates cloud sync of many small files
+  (see [research/hands-on.md](research/hands-on.md)); packs cut requests by
+  roughly the pack size divided by the average file size.
+- **Garbage collection**: mark and sweep with a lease and a 7-day grace period,
+  so a device that was offline for a week never finds its chunks gone.
+- **Providers**: through OpenDAL (V): S3-compatible (R2, B2, MinIO), WebDAV
+  (Nextcloud, most NAS boxes), Google Drive, OneDrive, Dropbox, SFTP, plus a
+  local or USB folder. Per-provider rate limits and quirks get their own tests
+  in M3.
+
+## Network
+
+- **iroh 1.0** (V): QUIC connections addressed by public key, hole punching, relay
+  fallback; secondary sources report about 90% direct connections (A).
+- **LAN first**: local discovery so two devices on the same Wi-Fi never touch
+  the internet.
+- **Relays**: Syncmax runs its own `iroh-relay` (open source (V)) on a free VM.
+  Relays forward QUIC packets they cannot decrypt.
+- **Wire format**: Protocol Buffers (prost), with a version and capability
+  handshake so old and new versions interoperate.
+- **Transfer**: many chunks in flight over QUIC streams, multi-source pulls when
+  several peers have the data, resumable at chunk granularity.
+- **Rules the user sets**: Wi-Fi only, not on metered networks, only while
+  charging, bandwidth caps. Defaults on phones: Wi-Fi only for big transfers.
+
+## Platforms
+
+| Platform | Background sync | Files on demand | Notes |
+|---|---|---|---|
+| Windows | Daemon as a per-user background process | Cloud Files API placeholders, like OneDrive (A) | First desktop target (the developer's machine) |
+| macOS | Login item daemon | File Provider extension (A) | Needs an Apple developer account to ship |
+| Linux | systemd user service | Full copies first; FUSE later | Flatpak and AppImage |
+| Android | WorkManager jobs, expedited on change; `dataSync` foreground service only for user-started big transfers, because Android 15 caps it at 6 h per 24 h (V) | DocumentsProvider, so Syncmax folders appear in the system file picker (A) | Use Storage Access Framework, not "all files access", to stay inside Play policy (A) |
+| iOS | No continuous background. BGProcessingTask while charging, background URLSession for uploads (A) | File Provider (replicated) extension; forum reports a ~20 MB memory cap in the extension (A, [forum](https://developer.apple.com/forums/thread/804378)) | The cloud peer matters most here: the phone uploads when iOS lets it, others pick up later |
+
+## Quick send
+
+- **To your own device**: share sheet or right-click, "Send to Laptop". Goes
+  straight over iroh, LAN speed when nearby, resumable, lands in an Inbox folder.
+- **To anyone**: Syncmax makes a link. The file is encrypted, uploaded to the
+  user's cloud peer (or a small temporary store), and the key sits in the URL
+  fragment (`#...`), which browsers never send to the server. The recipient's
+  browser decrypts it. No app needed.
+- **Nearby non-Syncmax devices**: hand off to the OS share sheet (Quick Share,
+  AirDrop). Syncmax does not try to speak those protocols.
+
+## Device link (later milestone)
+
+Built on the same paired connection: clipboard sync (opt-in), Android
+notifications on the desktop, browse the phone's storage from the PC (Sefirah's
+best idea), ring my phone, media controls. iOS allows much less here (no
+notification mirroring, limited background clipboard (A)); the UI shows only
+what each pair of devices can actually do.
+
+## Performance targets
+
+Measured with the `lab` bench on the fixed dataset (2,000 small files, one
+64 MiB file). Competitor numbers come from
+[research/hands-on.md](research/hands-on.md).
+
+| Scenario | Target |
+|---|---|
+| First sync, LAN | Within 1.5x of the fastest tool measured (Unison, 6.9 s) |
+| 4 KiB edit in 64 MiB file | Under 200 KB on the wire, peer or cloud path (rclone: 134 MB) |
+| Folder rename | Under 50 KB on the wire, no re-transfer |
+| Deletes | 100% recoverable for 30 days by default |
+| Conflicting edits | Both versions kept on every device, converged, shown in UI |
+| Offline device returns | Converged within 5 s of reconnecting on LAN |
+| Idle | Near zero CPU; no polling loops |
+| Scale | 1 million files per folder; desktop core under 200 MB RAM at that size; iOS extension under 15 MB |
+
+## Testing
+
+- **Deterministic simulator** (`sim`): many devices, a cloud peer and a network
+  run in one thread with a seeded clock and random partitions, crashes, clock
+  skew and slow disks. After every run it checks the invariants: all devices
+  converge, no version that ever existed is unrecoverable within retention, no
+  device applies a change it cannot verify. Millions of seeds run in CI.
+  Same approach as FoundationDB and TigerBeetle (A).
+- **Property tests** (proptest) for the chunker, version vectors and conflict
+  rules.
+- **Fuzzing** (cargo-fuzz) for every decoder of untrusted input: wire messages,
+  packs, logs.
+- **Crash tests**: kill the process mid-write in a loop, then check the folder
+  and index agree.
+- **Lab bench**: the harness in `lab/` grows a Syncmax adapter and runs it next
+  to Syncthing, rclone and Unison on every release.
+- **Platform matrix in CI**: Windows, macOS, Linux builds and tests; Android
+  emulator; iOS simulator.
+
+## Versioning and upgrades
+
+The wire protocol, the index schema and the cloud format each carry a version.
+Devices negotiate the highest common protocol. Index migrations run at start.
+A new cloud format version is written only after every member device supports
+it.
+
+App updates: stores handle Android and iOS. On desktop the app checks a signed
+release feed (GitHub Releases) and installs signed builds only; a device that
+falls behind the space's protocol version keeps syncing read-only and says
+"update to keep editing" rather than stopping.

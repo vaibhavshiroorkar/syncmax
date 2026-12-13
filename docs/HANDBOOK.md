@@ -1,0 +1,84 @@
+# Syncmax handbook
+
+The entry point. What the project is, how its parts fit, where things live and
+how to run and release it. Other docs hold the details; this one links to them.
+
+## What Syncmax is
+
+A planned open-source app that does three jobs in one, on Windows, macOS,
+Linux, Android and iOS:
+
+1. Keep folders the same on all your devices.
+2. Send a file to any device in one tap.
+3. Make the phone and the computer feel like one system.
+
+Devices sync directly. Any storage you already have (Drive, OneDrive, Dropbox,
+S3, a NAS) can join as an encrypted "cloud peer", so devices never need to be
+online together and the storage never sees your files.
+
+**Where it stands**: research, a benchmark of existing tools, and the plan are
+done (v0.1.0). No app code yet. Next: the M1 spikes in
+[PENDING.md](PENDING.md).
+
+## Read in this order
+
+| Doc | What it holds |
+|---|---|
+| [plans/syncmax-plan.md](plans/syncmax-plan.md) | Goal, users, how Syncmax beats each competitor, milestones, risks |
+| [research/landscape.md](research/landscape.md) | About 55 existing apps in 10 kinds, and the gaps they leave |
+| [research/hands-on.md](research/hands-on.md) | What happened when we ran Syncthing, rclone and Unison |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How Syncmax works: modules, data model, cloud peer, platforms |
+| [DECISIONS.md](DECISIONS.md) | Every major choice, the options compared, and why |
+| [SECURITY.md](SECURITY.md) | Threat model and countermeasures |
+| [PENDING.md](PENDING.md) | Open work and questions |
+| [CHANGELOG.md](CHANGELOG.md) | Finished work by version |
+
+## How the parts fit
+
+Today the repo has one runnable part, the bench in `lab/`. The planned layout
+for the app is in [ARCHITECTURE.md](ARCHITECTURE.md), "Modules".
+
+```
+syncmax/
+  README.md, CLAUDE.md
+  docs/              the documents above
+  lab/
+    syncbench/       bench harness (Python, stdlib only)
+      tree.py        seeded test data, snapshots, recovery search
+      proxy.py       loopback TCP proxy that counts bytes
+      scenarios.py   the six scenarios and their checks
+      tools/         one adapter per tool under test
+    tests/           unit tests for the harness
+    results/         committed bench results (JSON and Markdown)
+    .work/           scratch data, ignored by git
+```
+
+## Run and test
+
+One command each, from the repo root in PowerShell:
+
+```powershell
+cd lab; uv run python -m syncbench
+```
+
+```powershell
+cd lab; uv run pytest; uv run ruff check .
+```
+
+The bench needs Syncthing, rclone and Unison on PATH. See
+[../CLAUDE.md](../CLAUDE.md) for the PATH line and other quirks.
+
+## Release
+
+Semantic versions; `0.x` until the first real delivery. To end a stage: rename
+the Unreleased section of [CHANGELOG.md](CHANGELOG.md) to the version and date,
+set the same version in `lab/pyproject.toml` (and in the Rust workspace once it
+exists), commit, and tag `vX.Y.Z`. There is no remote yet, so nothing is pushed.
+
+## Mistakes log
+
+| Date | What went wrong | How it was caught | Cost | Fix |
+|---|---|---|---|---|
+| 2026-12-14 | Unison not on PATH after its winget install; the bench crashed after Syncthing and rclone had run, and their results were lost because the report was written only at the end | First smoke run | One rerun | Bench checks every tool before starting and writes results after each tool. PATH line in CLAUDE.md |
+| 2026-12-14 | Syncthing's scan API blocks until the scan ends; on the full dataset the call timed out and crashed the run | First and second full runs | Two reruns, about 15 minutes | Scans run in a thread; an API timeout counts as "busy". Noted in CLAUDE.md |
+| 2026-12-14 | Unison's unresolved conflict in scenario 5 made scenario 6 fail too, so one weakness was counted twice | Reading the smoke results | Minutes | Harness resolves leftover conflicts by hand, untimed, after scenario 5 |
