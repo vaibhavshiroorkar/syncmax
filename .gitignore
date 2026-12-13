@@ -1,0 +1,24 @@
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Lab scratch data: generated datasets, tool homes, logs. Results live in lab/results/.
+lab/.work/
+
+# Rust (future core)
+target/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

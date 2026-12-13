@@ -1,0 +1,24 @@
+[project]
+name = "syncbench"
+version = "0.1.0"
+description = "Hands-on benchmark of existing sync tools, used to shape Syncmax"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+# go_offline and go_online are optional hooks: empty on purpose for on-demand tools.
+ignore = ["B027"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
