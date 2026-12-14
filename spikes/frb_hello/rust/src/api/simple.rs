@@ -43,7 +43,10 @@ pub fn chunk_bench(mib: u32) -> ChunkBench {
     let start = Instant::now();
     let mut chunks = 0u32;
     for c in fastcdc::v2020::FastCDC::new(&data, 8 * 1024, 32 * 1024, 128 * 1024) {
-        std::hint::black_box(blake3::keyed_hash(&key, &data[c.offset..c.offset + c.length]));
+        std::hint::black_box(blake3::keyed_hash(
+            &key,
+            &data[c.offset..c.offset + c.length],
+        ));
         chunks += 1;
     }
     let secs = start.elapsed().as_secs_f64();
