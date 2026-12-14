@@ -21,7 +21,7 @@ ARCHITECTURE targets met (or the gaps recorded), and the simulator runs many
 seeds without breaking a never-lose-data rule. Windows only; Android joins
 in M4 (D14).
 
-- [ ] 1. Workspace, `syncmax-types`, `syncmax-chunker`.
+- [x] 1. Workspace, `syncmax-types`, `syncmax-chunker`.
 - [ ] 2. `syncmax-fs`: Fs trait, safe write, names, marker, MemFs with audit.
 - [ ] 3. `syncmax-index`: SQLite schema.
 - [ ] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.

@@ -117,7 +117,7 @@ unsynced data lost), clock skew, and user edits racing the engine.
 Each step ends with a check that runs in `scripts/ci_local.sh` or a recorded
 result. Tick a box only when its check passed.
 
-- [ ] 1. Workspace (`crates/`, `sim/`), `syncmax-types` (ids, version
+- [x] 1. Workspace (`crates/`, `sim/`), `syncmax-types` (ids, version
       vectors with property tests, file entries) and `syncmax-chunker`
       (streaming FastCDC 8/32/128 KiB with keyed BLAKE3, splice maths, reused
       from `spikes/chunker`). Check: tests, including flat memory on a large

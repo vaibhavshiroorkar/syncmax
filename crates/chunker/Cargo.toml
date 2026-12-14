@@ -1,0 +1,19 @@
+[package]
+name = "syncmax-chunker"
+description = "Content-defined chunking (FastCDC) with keyed BLAKE3 chunk ids, and chunk-list splices"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+syncmax-types.workspace = true
+blake3.workspace = true
+fastcdc.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

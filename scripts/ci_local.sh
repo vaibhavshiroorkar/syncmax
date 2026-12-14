@@ -10,6 +10,11 @@ step() { printf '\n== %s\n' "$*"; }
 step "lab: ruff check and pytest"
 (cd lab && uv run --locked ruff check . && uv run --locked pytest -q)
 
+step "workspace: fmt, clippy, test"
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+cargo test --workspace --locked --quiet
+
 for crate in spikes/chunker spikes/storage spikes/frb_hello/rust spikes/ios_fileprovider/core; do
   step "$crate: fmt, clippy, test"
   cargo fmt --manifest-path "$crate/Cargo.toml" --check

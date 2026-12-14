@@ -1,0 +1,34 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "sim"]
+# Spikes are throwaway crates with their own lockfiles.
+exclude = ["spikes"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MPL-2.0"
+publish = false
+
+[workspace.dependencies]
+syncmax-types = { path = "crates/types" }
+syncmax-chunker = { path = "crates/chunker" }
+syncmax-fs = { path = "crates/fs" }
+syncmax-index = { path = "crates/index" }
+syncmax-engine = { path = "crates/engine" }
+syncmax-crypto = { path = "crates/crypto" }
+syncmax-net = { path = "crates/net" }
+blake3 = "1.8.9"
+fastcdc = "5.0.0"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+prost = "0.14.6"
+rand = "0.9"
+thiserror = "2"
+proptest = "1.12.0"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[profile.release]
+debug = 1
