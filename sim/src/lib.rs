@@ -194,8 +194,8 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
         );
     }
     // Faults stop before settling: crashes armed but not fired are disarmed.
-    for d in 0..w.devices.len() {
-        w.devices[d].fs.disarm_crash();
+    for dev in &mut w.devices {
+        dev.fs.disarm_crash();
     }
     w.corrupt_rate = 0.0;
     let settled = w.settle(true);

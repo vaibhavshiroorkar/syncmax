@@ -253,8 +253,8 @@ impl World {
     /// Returns false if it did not settle within the round limit.
     pub fn settle(&mut self, approve_guard: bool) -> bool {
         let n = self.devices.len();
-        for d in 0..n {
-            self.devices[d].fs.set_unplugged(false);
+        for dev in &mut self.devices {
+            dev.fs.set_unplugged(false);
         }
         for i in 0..n {
             for j in i + 1..n {
