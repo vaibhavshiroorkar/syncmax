@@ -155,23 +155,7 @@ fn random_step(w: &mut World, c: &Contents, p: &Params) {
 
 /// Run one seed to the end and check the invariants.
 pub fn run_seed(seed: u64, p: &Params) -> Report {
-    let mut w = World::new(seed, p.devices);
-    w.corrupt_rate = p.corrupt_rate;
-    let c = Contents::new(&mut w);
-    for step in 0..p.steps {
-        random_step(&mut w, &c, p);
-        let bad = w.link_mismatches();
-        assert!(
-            bad.is_empty(),
-            "seed {seed} step {step}: links {bad:?} up but engines disagree"
-        );
-    }
-    // Faults stop before settling: crashes armed but not fired are disarmed.
-    for d in 0..w.devices.len() {
-        w.devices[d].fs.disarm_crash();
-    }
-    w.corrupt_rate = 0.0;
-    let settled = w.settle(true);
+    let (w, settled) = run_seed_world(seed, p);
     let mut problems = check::all(&w);
     if !settled {
         let n = w.devices.len();
@@ -193,4 +177,27 @@ pub fn run_seed(seed: u64, p: &Params) -> Report {
         settled,
         problems,
     }
+}
+
+/// Run one seed's random phase and settle; returns the world for a replay
+/// to inspect, and whether it settled.
+pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
+    let mut w = World::new(seed, p.devices);
+    w.corrupt_rate = p.corrupt_rate;
+    let c = Contents::new(&mut w);
+    for step in 0..p.steps {
+        random_step(&mut w, &c, p);
+        let bad = w.link_mismatches();
+        assert!(
+            bad.is_empty(),
+            "seed {seed} step {step}: links {bad:?} up but engines disagree"
+        );
+    }
+    // Faults stop before settling: crashes armed but not fired are disarmed.
+    for d in 0..w.devices.len() {
+        w.devices[d].fs.disarm_crash();
+    }
+    w.corrupt_rate = 0.0;
+    let settled = w.settle(true);
+    (w, settled)
 }

@@ -4,6 +4,10 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M2 item 5b: files set aside after a peer answered "missing" for their
+  chunks now converge. The set-aside is keyed by the exact version, not
+  the path, and a set-aside file is fetched from another connected peer
+  that has not answered "missing". Seeds 0 to 19999 then all pass in release (V, 2026-12-14, `--seeds 20000`: 978 s at 20 seeds/s on 12 threads, 50,097 crashes and 253 corrupted chunks injected).
 - M2 step 5: `syncmax-engine`, the sans-IO sync engine: scan, index
   exchange with chunk-list splices, decide at apply time, conflict copies,
   edit beats delete, whole-file history with restore and pruning, the

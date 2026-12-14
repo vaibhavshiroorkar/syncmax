@@ -10,7 +10,7 @@ use syncmax_index::{Delta, FileRow, NeedRow};
 use syncmax_types::{ChunkRef, Entry, Mtime, VersionVector, time::utc_parts};
 
 use crate::decide::{Action, Ctx, decide};
-use crate::fetch::MAX_JOBS;
+use crate::fetch::{MAX_JOBS, Want};
 use crate::{Engine, Result};
 
 const APPLY_BATCH: usize = 512;
@@ -79,7 +79,7 @@ impl<F: Fs> Engine<F> {
         }
         for need in self.ix.needs(APPLY_BATCH)? {
             let path = need.entry.path.clone();
-            if self.fetch.jobs.contains_key(&path) || self.fetch.stalled.contains(&path) {
+            if self.fetch.jobs.contains_key(&path) {
                 continue;
             }
             if !need.entry.deleted
@@ -96,9 +96,12 @@ impl<F: Fs> Engine<F> {
                 Action::Meta(e) => self.apply_meta(&need, local.as_ref(), &e)?,
                 Action::Delete(e) => self.apply_delete(&need, local.as_ref(), &e, now)?,
                 action => {
+                    let Some(from) = self.fetch_from(&need) else {
+                        continue;
+                    };
                     if need.has_list && self.fetch.jobs.len() < MAX_JOBS {
-                        let online = self.peers.get(&need.peer).is_some_and(|p| p.sent.is_some());
-                        self.start_job(need.id, &path, need.peer, action)?;
+                        let online = self.peers.get(&from).is_some_and(|p| p.sent.is_some());
+                        self.start_job(need.id, Want::of(&need.entry), &path, from, action)?;
                         let job = &self.fetch.jobs[&path];
                         if job.missing > 0 && !online {
                             self.abort_job(&path)?;
@@ -118,6 +121,26 @@ impl<F: Fs> Engine<F> {
             self.complete(&path, now)?;
         }
         Ok(())
+    }
+
+    /// The peer to fetch a need's chunks from: the one that announced it,
+    /// or, once peers have answered "missing", a connected peer not yet
+    /// asked. Chunks go by id, so any peer that holds them can serve. None
+    /// means every connected peer was asked: wait for an index batch.
+    fn fetch_from(&mut self, need: &NeedRow) -> Option<syncmax_types::DeviceId> {
+        let path = &need.entry.path;
+        let Some(stall) = self.fetch.stalled.get(path) else {
+            return Some(need.peer);
+        };
+        if stall.want != Want::of(&need.entry) {
+            // Set aside for an older version (simulator seed 16021).
+            self.fetch.stalled.remove(path);
+            return Some(need.peer);
+        }
+        self.peers
+            .iter()
+            .find(|(d, p)| p.sent.is_some() && !stall.tried.contains(d))
+            .map(|(d, _)| *d)
     }
 
     fn windows_problem(&self, path: &str) -> Result<Option<String>> {

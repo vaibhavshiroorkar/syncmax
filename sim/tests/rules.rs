@@ -288,3 +288,61 @@ fn crash_during_disconnect_keeps_links_whole() {
         assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
     }
 }
+
+/// Seeds 10741, 14884, 16021, 17050 and 18205: a peer answered "missing"
+/// for a file's chunks, the device set the file aside until that peer's
+/// index moved on, and once the world settled it never did (PENDING M2 5b).
+#[test]
+fn set_aside_files_retry_and_converge() {
+    let mut failed = Vec::new();
+    for seed in [10741, 14884, 16021, 17050, 18205] {
+        let r = syncmax_sim::run_seed(seed, &syncmax_sim::Params::default());
+        if !r.problems.is_empty() {
+            failed.push((seed, r.problems));
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// Poll every device and deliver every frame, `rounds` times, with no scans.
+fn pump(w: &mut World, rounds: usize) {
+    let n = w.devices.len();
+    for _ in 0..rounds {
+        w.advance(1_000_000);
+        for d in 0..n {
+            w.poll(d);
+        }
+        while w.queued() > 0 {
+            for i in 0..n {
+                for j in 0..n {
+                    if i != j {
+                        while w.deliver(i, j) {}
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// d1 announced `f` to d2, then lost it from disk before scanning, so it
+/// answers "missing". d0 still holds `f`: d2 must fetch it from d0 instead
+/// of waiting for d1 to rescan.
+#[test]
+fn set_aside_file_is_fetched_from_another_peer() {
+    let mut w = world(3);
+    let data = noise(7, 200_000);
+    w.write(0, "f.bin", &data);
+    w.scan(0);
+    w.set_link(0, 1, true);
+    pump(&mut w, 10);
+    assert_eq!(files(&w, 1).get("f.bin"), Some(&data));
+
+    w.devices[1].fs.user_delete("f.bin");
+    w.set_link(1, 2, true);
+    pump(&mut w, 10);
+    assert!(files(&w, 2).is_empty(), "d1 cannot serve f.bin");
+
+    w.set_link(0, 2, true);
+    pump(&mut w, 10);
+    assert_eq!(files(&w, 2).get("f.bin"), Some(&data));
+}

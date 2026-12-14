@@ -34,17 +34,6 @@ in M4 (D14).
       with spake2 0.4.0) and `syncmax-net` (iroh endpoint with relays off,
       static loopback addresses, length-prefixed frames on one stream per
       peer). n0's public relays stay off until the user OKs them (spike a).
-- [ ] 5b. Stalled needs never clear (I1, convergence). Seeds 2000 to
-      19999 ran 2026-12-14: 5 of 18,000 failed (10741, 14884, 16021, 17050,
-      18205), 832 s at 22 seeds/s (V, `--start 2000 --seeds 18000`). All
-      five end with needs in `fetch.stalled`: a peer answered "missing" for
-      chunks, the need was parked until that peer's index moves on, and it
-      never does once the world settles. No I2 to I5 break, so no data is
-      lost; the files just do not converge. Next: replay seed 16021 (one
-      file, `h.doc`), find why the announcing peer lacks the chunks (likely
-      it replaced or lost the file after announcing), then make a stalled
-      need retry from another peer or after a rescan. Add the five seeds to
-      the regression test in `sim/tests/rules.rs` first.
 - [ ] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
 - [ ] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
 - [ ] 9. Long simulator run; DECISIONS D15 and the other docs.

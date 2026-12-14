@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::io::{self, SeekFrom};
 
 use syncmax_fs::{Fs, ReadSeek, TempFile};
-use syncmax_types::{ChunkId, ChunkRef, DeviceId};
+use syncmax_types::{ChunkId, ChunkRef, DeviceId, VersionVector};
 
 use crate::decide::Action;
 use crate::wire::{ChunkData, Chunks, Frame, GetChunks, Kind, hash32};
@@ -22,8 +22,33 @@ const MAX_OUT: u64 = 16 << 20;
 /// Chunks per request.
 const PER_REQUEST: usize = 32;
 
+/// The exact version a job or a set-aside is for. A path alone is not
+/// enough: a newer need can take the path while an old answer is in flight.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Want {
+    pub version: VersionVector,
+    pub list_hash: [u8; 32],
+}
+
+impl Want {
+    pub fn of(e: &syncmax_types::Entry) -> Self {
+        Self {
+            version: e.version.clone(),
+            list_hash: e.list_hash,
+        }
+    }
+}
+
+/// A need set aside because peers answered "missing" for its chunks.
+pub(crate) struct Stall {
+    pub want: Want,
+    /// Peers that answered "missing" for this version.
+    pub tried: BTreeSet<DeviceId>,
+}
+
 pub(crate) struct Job {
     pub need_id: i64,
+    pub want: Want,
     pub peer: DeviceId,
     pub action: Action,
     pub list: Vec<ChunkRef>,
@@ -46,9 +71,10 @@ pub(crate) struct Fetch {
     requests: BTreeMap<u64, (DeviceId, Vec<(ChunkId, u32)>)>,
     bytes_out: u64,
     next_req: u64,
-    /// Need paths whose chunks the peer reported missing; skipped until the
-    /// peer's index moves on.
-    pub stalled: BTreeSet<String>,
+    /// Needs whose chunks a peer reported missing, by path. The executor
+    /// retries each from a connected peer not yet tried; when none is left,
+    /// it waits for the next index batch, which clears the set.
+    pub stalled: BTreeMap<String, Stall>,
 }
 
 impl Fetch {
@@ -67,12 +93,27 @@ impl Fetch {
             self.queue.values().map(|q| q.len()).sum::<usize>(),
             self.requests.len(),
             self.bytes_out,
-            self.stalled
+            self.stalled.keys().collect::<Vec<_>>()
         )
     }
 
     pub fn busy(&self) -> bool {
         !self.jobs.is_empty()
+    }
+
+    /// Record that `peer` lacks chunks of `want` at `path`.
+    fn set_aside(&mut self, path: String, want: Want, peer: DeviceId) {
+        let stall = self.stalled.entry(path).or_insert_with(|| Stall {
+            want: want.clone(),
+            tried: BTreeSet::new(),
+        });
+        if stall.want != want {
+            *stall = Stall {
+                want,
+                tried: BTreeSet::new(),
+            };
+        }
+        stall.tried.insert(peer);
     }
 
     /// Forget everything in flight with `peer` (it disconnected).
@@ -244,6 +285,7 @@ impl<F: Fs> Engine<F> {
     pub(crate) fn start_job(
         &mut self,
         need_id: i64,
+        want: Want,
         path: &str,
         peer: DeviceId,
         action: Action,
@@ -274,6 +316,7 @@ impl<F: Fs> Engine<F> {
             path.to_string(),
             Job {
                 need_id,
+                want,
                 peer,
                 action,
                 list,
@@ -334,8 +377,9 @@ impl<F: Fs> Engine<F> {
                     .map(|w| w.iter().map(|(p, _)| p.clone()).collect())
                     .unwrap_or_default();
                 for p in paths {
-                    self.abort_job(&p)?;
-                    self.fetch.stalled.insert(p);
+                    if let Some(want) = self.abort_job(&p)? {
+                        self.fetch.set_aside(p, want, peer);
+                    }
                 }
                 continue;
             }
@@ -371,13 +415,14 @@ impl<F: Fs> Engine<F> {
         }
     }
 
-    /// Drop a job and delete its temp file.
-    pub(crate) fn abort_job(&mut self, path: &str) -> Result<()> {
-        if let Some(job) = self.fetch.take_job(path) {
-            drop(job.file);
-            self.remove_temp(&job.temp)?;
-        }
-        Ok(())
+    /// Drop a job and delete its temp file. Returns what the job was for.
+    pub(crate) fn abort_job(&mut self, path: &str) -> Result<Option<Want>> {
+        let Some(job) = self.fetch.take_job(path) else {
+            return Ok(None);
+        };
+        drop(job.file);
+        self.remove_temp(&job.temp)?;
+        Ok(Some(job.want))
     }
 
     pub(crate) fn remove_temp(&self, temp: &str) -> Result<()> {
