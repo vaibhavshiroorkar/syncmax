@@ -7,3 +7,5 @@ mod version;
 pub use entry::{ChunkRef, Entry, Mtime};
 pub use ids::{ChunkId, DeviceId, FolderId, ParseIdError};
 pub use version::{Order, VersionVector};
+
+pub mod time;

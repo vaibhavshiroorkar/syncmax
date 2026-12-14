@@ -1,0 +1,290 @@
+//! The real file system, rooted at one folder.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use rand::Rng;
+use syncmax_types::Mtime;
+
+use crate::{FileMeta, Fs, MARKER, META_DIR, ReadSeek, TMP_DIR, TempFile, is_owned, names, refuse};
+
+pub struct StdFs {
+    root: PathBuf,
+}
+
+impl StdFs {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Absolute path for a folder-relative one. Every path goes through
+    /// here, so an unsafe one can never reach the OS.
+    fn abs(&self, rel: &str) -> io::Result<PathBuf> {
+        let meta = rel == META_DIR || rel.starts_with(concat!(".syncmax", "/"));
+        if !meta {
+            names::check_safe(rel)
+                .map_err(|p| io::Error::new(io::ErrorKind::InvalidInput, format!("{rel}: {p}")))?;
+        }
+        if cfg!(windows) && rel.contains(['\\', ':']) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("{rel}: separator or stream character"),
+            ));
+        }
+        let mut out = self.root.clone();
+        out.extend(rel.split('/'));
+        Ok(out)
+    }
+
+    fn walk_dir(&self, dir: &Path, rel: &str, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
+        for item in fs::read_dir(dir)? {
+            let item = item?;
+            let name = item.file_name();
+            let Some(name) = name.to_str() else {
+                // Not valid Unicode: cannot be named on the wire. Skip it
+                // loudly rather than mangle it.
+                eprintln!("syncmax: skipping non-Unicode name in {}", dir.display());
+                continue;
+            };
+            let child = if rel.is_empty() {
+                name.to_string()
+            } else {
+                format!("{rel}/{name}")
+            };
+            if child == META_DIR {
+                continue;
+            }
+            let kind = item.file_type()?;
+            if kind.is_dir() {
+                self.walk_dir(&item.path(), &child, visit)?;
+            } else if kind.is_file() {
+                let md = item.metadata()?;
+                visit(FileMeta {
+                    path: child,
+                    size: md.len(),
+                    mtime: to_mtime(md.modified()?),
+                });
+            }
+            // Symlinks are not synced in M2 (plan non-goal).
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn to_mtime(t: SystemTime) -> Mtime {
+    match t.duration_since(UNIX_EPOCH) {
+        Ok(d) => d.as_nanos() as i64,
+        Err(e) => -(e.duration().as_nanos() as i64),
+    }
+}
+
+fn from_mtime(m: Mtime) -> SystemTime {
+    if m >= 0 {
+        UNIX_EPOCH + Duration::from_nanos(m as u64)
+    } else {
+        UNIX_EPOCH - Duration::from_nanos(m.unsigned_abs())
+    }
+}
+
+struct StdTemp(File);
+
+impl TempFile for StdTemp {
+    fn write_at(&mut self, offset: u64, data: &[u8]) -> io::Result<()> {
+        self.0.seek(SeekFrom::Start(offset))?;
+        self.0.write_all(data)
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        self.0.sync_all()
+    }
+}
+
+impl Fs for StdFs {
+    fn marker_matches(&self, expected: &str) -> io::Result<bool> {
+        match fs::read_to_string(self.abs(MARKER)?) {
+            Ok(text) => Ok(text.trim() == expected),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn write_marker(&self, text: &str) -> io::Result<()> {
+        let path = self.abs(MARKER)?;
+        fs::create_dir_all(path.parent().expect("marker has a parent"))?;
+        let mut f = File::create(&path)?;
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    }
+
+    fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
+        self.walk_dir(&self.root, "", visit)
+    }
+
+    fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {
+        match fs::metadata(self.abs(path)?) {
+            Ok(md) if md.is_file() => Ok(Some(FileMeta {
+                path: path.to_string(),
+                size: md.len(),
+                mtime: to_mtime(md.modified()?),
+            })),
+            Ok(_) => Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn open_read(&self, path: &str) -> io::Result<Box<dyn ReadSeek>> {
+        Ok(Box::new(io::BufReader::with_capacity(
+            256 * 1024,
+            File::open(self.abs(path)?)?,
+        )))
+    }
+
+    fn create_temp(&self) -> io::Result<(String, Box<dyn TempFile>)> {
+        fs::create_dir_all(self.abs(TMP_DIR)?)?;
+        let name = format!("{TMP_DIR}/{:016x}.tmp", rand::rng().random::<u64>());
+        let file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(self.abs(&name)?)?;
+        Ok((name, Box::new(StdTemp(file))))
+    }
+
+    fn rename_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        let (src, dst) = (self.abs(from)?, self.abs(to)?);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        // std::fs::rename replaces an existing target. A hard link fails if
+        // the target exists, atomically, so link then unlink never replaces.
+        match fs::hard_link(&src, &dst) {
+            Ok(()) => fs::remove_file(&src),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+            Err(e) => {
+                // File systems without hard links (FAT, exFAT). Check, then
+                // rename: a file created in between could be replaced, so log.
+                eprintln!("syncmax: hard link failed ({e}); falling back to check and rename");
+                if dst.exists() {
+                    return Err(io::Error::new(io::ErrorKind::AlreadyExists, to.to_string()));
+                }
+                fs::rename(&src, &dst)
+            }
+        }
+    }
+
+    fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()> {
+        OpenOptions::new()
+            .write(true)
+            .open(self.abs(path)?)?
+            .set_modified(from_mtime(mtime))
+    }
+
+    fn remove_owned(&self, path: &str) -> io::Result<()> {
+        if !is_owned(path) {
+            return Err(refuse(path));
+        }
+        fs::remove_file(self.abs(path)?)
+    }
+
+    fn clear_tmp(&self) -> io::Result<()> {
+        match fs::remove_dir_all(self.abs(TMP_DIR)?) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
+        let mut rel = path;
+        while let Some((parent, _)) = rel.rsplit_once('/') {
+            match fs::remove_dir(self.abs(parent)?) {
+                Ok(()) => rel = parent,
+                // Not empty, or already gone: stop.
+                Err(_) => break,
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    fn setup() -> (tempfile::TempDir, StdFs) {
+        let dir = tempfile::tempdir().unwrap();
+        let fs = StdFs::new(dir.path());
+        (dir, fs)
+    }
+
+    fn write_user(fs: &StdFs, rel: &str, data: &[u8]) {
+        let p = fs.abs(rel).unwrap();
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        fs::write(p, data).unwrap();
+    }
+
+    #[test]
+    fn temp_then_rename_without_replacing() {
+        let (_d, fs) = setup();
+        let (tmp, mut f) = fs.create_temp().unwrap();
+        f.write_at(3, b"def").unwrap();
+        f.write_at(0, b"abc").unwrap();
+        f.sync().unwrap();
+        drop(f);
+        write_user(&fs, "x/target", b"old");
+        let err = fs.rename_noreplace(&tmp, "x/target").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        fs.rename_noreplace(&tmp, "x/new").unwrap();
+        let mut got = String::new();
+        fs.open_read("x/new")
+            .unwrap()
+            .read_to_string(&mut got)
+            .unwrap();
+        assert_eq!(got, "abcdef");
+        assert_eq!(fs::read(fs.abs("x/target").unwrap()).unwrap(), b"old");
+    }
+
+    #[test]
+    fn walk_skips_meta_and_sees_nested_files() {
+        let (_d, fs) = setup();
+        write_user(&fs, "a/b/c.txt", b"1");
+        write_user(&fs, "top", b"22");
+        fs.write_marker("id").unwrap();
+        let mut seen = Vec::new();
+        fs.walk(&mut |m| seen.push((m.path, m.size))).unwrap();
+        seen.sort();
+        assert_eq!(seen, [("a/b/c.txt".into(), 1), ("top".into(), 2)]);
+        assert!(fs.marker_matches("id").unwrap());
+        assert!(!fs.marker_matches("other").unwrap());
+    }
+
+    #[test]
+    fn refuses_unsafe_and_user_removals() {
+        let (_d, fs) = setup();
+        write_user(&fs, "keep", b"1");
+        assert!(fs.remove_owned("keep").is_err());
+        assert!(fs.stat("../outside").is_err());
+        assert!(fs.open_read("a/../../x").is_err());
+    }
+
+    #[test]
+    fn mtime_round_trips_and_empty_dirs_prune() {
+        let (_d, fs) = setup();
+        write_user(&fs, "d1/d2/f", b"1");
+        fs.set_mtime("d1/d2/f", 1_700_000_000_123_456_700).unwrap();
+        assert_eq!(
+            fs.stat("d1/d2/f").unwrap().unwrap().mtime,
+            1_700_000_000_123_456_700
+        );
+        fs.rename_noreplace("d1/d2/f", ".syncmax/history/f")
+            .unwrap();
+        fs.prune_empty_dirs("d1/d2/f").unwrap();
+        assert!(!fs.abs("d1").unwrap().exists());
+    }
+}

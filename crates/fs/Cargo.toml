@@ -1,0 +1,18 @@
+[package]
+name = "syncmax-fs"
+description = "File access for the engine: safe writes, scanning, name rules, and an in-memory file system for the simulator"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+syncmax-types.workspace = true
+rand.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true

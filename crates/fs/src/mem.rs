@@ -1,0 +1,373 @@
+//! In-memory file system for the simulator.
+//!
+//! Engine calls go through the [`Fs`] trait; the simulated user acts through
+//! the `user_*` methods. The two share state, so user edits can race the
+//! engine. Engine calls that break a rule are recorded as [`Violation`]s.
+//!
+//! Crash model: [`MemFs::arm_crash`] makes the n-th engine call fail and
+//! every later one too, until [`MemFs::restart`]. A restart loses the data of
+//! every file written since its last fsync, like a power cut.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::io::{self, Cursor};
+use std::rc::Rc;
+
+use syncmax_types::Mtime;
+
+use crate::{FileMeta, Fs, MARKER, ReadSeek, TMP_DIR, TempFile, is_owned, refuse};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Violation {
+    RemovedUserPath(String),
+    RenamedUnsynced { from: String, to: String },
+}
+
+#[derive(Debug, Clone)]
+struct MemFile {
+    data: Vec<u8>,
+    mtime: Mtime,
+    synced: bool,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    files: BTreeMap<String, MemFile>,
+    unplugged: bool,
+    clock: Mtime,
+    ops: u64,
+    crash_at: Option<u64>,
+    crashed: bool,
+    next_tmp: u64,
+    violations: Vec<Violation>,
+}
+
+#[derive(Clone, Default)]
+pub struct MemFs(Rc<RefCell<State>>);
+
+fn not_found(path: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, path.to_string())
+}
+
+impl State {
+    /// Every engine call passes here first: counts it and applies a crash.
+    fn tick(&mut self) -> io::Result<()> {
+        self.ops += 1;
+        if self.crash_at.is_some_and(|n| self.ops >= n) {
+            self.crashed = true;
+            self.crash_at = None;
+        }
+        if self.crashed {
+            return Err(io::Error::other("simulated crash"));
+        }
+        if self.unplugged {
+            return Err(not_found("folder root"));
+        }
+        Ok(())
+    }
+}
+
+impl MemFs {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Time stamped on user writes, in ns.
+    pub fn set_clock(&self, now: Mtime) {
+        self.0.borrow_mut().clock = now;
+    }
+
+    /// Crash on the n-th engine call from now (1 = the next one).
+    pub fn arm_crash(&self, n: u64) {
+        let mut s = self.0.borrow_mut();
+        s.crash_at = Some(s.ops + n.max(1));
+    }
+
+    pub fn crashed(&self) -> bool {
+        self.0.borrow().crashed
+    }
+
+    /// Recover from a crash: unsynced data is lost.
+    pub fn restart(&self) {
+        let mut s = self.0.borrow_mut();
+        s.crashed = false;
+        s.crash_at = None;
+        for f in s.files.values_mut() {
+            if !f.synced {
+                f.data.clear();
+                f.synced = true;
+            }
+        }
+    }
+
+    /// Simulate an unplugged drive: the whole folder disappears for a while.
+    pub fn set_unplugged(&self, unplugged: bool) {
+        self.0.borrow_mut().unplugged = unplugged;
+    }
+
+    pub fn violations(&self) -> Vec<Violation> {
+        self.0.borrow().violations.clone()
+    }
+
+    pub fn user_write(&self, path: &str, data: &[u8]) {
+        let mut s = self.0.borrow_mut();
+        let mtime = s.clock;
+        s.files.insert(
+            path.to_string(),
+            MemFile {
+                data: data.to_vec(),
+                mtime,
+                synced: true,
+            },
+        );
+    }
+
+    pub fn user_delete(&self, path: &str) -> bool {
+        self.0.borrow_mut().files.remove(path).is_some()
+    }
+
+    /// Rename like a file manager: refuses to replace an existing file.
+    pub fn user_rename(&self, from: &str, to: &str) -> bool {
+        let mut s = self.0.borrow_mut();
+        if s.files.contains_key(to) {
+            return false;
+        }
+        match s.files.remove(from) {
+            Some(f) => {
+                s.files.insert(to.to_string(), f);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// User files (outside `.syncmax/`): path -> bytes.
+    pub fn user_files(&self) -> BTreeMap<String, Vec<u8>> {
+        self.0
+            .borrow()
+            .files
+            .iter()
+            .filter(|(p, _)| !p.starts_with(".syncmax/"))
+            .map(|(p, f)| (p.clone(), f.data.clone()))
+            .collect()
+    }
+
+    /// Every file, Syncmax's own included.
+    pub fn all_files(&self) -> BTreeMap<String, Vec<u8>> {
+        let s = self.0.borrow();
+        s.files
+            .iter()
+            .map(|(p, f)| (p.clone(), f.data.clone()))
+            .collect()
+    }
+
+    pub fn mtime_of(&self, path: &str) -> Option<Mtime> {
+        self.0.borrow().files.get(path).map(|f| f.mtime)
+    }
+}
+
+struct MemTemp {
+    fs: MemFs,
+    path: String,
+}
+
+impl TempFile for MemTemp {
+    fn write_at(&mut self, offset: u64, data: &[u8]) -> io::Result<()> {
+        let mut s = self.fs.0.borrow_mut();
+        s.tick()?;
+        let f = s
+            .files
+            .get_mut(&self.path)
+            .ok_or_else(|| not_found(&self.path))?;
+        let end = offset as usize + data.len();
+        if f.data.len() < end {
+            f.data.resize(end, 0);
+        }
+        f.data[offset as usize..end].copy_from_slice(data);
+        f.synced = false;
+        Ok(())
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        let mut s = self.fs.0.borrow_mut();
+        s.tick()?;
+        let f = s
+            .files
+            .get_mut(&self.path)
+            .ok_or_else(|| not_found(&self.path))?;
+        f.synced = true;
+        Ok(())
+    }
+}
+
+impl Fs for MemFs {
+    fn marker_matches(&self, expected: &str) -> io::Result<bool> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        Ok(s.files
+            .get(MARKER)
+            .is_some_and(|f| f.data == expected.as_bytes()))
+    }
+
+    fn write_marker(&self, text: &str) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        let mtime = s.clock;
+        s.files.insert(
+            MARKER.to_string(),
+            MemFile {
+                data: text.as_bytes().to_vec(),
+                mtime,
+                synced: true,
+            },
+        );
+        Ok(())
+    }
+
+    fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
+        let metas: Vec<FileMeta> = {
+            let mut s = self.0.borrow_mut();
+            s.tick()?;
+            s.files
+                .iter()
+                .filter(|(p, _)| !p.starts_with(".syncmax/"))
+                .map(|(p, f)| FileMeta {
+                    path: p.clone(),
+                    size: f.data.len() as u64,
+                    mtime: f.mtime,
+                })
+                .collect()
+        };
+        metas.into_iter().for_each(visit);
+        Ok(())
+    }
+
+    fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        Ok(s.files.get(path).map(|f| FileMeta {
+            path: path.to_string(),
+            size: f.data.len() as u64,
+            mtime: f.mtime,
+        }))
+    }
+
+    fn open_read(&self, path: &str) -> io::Result<Box<dyn ReadSeek>> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        let f = s.files.get(path).ok_or_else(|| not_found(path))?;
+        Ok(Box::new(Cursor::new(f.data.clone())))
+    }
+
+    fn create_temp(&self) -> io::Result<(String, Box<dyn TempFile>)> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        s.next_tmp += 1;
+        let path = format!("{TMP_DIR}/{:08}.tmp", s.next_tmp);
+        let mtime = s.clock;
+        s.files.insert(
+            path.clone(),
+            MemFile {
+                data: Vec::new(),
+                mtime,
+                synced: false,
+            },
+        );
+        Ok((
+            path.clone(),
+            Box::new(MemTemp {
+                fs: self.clone(),
+                path,
+            }),
+        ))
+    }
+
+    fn rename_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        if s.files.contains_key(to) {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, to.to_string()));
+        }
+        let f = s.files.remove(from).ok_or_else(|| not_found(from))?;
+        if !f.synced && !to.starts_with(".syncmax/") {
+            s.violations.push(Violation::RenamedUnsynced {
+                from: from.to_string(),
+                to: to.to_string(),
+            });
+        }
+        s.files.insert(to.to_string(), f);
+        Ok(())
+    }
+
+    fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        s.files.get_mut(path).ok_or_else(|| not_found(path))?.mtime = mtime;
+        Ok(())
+    }
+
+    fn remove_owned(&self, path: &str) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        if !is_owned(path) {
+            s.violations
+                .push(Violation::RemovedUserPath(path.to_string()));
+            return Err(refuse(path));
+        }
+        s.files
+            .remove(path)
+            .map(|_| ())
+            .ok_or_else(|| not_found(path))
+    }
+
+    fn clear_tmp(&self) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        s.files
+            .retain(|p, _| !p.starts_with(concat!(".syncmax/tmp", "/")));
+        Ok(())
+    }
+
+    fn prune_empty_dirs(&self, _path: &str) -> io::Result<()> {
+        // Directories are implicit here: nothing to remove.
+        self.0.borrow_mut().tick()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn crash_loses_unsynced_data_and_records_violations() {
+        let fs = MemFs::new();
+        let (tmp, mut f) = fs.create_temp().unwrap();
+        f.write_at(0, b"abc").unwrap();
+        drop(f);
+        fs.rename_noreplace(&tmp, "user").unwrap();
+        assert_eq!(
+            fs.violations(),
+            [Violation::RenamedUnsynced {
+                from: tmp,
+                to: "user".into()
+            }]
+        );
+        fs.arm_crash(1);
+        assert!(fs.stat("user").is_err());
+        assert!(fs.crashed());
+        fs.restart();
+        let mut got = Vec::new();
+        fs.open_read("user").unwrap().read_to_end(&mut got).unwrap();
+        assert!(got.is_empty(), "unsynced bytes must be lost");
+    }
+
+    #[test]
+    fn removing_a_user_file_is_a_violation() {
+        let fs = MemFs::new();
+        fs.user_write("a", b"1");
+        assert!(fs.remove_owned("a").is_err());
+        assert_eq!(fs.violations(), [Violation::RemovedUserPath("a".into())]);
+        assert_eq!(fs.user_files().len(), 1);
+    }
+}

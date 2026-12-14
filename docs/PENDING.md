@@ -22,7 +22,7 @@ seeds without breaking a never-lose-data rule. Windows only; Android joins
 in M4 (D14).
 
 - [x] 1. Workspace, `syncmax-types`, `syncmax-chunker`.
-- [ ] 2. `syncmax-fs`: Fs trait, safe write, names, marker, MemFs with audit.
+- [x] 2. `syncmax-fs`: Fs trait, safe write, names, marker, MemFs with audit.
 - [ ] 3. `syncmax-index`: SQLite schema.
 - [ ] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.
 - [ ] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.

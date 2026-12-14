@@ -122,7 +122,7 @@ result. Tick a box only when its check passed.
       (streaming FastCDC 8/32/128 KiB with keyed BLAKE3, splice maths, reused
       from `spikes/chunker`). Check: tests, including flat memory on a large
       stream.
-- [ ] 2. `syncmax-fs`: `Fs` trait, std implementation with safe write
+- [x] 2. `syncmax-fs`: `Fs` trait, std implementation with safe write
       (temp, fsync, verify, atomic rename), Windows name rules, folder marker,
       and `MemFs` with the audit and crash model. Check: unit tests.
 - [ ] 3. `syncmax-index`: SQLite schema for entries, chunk rows, needs,
