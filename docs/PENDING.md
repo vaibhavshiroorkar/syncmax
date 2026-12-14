@@ -10,13 +10,24 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 2. **Public or private**: the repo is private for now. Make it public at
    Preview 1?
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
-4. **M1 spikes (a), (c), (e)** each need something from you; the M1 section
+4. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
 
-## M1: spikes (next)
+## M2: core engine, desktop to desktop (next)
+
+- [ ] Write the M2 build plan in `docs/plans/` (goal, non-goals, steps small
+      enough to verify one at a time), add its steps here, then build. Done
+      when: two instances on this PC sync over iroh, pass all six bench
+      scenarios with the ARCHITECTURE targets met, and the simulator runs
+      without breaking a never-lose-data rule. Windows only; Android joins
+      in M4 (D14).
+
+## M1: spikes
 
 Each spike ends with a measured result written into DECISIONS.md. Spikes (b)
 and (d) are done (D11, D13; see CHANGELOG); (c) has its local part done.
+Spike (e) moved to M7 (D14). Neither (a) nor (c) blocks M2: M2 runs two
+instances on one machine, and (c) matters from M3.
 
 - [ ] (a) iroh: direct-connection rate between home Wi-Fi and mobile data,
       20 attempts; relay fallback works.
@@ -35,8 +46,10 @@ and (d) are done (D11, D13; see CHANGELOG); (c) has its local part done.
       registrations) with a refresh token each. The local part is done (D12):
       `spikes/storage` passes against rclone's WebDAV and S3 servers, and runs
       against the real ones with only env vars changed (see its README).
-- [ ] (e) iOS File Provider extension with the Rust core linked; peak memory,
-      built on a GitHub macOS runner.
+## M7: Apple platforms (later, D14)
+
+- [ ] Spike (e), moved from M1 (D14): iOS File Provider extension with the
+      Rust core linked; peak memory, built on a GitHub macOS runner.
       **Built**: `spikes/ios_fileprovider` (Rust core with a C interface and a
       `memprobe` binary; XcodeGen spec for a host app and a replicated File
       Provider extension that calls the core) and the manual workflow

@@ -9,6 +9,26 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-14 D14: Windows and Android first; iOS spike (e) moves to M7
+
+**Decided**: build for Windows and Android now. The iOS File Provider spike
+(M1 e) is built but not run, and moves to M7 (Apple platforms). M2 starts
+without it. The plan already put Apple last, so no other milestone moves.
+
+**Why**: the user said "IoS later, make it work on pc and android for now".
+The spike needs a macOS runner, and this month's free Actions minutes look
+spent (A, from job times; see PENDING). Waiting costs nothing.
+
+**What it leaves open**: the iOS extension memory limit (about 20 MB, A) is
+still the main risk for the shared Rust core. M2 should keep the core's
+memory flat in file size (stream, fixed buffers), so the M7 check is likely
+to pass. That is a design aim, not a measured fact.
+
+**What would change this**: free macOS minutes coming back (monthly reset,
+or a public repo), or a user asking for iPhone support early.
+
+---
+
 ## 2026-12-14 D13: Flutter + flutter_rust_bridge confirmed (D4) on Windows and Android; keep u64 off hot bridge calls
 
 **What ran** (V, [lab/results/2026-12-14-frb.md](../lab/results/2026-12-14-frb.md),

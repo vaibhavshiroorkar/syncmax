@@ -89,13 +89,13 @@ three weeks, L four to six (assumed; the M1 spikes refine them).
 | # | Milestone | Size | Done when |
 |---|---|---|---|
 | M0 | Research, bench harness, plan | done | This document, the bench results and the decision log are committed and tagged v0.1.0 |
-| M1 | Spikes to settle the risky choices | M | Each spike has a measured result in DECISIONS.md: (a) iroh direct-connection rate between home Wi-Fi and mobile data, 20 tries; (b) FastCDC + BLAKE3 speed and edit locality on the bench dataset, chunk sizes chosen; (c) OpenDAL writing packs to Google Drive, OneDrive and R2; (d) flutter_rust_bridge app with a Rust call on Windows and Android; (e) Rust core memory inside an iOS File Provider extension, via a CI build on a macOS runner |
+| M1 | Spikes to settle the risky choices | M | Each spike has a measured result in DECISIONS.md: (a) iroh direct-connection rate between home Wi-Fi and mobile data, 20 tries; (b) FastCDC + BLAKE3 speed and edit locality on the bench dataset, chunk sizes chosen; (c) OpenDAL writing packs to Google Drive, OneDrive and R2; (d) flutter_rust_bridge app with a Rust call on Windows and Android. Spike (e), iOS memory, moved to M7 (D14) |
 | M2 | Core engine, desktop to desktop | L | Two Windows machines (or two instances) sync over iroh; Syncmax passes all six bench scenarios with targets met; simulator runs 1 million seeds with no invariant broken |
 | M3 | Cloud peer | L | Two devices that are never online together converge through R2, WebDAV and Google Drive; GC never deletes a chunk a device still needs (simulator) |
 | M4 | Desktop app and Android app | L | Tray app on Windows; Android app with WorkManager and SAF folders; pairing by QR; a non-technical tester sets up phone and PC sync in under 3 minutes |
 | M5 | Quick send | M | Share sheet and right-click send between own devices; share link opens and decrypts in a browser; resumes after a network drop |
 | M6 | Files on demand, Windows and Android | L | Placeholders in Explorer hydrate on open from a peer or the cloud; Android picker shows Syncmax folders |
-| M7 | Apple platforms | L | iOS and macOS apps with File Provider; iPhone photo folder syncs to the PC through the cloud peer overnight |
+| M7 | Apple platforms | L | Spike (e) first: Rust core memory inside an iOS File Provider extension, built on a macOS runner (`spikes/ios_fileprovider`, D14). Then iOS and macOS apps with File Provider; iPhone photo folder syncs to the PC through the cloud peer overnight |
 | M8 | Device link basics | M | Clipboard sync, Android notifications on the PC, browse phone storage from the PC |
 | M9 | Beta and 1.0 | M | 20+ beta users for 4 weeks with zero data-loss reports; security review findings fixed; v1.0.0 tagged |
 
