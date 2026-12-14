@@ -77,7 +77,7 @@ fn header(w: &mut String, run: &Run) {
         ),
         format!(
             "- Edits: {} KiB in the 64 MiB file, bytes from seeded BLAKE3 output. \"Middle\" is the \
-             bench's edit; \"spread\" repeats it at {} evenly spaced offsets",
+             bench's edit; \"spread\" repeats it at {} offsets, one per equal slot of the file at a seeded point",
             EDIT_LEN / 1024,
             POSITIONS
         ),

@@ -78,10 +78,14 @@ pub struct EditCosts {
     pub spread: Vec<Spread>,
 }
 
-/// Offsets spaced evenly over the file, each in the middle of its slot.
+/// One offset per equal slot of the file, at a seeded point inside the slot.
+/// The jitter keeps the offsets from sharing an alignment with any block size.
 fn positions(len: usize) -> impl Iterator<Item = usize> {
-    let room = len - EDIT_LEN;
-    (0..POSITIONS).map(move |i| (2 * i + 1) * room / (2 * POSITIONS))
+    let slot = (len - EDIT_LEN) / POSITIONS;
+    (0..POSITIONS).map(move |i| {
+        let r = seeded_bytes(format!("spread offset {i}, seed 42").as_bytes(), 8);
+        i * slot + (u64::from_le_bytes(r.try_into().unwrap()) % slot as u64) as usize
+    })
 }
 
 pub fn edit_costs(big: &[u8], ids: impl Fn(&[u8]) -> Vec<ChunkRef>) -> EditCosts {
@@ -133,5 +137,20 @@ mod tests {
         assert_eq!(all.len(), POSITIONS);
         assert!(all.windows(2).all(|w| w[0] < w[1]));
         assert!(*all.last().unwrap() + EDIT_LEN <= len);
+    }
+
+    #[test]
+    fn positions_do_not_share_one_block_alignment() {
+        // Evenly spaced offsets in a power-of-two file all sat 32 bytes before a
+        // 128 KiB boundary, so every fixed-block edit straddled two blocks.
+        let block = 128 * KIB;
+        let len = 64 * 1024 * KIB;
+        let straddle = positions(len)
+            .filter(|o| o % block + EDIT_LEN > block)
+            .count();
+        assert!(
+            straddle < POSITIONS / 4,
+            "{straddle} of {POSITIONS} straddle a block"
+        );
     }
 }
