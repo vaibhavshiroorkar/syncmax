@@ -56,6 +56,7 @@ syncmax/
     engine/          sans-IO sync engine: frames in, frames out
     crypto/          device and folder keys, signed device records, SPAKE2 pairing
     net/             iroh endpoint (relays off), framed links, pairing over a link
+    cli/             the `syncmax` command and daemon; end-to-end test in tests/
   sim/               deterministic simulator, invariants and rule tests
   lab/
     syncbench/       bench harness (Python, stdlib only)
@@ -94,6 +95,12 @@ Workspace tests, including the scripted rule tests and 40 simulator seeds:
 
 ```powershell
 cargo test --workspace
+```
+
+The `syncmax` command (the daemon is `syncmax run`; `--help` lists the rest):
+
+```powershell
+cargo run --release -p syncmax-cli -- --help
 ```
 
 A wider simulator run (release build; prints failed seeds and exits 1 on any):

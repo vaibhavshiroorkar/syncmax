@@ -1,0 +1,186 @@
+//! A device's home folder: key, config, indexes, status files.
+//!
+//! ```text
+//! <home>/device.key            Ed25519 secret key (M2; OS key store later)
+//! <home>/config.json           name, listen address, folders, peers
+//! <home>/index/<folder>.db     SQLite index per folder
+//! <home>/status/<folder>.json  written by the daemon, read by `status`
+//! <home>/daemon.lock           held while a daemon or an offline command runs
+//! ```
+
+use std::fs;
+use std::io::Write;
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use syncmax_crypto::{DeviceKey, FolderKey};
+use syncmax_types::{DeviceId, FolderId};
+
+use crate::{Error, Result};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Config {
+    pub name: String,
+    pub listen: SocketAddr,
+    #[serde(default)]
+    pub folders: Vec<FolderConf>,
+    #[serde(default)]
+    pub peers: Vec<PeerConf>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderConf {
+    pub id: String,
+    /// Hex of the 32-byte folder key.
+    pub key: String,
+    pub name: String,
+    pub path: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PeerConf {
+    pub id: String,
+    pub name: String,
+    /// Where the peer listens; None if this device only accepts from it.
+    pub addr: Option<SocketAddr>,
+    /// This device dials the peer. When both know each other's address,
+    /// only the one with the smaller id dials, so a pair never holds two
+    /// connections for one folder.
+    pub dial: bool,
+    /// Folder ids shared with this peer.
+    pub folders: Vec<String>,
+}
+
+impl FolderConf {
+    pub fn folder_id(&self) -> Result<FolderId> {
+        self.id
+            .parse()
+            .map_err(|_| Error::Config(format!("bad folder id {}", self.id)))
+    }
+
+    pub fn folder_key(&self) -> Result<FolderKey> {
+        let b = hex_decode(&self.key)
+            .and_then(|b| <[u8; 32]>::try_from(b).ok())
+            .ok_or_else(|| Error::Config(format!("bad key for folder {}", self.name)))?;
+        Ok(FolderKey(b))
+    }
+}
+
+impl PeerConf {
+    pub fn device_id(&self) -> Result<DeviceId> {
+        self.id
+            .parse()
+            .map_err(|_| Error::Config(format!("bad peer id {}", self.id)))
+    }
+}
+
+pub fn hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok())
+        .collect()
+}
+
+/// Paths inside one home folder.
+#[derive(Debug, Clone)]
+pub struct Home(pub PathBuf);
+
+impl Home {
+    pub fn key_path(&self) -> PathBuf {
+        self.0.join("device.key")
+    }
+
+    pub fn config_path(&self) -> PathBuf {
+        self.0.join("config.json")
+    }
+
+    pub fn index_path(&self, folder: &str) -> PathBuf {
+        self.0.join("index").join(format!("{folder}.db"))
+    }
+
+    pub fn status_dir(&self) -> PathBuf {
+        self.0.join("status")
+    }
+
+    pub fn key(&self) -> Result<DeviceKey> {
+        let p = self.key_path();
+        if !p.exists() {
+            return Err(Error::Config(format!(
+                "no device key at {}: run `syncmax init` first",
+                p.display()
+            )));
+        }
+        Ok(DeviceKey::load_or_create(&p)?)
+    }
+
+    pub fn load(&self) -> Result<Config> {
+        let p = self.config_path();
+        let text =
+            fs::read_to_string(&p).map_err(|e| Error::Config(format!("{}: {e}", p.display())))?;
+        serde_json::from_str(&text).map_err(|e| Error::Config(format!("{}: {e}", p.display())))
+    }
+
+    /// Write the config atomically: a temp file, synced, then renamed over.
+    pub fn save(&self, c: &Config) -> Result<()> {
+        write_atomic(
+            &self.config_path(),
+            serde_json::to_string_pretty(c)
+                .expect("config serializes")
+                .as_bytes(),
+        )
+    }
+
+    /// Hold the home's lock for as long as the returned file lives. The OS
+    /// drops it if the process dies, so a crash leaves no stale lock.
+    pub fn lock(&self) -> Result<fs::File> {
+        fs::create_dir_all(&self.0)?;
+        let f = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.0.join("daemon.lock"))?;
+        match f.try_lock() {
+            Ok(()) => Ok(f),
+            Err(fs::TryLockError::WouldBlock) => Err(Error::Config(format!(
+                "{} is in use by a running daemon or command",
+                self.0.display()
+            ))),
+            Err(fs::TryLockError::Error(e)) => Err(e.into()),
+        }
+    }
+}
+
+pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::File::create(&tmp)?;
+    f.write_all(data)?;
+    f.sync_all()?;
+    drop(f);
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_round_trips() {
+        let b = [0u8, 1, 0xab, 0xff];
+        assert_eq!(hex(&b), "0001abff");
+        assert_eq!(hex_decode("0001abff").unwrap(), b);
+        assert!(hex_decode("abc").is_none());
+        assert!(hex_decode("zz").is_none());
+    }
+}

@@ -1,0 +1,102 @@
+//! Per-folder status files the daemon writes and `syncmax status` (and the
+//! bench adapter) read. A file, not a socket: it works without a control
+//! channel, and the bench can poll it from Python.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use syncmax_engine::Status;
+use syncmax_types::DeviceId;
+
+use crate::Result;
+use crate::config::{hex, write_atomic};
+use crate::folder::{Spec, now};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct PeerLine {
+    pub device: String,
+    pub connected: bool,
+    pub caught_up: bool,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct FolderStatus {
+    pub device: String,
+    pub folder: String,
+    pub name: String,
+    pub path: String,
+    pub local_seq: u64,
+    pub needs: u64,
+    pub in_flight: usize,
+    /// Nothing to send, apply or fetch.
+    pub idle: bool,
+    /// Equal on devices whose indexes agree.
+    pub state_hash: String,
+    pub held: Vec<(String, String)>,
+    pub guard_waiting: Option<u64>,
+    pub stopped: Option<String>,
+    pub peers: Vec<PeerLine>,
+    /// iroh's UDP byte counters over every link this run, headers included.
+    pub udp_tx: u64,
+    pub udp_rx: u64,
+    pub last_error: Option<String>,
+    pub updated_at: i64,
+}
+
+pub fn write(
+    spec: &Spec,
+    s: &Status,
+    connected: &BTreeSet<DeviceId>,
+    bytes: (u64, u64),
+    last_error: Option<String>,
+) -> Result<()> {
+    let peers = s
+        .peers
+        .iter()
+        .map(|p| PeerLine {
+            device: p.device.to_string(),
+            connected: connected.contains(&p.device),
+            caught_up: p.caught_up,
+        })
+        .collect();
+    let out = FolderStatus {
+        device: spec.device.to_string(),
+        folder: spec.folder.to_string(),
+        name: spec.name.clone(),
+        path: spec.path.display().to_string(),
+        local_seq: s.local_seq,
+        needs: s.needs,
+        in_flight: s.in_flight,
+        idle: s.idle,
+        state_hash: hex(&s.state_hash),
+        held: s.held.clone(),
+        guard_waiting: s.guard_waiting,
+        stopped: s.stopped.clone(),
+        peers,
+        udp_tx: bytes.0,
+        udp_rx: bytes.1,
+        last_error,
+        updated_at: now(),
+    };
+    let json = serde_json::to_vec_pretty(&out).expect("status serializes");
+    write_atomic(&spec.status, &json)
+}
+
+pub fn read_all(dir: &Path) -> Result<Vec<FolderStatus>> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Ok(out);
+    };
+    for e in entries {
+        let p = e?.path();
+        if p.extension().is_some_and(|x| x == "json") {
+            let text = std::fs::read_to_string(&p)?;
+            out.push(
+                serde_json::from_str(&text)
+                    .map_err(|e| crate::Error::Config(format!("{}: {e}", p.display())))?,
+            );
+        }
+    }
+    Ok(out)
+}

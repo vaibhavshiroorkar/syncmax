@@ -4,8 +4,24 @@ One app to keep files the same on every device, send a file to any device in
 one tap, and make a phone and a computer feel like one system. Works with no
 cloud, or with storage you already have, end-to-end encrypted.
 
-**Status**: research and plan done (v0.1.0). No app code yet. Start with
-[docs/HANDBOOK.md](docs/HANDBOOK.md).
+**Status**: milestone M2 (core engine, desktop to desktop) is being built.
+Two devices on one Windows PC pair and sync a folder over iroh from the
+command line. No app UI yet. Start with [docs/HANDBOOK.md](docs/HANDBOOK.md).
+
+## Try it
+
+Build once, then run each device with its own home folder:
+
+```powershell
+cargo build --release -p syncmax-cli
+```
+
+```powershell
+target\release\syncmax --help
+```
+
+The help lists the steps: `init`, `folder add`, `pair listen` on the new
+device, `pair dial` on the old one, then `run` on both.
 
 ## Run the bench
 
@@ -26,4 +42,6 @@ Add `--quick` for a one-minute smoke run on a small dataset.
 bash scripts/ci_local.sh
 ```
 
-It runs the lab tests and ruff, and fmt, clippy and tests for each spike.
+It runs the lab tests and ruff, and fmt, clippy and tests for the Rust
+workspace (with 40 simulator seeds and a two-daemon end-to-end test) and
+for each spike.

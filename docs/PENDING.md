@@ -27,9 +27,22 @@ in M4 (D14).
 - [x] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.
 - [x] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
 - [x] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
-- [ ] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
+- [x] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
 - [ ] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
 - [ ] 9. Long simulator run; DECISIONS D15 and the other docs.
+
+## CLI and daemon follow-ups (suggestions, not started)
+
+- A control channel to a running daemon (a local socket or named pipe).
+  Today `pair`, `scan` and `history` take the home lock, so the daemon must
+  be stopped first, and there is no command to approve changes the
+  mass-change guard holds (rule 5): `status` shows them, nothing lets them
+  through. Needed before the app (M4).
+- Make the reconnect backoff cap a setting: 2 s suits the bench and a LAN,
+  but a laptop away from home would dial every 2 s.
+- `pair listen` needs a concrete listen IP in `config.json`; with
+  `0.0.0.0` it cannot print an address to dial. Discovery on the LAN
+  (iroh's mDNS lookup) would remove the need.
 
 ## M1: spikes
 

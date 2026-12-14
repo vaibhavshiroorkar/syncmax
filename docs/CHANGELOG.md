@@ -4,6 +4,14 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M2 step 7: the `syncmax` command and daemon (`crates/cli`): `init`,
+  `folder add`, `pair listen` and `pair dial`, `run`, `status`, `scan`,
+  `history list` and `history restore`. The daemon runs each folder's
+  engine on its own thread, scans on file-watcher events (and every 30 s),
+  redials peers with backoff, and writes a status file per folder. An
+  end-to-end test pairs two homes on loopback and checks first sync, an
+  edit each way, a delete kept in history, a restart that catches up, and
+  a restore.
 - M2 step 6: `syncmax-crypto` (Ed25519 device keys shared with iroh,
   folder keys and the derived chunk-id key, signed device records, a
   SPAKE2 pairing handshake with key confirmation) and `syncmax-net` (an

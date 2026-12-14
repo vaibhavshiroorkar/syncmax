@@ -1,0 +1,335 @@
+//! One thread per folder owns its engine. Network tasks and the file
+//! watcher send it events; it answers frames, scans and polls.
+//!
+//! The engine is sans-IO and single-threaded, so a plain thread with a
+//! channel is all it needs; no engine state is shared.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use syncmax_chunker::ChunkKey;
+use syncmax_engine::{
+    Config as EngineConfig, DEFAULT_RETENTION, Engine, Error as EngineError, Frame,
+};
+use syncmax_fs::StdFs;
+use syncmax_index::Index;
+use syncmax_net::Closer;
+use syncmax_types::{DeviceId, FolderId, Mtime};
+use tokio::sync::mpsc::UnboundedSender;
+
+use crate::status;
+use crate::{Error, Result};
+
+/// Wait this long after the last file event before scanning, so a burst
+/// of writes is one scan.
+const SETTLE: Duration = Duration::from_millis(300);
+/// Full scan this often even without events (missed events, network drives).
+const RESCAN: Duration = Duration::from_secs(30);
+const TICK: Duration = Duration::from_millis(50);
+const STATUS_EVERY: Duration = Duration::from_millis(250);
+
+pub enum Ev {
+    /// A link for this folder is open. `link_no` tells this link from an older
+    /// one to the same peer whose `Down` may still be on its way.
+    Up {
+        peer: DeviceId,
+        link_no: u64,
+        out: UnboundedSender<Vec<u8>>,
+        closer: Closer,
+    },
+    Down {
+        peer: DeviceId,
+        link_no: u64,
+    },
+    Frame {
+        peer: DeviceId,
+        link_no: u64,
+        data: Vec<u8>,
+    },
+    /// Something under the folder changed on disk.
+    Changed,
+    Stop,
+}
+
+pub struct Spec {
+    pub device: DeviceId,
+    pub folder: FolderId,
+    pub name: String,
+    pub path: PathBuf,
+    pub index: PathBuf,
+    pub status: PathBuf,
+    pub chunk_key: ChunkKey,
+    pub device_names: BTreeMap<DeviceId, String>,
+}
+
+pub fn now() -> Mtime {
+    let d = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("clock after 1970");
+    d.as_nanos() as Mtime
+}
+
+pub fn engine_config(spec: &Spec) -> EngineConfig {
+    EngineConfig {
+        device: spec.device,
+        folder: spec.folder,
+        chunk_key: spec.chunk_key.clone(),
+        device_names: spec.device_names.clone(),
+        windows_names: cfg!(windows),
+        retention: DEFAULT_RETENTION,
+    }
+}
+
+/// Open the folder's engine (the folder must have been created already).
+pub fn open(spec: &Spec) -> Result<Engine<StdFs>> {
+    let ix = Index::open(&spec.index)?;
+    Ok(Engine::open(
+        engine_config(spec),
+        StdFs::new(&spec.path),
+        ix,
+    )?)
+}
+
+/// Start syncing a folder for the first time: writes its marker.
+pub fn create(spec: &Spec) -> Result<()> {
+    std::fs::create_dir_all(&spec.path)?;
+    if let Some(dir) = spec.index.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let ix = Index::open(&spec.index)?;
+    Engine::create(engine_config(spec), StdFs::new(&spec.path), ix)?;
+    Ok(())
+}
+
+struct Peer {
+    link_no: u64,
+    out: UnboundedSender<Vec<u8>>,
+    closer: Closer,
+}
+
+struct Worker {
+    spec: Spec,
+    engine: Engine<StdFs>,
+    peers: BTreeMap<DeviceId, Peer>,
+    dirty: Option<Instant>,
+    last_scan: Instant,
+    last_status: Instant,
+    last_error: Option<String>,
+    /// UDP bytes of links that closed, so totals survive reconnects.
+    closed_bytes: (u64, u64),
+}
+
+/// Run the folder until `Stop` arrives or every sender is gone.
+pub fn run(spec: Spec, rx: Receiver<Ev>) -> Result<()> {
+    let engine = open(&spec)?;
+    let mut w = Worker {
+        spec,
+        engine,
+        peers: BTreeMap::new(),
+        dirty: Some(Instant::now()),
+        last_scan: Instant::now(),
+        last_status: Instant::now() - STATUS_EVERY,
+        last_error: None,
+        closed_bytes: (0, 0),
+    };
+    loop {
+        let mut stop = false;
+        match rx.recv_timeout(TICK) {
+            Ok(ev) => stop |= w.event(ev)?,
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => stop = true,
+        }
+        while let Ok(ev) = rx.try_recv() {
+            stop |= w.event(ev)?;
+        }
+        if stop {
+            // The last status must not show links that are about to close.
+            let peers: Vec<DeviceId> = w.peers.keys().copied().collect();
+            for p in peers {
+                w.drop_peer(p, "stopping");
+            }
+            w.write_status()?;
+            return Ok(());
+        }
+        w.work()?;
+    }
+}
+
+impl Worker {
+    /// Handle one event; true means stop.
+    fn event(&mut self, ev: Ev) -> Result<bool> {
+        match ev {
+            Ev::Up {
+                peer,
+                link_no,
+                out,
+                closer,
+            } => {
+                if let Some(old) = self.peers.remove(&peer) {
+                    self.retire(&old);
+                }
+                let frames = self.engine.connected(peer)?;
+                self.peers.insert(
+                    peer,
+                    Peer {
+                        link_no,
+                        out,
+                        closer,
+                    },
+                );
+                self.send(peer, frames);
+            }
+            Ev::Down { peer, link_no } => {
+                if self.peers.get(&peer).is_some_and(|p| p.link_no == link_no) {
+                    self.drop_peer(peer, "link closed");
+                }
+            }
+            Ev::Frame {
+                peer,
+                link_no,
+                data,
+            } => {
+                if self.peers.get(&peer).is_some_and(|p| p.link_no == link_no) {
+                    self.frame(peer, &data)?;
+                }
+            }
+            Ev::Changed => self.dirty = Some(Instant::now()),
+            Ev::Stop => return Ok(true),
+        }
+        Ok(false)
+    }
+
+    fn retire(&mut self, p: &Peer) {
+        let (tx, rx) = p.closer.udp_bytes();
+        self.closed_bytes.0 += tx;
+        self.closed_bytes.1 += rx;
+        p.closer.close("replaced");
+    }
+
+    fn drop_peer(&mut self, peer: DeviceId, why: &str) {
+        if let Some(p) = self.peers.remove(&peer) {
+            self.retire(&p);
+            p.closer.close(why);
+        }
+        self.engine.disconnected(peer);
+    }
+
+    fn frame(&mut self, peer: DeviceId, data: &[u8]) -> Result<()> {
+        let frame = match Frame::from_bytes(data) {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!(
+                    "syncmax: {}: undecodable frame ({e}); dropping link",
+                    peer.short()
+                );
+                self.drop_peer(peer, "bad frame");
+                return Ok(());
+            }
+        };
+        match self.engine.handle(peer, frame, now()) {
+            Ok(replies) => self.send(peer, replies),
+            Err(EngineError::Peer(e)) => {
+                eprintln!(
+                    "syncmax: {} broke the protocol ({e}); dropping link",
+                    peer.short()
+                );
+                self.drop_peer(peer, "protocol error");
+            }
+            Err(e) => self.soft_error(e)?,
+        }
+        Ok(())
+    }
+
+    /// File-system errors (a file locked by another program, say) are
+    /// logged and retried at the next scan. Index errors stop the daemon.
+    fn soft_error(&mut self, e: EngineError) -> Result<()> {
+        match e {
+            EngineError::Io(io) => {
+                let msg = format!("{}: {io}; retrying after the next scan", self.spec.name);
+                eprintln!("syncmax: {msg}");
+                self.last_error = Some(msg);
+                self.dirty.get_or_insert_with(Instant::now);
+                Ok(())
+            }
+            other => Err(other.into()),
+        }
+    }
+
+    fn send(&mut self, peer: DeviceId, frames: Vec<Frame>) {
+        let Some(p) = self.peers.get(&peer) else {
+            return;
+        };
+        let mut gone = false;
+        for f in frames {
+            gone |= p.out.send(f.to_bytes()).is_err();
+        }
+        if gone {
+            self.drop_peer(peer, "writer gone");
+        }
+    }
+
+    fn work(&mut self) -> Result<()> {
+        let due = self.dirty.is_some_and(|t| t.elapsed() >= SETTLE)
+            || self.last_scan.elapsed() >= RESCAN
+            || self.engine.status()?.rescan;
+        if due {
+            self.dirty = None;
+            self.last_scan = Instant::now();
+            if let Err(e) = self.engine.scan(now()) {
+                self.soft_error(e)?;
+            }
+        }
+        match self.engine.poll(now()) {
+            Ok(out) => {
+                let mut by_peer: BTreeMap<DeviceId, Vec<Frame>> = BTreeMap::new();
+                for (peer, f) in out {
+                    by_peer.entry(peer).or_default().push(f);
+                }
+                for (peer, frames) in by_peer {
+                    self.send(peer, frames);
+                }
+            }
+            Err(e) => self.soft_error(e)?,
+        }
+        if self.last_status.elapsed() >= STATUS_EVERY {
+            self.write_status()?;
+        }
+        Ok(())
+    }
+
+    fn write_status(&mut self) -> Result<()> {
+        self.last_status = Instant::now();
+        let s = self.engine.status()?;
+        let (mut tx, mut rx) = self.closed_bytes;
+        for p in self.peers.values() {
+            let (t, r) = p.closer.udp_bytes();
+            tx += t;
+            rx += r;
+        }
+        let connected: BTreeSet<DeviceId> = self.peers.keys().copied().collect();
+        status::write(
+            &self.spec,
+            &s,
+            &connected,
+            (tx, rx),
+            self.last_error.clone(),
+        )
+    }
+}
+
+/// True for paths the engine owns (`.syncmax/...`): their changes are not
+/// user edits and need no scan.
+pub fn is_internal(root: &std::path::Path, p: &std::path::Path) -> bool {
+    p.strip_prefix(root)
+        .ok()
+        .and_then(|r| r.components().next())
+        .is_some_and(|c| c.as_os_str() == ".syncmax")
+}
+
+impl From<EngineError> for Error {
+    fn from(e: EngineError) -> Self {
+        Error::Engine(e.to_string())
+    }
+}

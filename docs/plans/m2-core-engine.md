@@ -185,9 +185,23 @@ result. Tick a box only when its check passed.
       - No membership log yet: a grant carries device records signed by
         the device that granted it. The signed log comes with the cloud
         peer (M3), which is what it protects against.
-- [ ] 7. `syncmax-cli` with the daemon: init, folder add, pair, status, scan,
+- [x] 7. `syncmax-cli` with the daemon: init, folder add, pair, status, scan,
       history list and restore, a file watcher, reconnect with backoff.
-      Check: an end-to-end test syncs two homes on loopback.
+      Check: an end-to-end test syncs two homes on loopback. Done
+      2026-12-14: `crates/cli/tests/e2e.rs` passes (V, `cargo test -p
+      syncmax-cli`, 3 to 7 s, six runs in a row). Changes from the plan:
+      - One crate holds both the command and the daemon; ARCHITECTURE's
+        separate `syncmax-daemon` crate can split out when the app needs
+        the daemon as a library.
+      - Every command but `run` and `status` takes the home lock, so it
+        runs while the daemon is stopped. A control channel is a follow-up
+        in PENDING, and so is approving the mass-change guard.
+      - Status goes to a JSON file per folder, which the bench polls.
+      - Of two paired devices, only the one with the smaller id dials, so
+        a pair never holds two links for one folder.
+      - `run --stop-on-stdin-close` lets the bench stop a daemon cleanly
+        on Windows, where a parent cannot simply send Ctrl-C to one child
+        (A: only a Ctrl-Break to a new process group works there).
 - [ ] 8. Bench: UDP counting proxy, Syncmax adapter, run all six scenarios,
       results in `lab/results/`, compared with the targets. Check: the run.
 - [ ] 9. Long simulator run with the seed count and rate recorded; docs:
