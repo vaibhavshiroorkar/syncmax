@@ -51,6 +51,9 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - The Actions billing API needs a `user` token scope that gh lacks here.
   Estimate usage from the jobs API instead, and treat macOS runs as costly:
   ask the user before starting one.
-- If `~/.cargo/bin` is empty (seen 2026-12-14, cause unknown), run
-  `winget upgrade --id Rustlang.Rustup --exact`, then reinstall the tools
-  listed in `~/.cargo/.crates.toml` with `cargo install --locked name@version`.
+- If `~/.cargo/bin` loses `rustup.exe` and the cargo-installed tools
+  (seen 2026-12-14 and 2026-12-15, cause unknown), run
+  `winget install --id Rustlang.Rustup --exact --force` (`winget upgrade`
+  says "no upgrade" and does nothing), then reinstall the tools listed in
+  `~/.cargo/.crates.toml` with `cargo install --locked name@version`.
+  Git Bash here does not have `~/.cargo/bin` on PATH: export it first.

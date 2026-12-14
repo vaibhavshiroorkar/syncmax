@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 1: the build plan for the Windows tray app and the Android app
+  ([plans/m4-apps.md](plans/m4-apps.md)) and its steps in PENDING.
 - M2 step 9: DECISIONS D15 (the M2 engine design; a resolution bumps the
   resolving device's counter) and D16 (bench method for live tools),
   SECURITY rows marked with what M2 built and what it verified, and the

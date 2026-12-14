@@ -13,7 +13,25 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 4. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
 
-## M2: core engine, desktop to desktop (next)
+## M4: Windows tray app and Android app (in progress)
+
+Plan: [plans/m4-apps.md](plans/m4-apps.md). Done when: a PC and an Android
+emulator pair by QR and sync a folder both ways from the apps, with the
+tests passing. M3 (cloud peer) waits on storage logins and does not block
+M4.
+
+- [x] 1. Plan; steps into PENDING.
+- [ ] 2. `syncmax-daemon` crate out of the CLI; stop handle, folder opener.
+- [ ] 3. Pairing both ways (`syncmax/pair/2`).
+- [ ] 4. `syncmax-app` API; loopback test of two app instances.
+- [ ] 5. Flutter app in `app/` with the bridge; Windows build; checks.
+- [ ] 6. Windows tray app.
+- [ ] 7. SafFs and the Fs conformance suite, on the emulator.
+- [ ] 8. Android app: SAF picker, QR scan, WorkManager jobs.
+- [ ] 9. End to end: Windows app and emulator, both ways.
+- [ ] 10. Docs, D17; the 3-minute tester check listed as waiting.
+
+## M2: core engine, desktop to desktop (done, gaps below)
 
 Plan: [plans/m2-core-engine.md](plans/m2-core-engine.md). Done when: two
 instances on this PC sync over iroh, pass all six bench scenarios with the
