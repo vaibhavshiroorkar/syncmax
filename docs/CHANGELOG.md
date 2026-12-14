@@ -4,6 +4,19 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M2 step 9: DECISIONS D15 (the M2 engine design; a resolution bumps the
+  resolving device's counter) and D16 (bench method for live tools),
+  SECURITY rows marked with what M2 built and what it verified, and the
+  ARCHITECTURE status. The long simulator run is the 20,000 seeds of item
+  5b; the million-seed gap is in PENDING.
+- M2 step 8: a Syncmax adapter for the bench (`lab/syncbench/tools/syncmax.py`)
+  and a UDP counting proxy. All six scenarios converge correctly on the full
+  dataset (`lab/results/2026-12-14-syncmax.md`): the 4 KiB edit costs
+  42,111 bytes, the rename 426 bytes, 100 of 100 deletes are recoverable,
+  both conflict versions are kept, and the offline device converges in
+  3.6 s. First sync takes 14.2 s against a 10.4 s target (gap in PENDING).
+  The harness now opens the timed window before the change for tools that
+  sync on their own (D16).
 - M2 step 7: the `syncmax` command and daemon (`crates/cli`): `init`,
   `folder add`, `pair listen` and `pair dial`, `run`, `status`, `scan`,
   `history list` and `history restore`. The daemon runs each folder's

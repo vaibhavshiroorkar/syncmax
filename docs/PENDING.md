@@ -28,8 +28,22 @@ in M4 (D14).
 - [x] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
 - [x] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
 - [x] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
-- [ ] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
-- [ ] 9. Long simulator run; DECISIONS D15 and the other docs.
+- [x] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
+- [x] 9. Long simulator run; DECISIONS D15 and the other docs.
+
+M2 gaps against its "done when" (2026-12-14):
+
+- [ ] **First sync is 14.2 s, target 10.4 s** (bench scenario 1, full
+      dataset, `lab/results/2026-12-14-syncmax.md`). Scanning takes 0.58 s,
+      so about 13.6 s go to fetching and applying on b. Next step: time the
+      receive side per stage (fetch round trips, chunk writes, fsync, index
+      commits). The plan's risk table names per-file fsync as a suspect (A).
+- [ ] **Million simulator seeds**: 20,000 ran (978 s, 12 threads). A
+      million takes about 14 hours here. Next step: an overnight run in
+      the background, or split across days by seed range.
+- [ ] **Bench proxy misses traffic after a reconnect** (D16): iroh
+      sometimes reaches b directly. Next step: find out how to keep every
+      path on the proxy (holepunching off, or b's real address hidden).
 
 ## CLI and daemon follow-ups (suggestions, not started)
 

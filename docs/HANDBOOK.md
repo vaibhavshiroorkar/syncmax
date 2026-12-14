@@ -136,6 +136,7 @@ exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to the private re
 
 | Date | What went wrong | How it was caught | Cost | Fix |
 |---|---|---|---|---|
+| 2026-12-14 | The bench hashed the expected tree between a change and the timed window; the Syncmax daemon synced in that gap, so a 4 KiB edit showed 138 bytes | The number was too small to be true | One full bench rerun | Tools that sync on their own are marked `live`, and their window opens before the change (D16); test `lab/tests/test_timed_window.py` |
 | 2026-12-14 | Unison not on PATH after its winget install; the bench crashed after Syncthing and rclone had run, and their results were lost because the report was written only at the end | First smoke run | One rerun | Bench checks every tool before starting and writes results after each tool. PATH line in CLAUDE.md |
 | 2026-12-14 | Syncthing's scan API blocks until the scan ends; on the full dataset the call timed out and crashed the run | First and second full runs | Two reruns, about 15 minutes | Scans run in a thread; an API timeout counts as "busy". Noted in CLAUDE.md |
 | 2026-12-14 | Chunker spike spread edits evenly over a 64 MiB file; every offset sat 32 bytes before a 128 KiB boundary, so the fixed-block baseline always paid two blocks | Reading the first results: the same number at every offset | One rerun, minutes | Seeded offset inside each slot, with a regression test. Rule in CLAUDE.md |

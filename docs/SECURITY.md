@@ -1,9 +1,10 @@
 # Security
 
-Syncmax is not built yet. This file is the threat model the design must meet.
-Each risk is labeled **verified**, **assumed** or **unknown** by how sure we are
-the countermeasure works; today every countermeasure is a design, so all are
-**assumed** until a test or review proves them. Status says where the work stands.
+This file is the threat model Syncmax must meet. Each risk is labeled
+**verified**, **assumed** or **unknown** by how sure we are the countermeasure
+works. Status says where the work stands: "design" means not built yet,
+"M2" means built in the M2 core engine (the `syncmax` command and daemon).
+A countermeasure stays **assumed** until a test or review proves it.
 
 ## What is worth protecting
 
@@ -34,16 +35,17 @@ the countermeasure works; today every countermeasure is a design, so all are
 | 2 | Cloud learns which known files a user has | Chunk ids are BLAKE3 keyed with a per-folder key, so they cannot be matched against public files | assumed | design |
 | 3 | Cloud sees file sizes and counts | Chunks packed into ~8 MiB packs; pack sizes still leak totals. Accepted: we hide names and contents, not volume | assumed | accepted risk |
 | 4 | Cloud forges, replays or rolls back changes | Every log segment signed by its device; version vectors and per-device sequence numbers detect gaps and rollback; devices remember the highest sequence seen | assumed | design |
-| 5 | Cloud or relay adds a device | Membership log entries must be signed by an existing member; pairing uses a PAKE over an authenticated channel | assumed | design |
-| 6 | Network attacker | QUIC with TLS 1.3, peers authenticated by their key (iroh) | assumed | design |
-| 7 | Key theft from disk | Keys in the OS key store (DPAPI, Keychain, Android Keystore, Secret Service) | assumed | design |
+| 5 | Cloud or relay adds a device | Pairing: SPAKE2 over an iroh link to the device id in the code, then a BLAKE3 MAC key confirmation; the 80-bit code allows one attempt. The grant's device records are signed by the device that adds them. Membership log signed by an existing member: not built | verified that a wrong code fails on both sides (`crates/net/tests/loopback.rs`); assumed beyond that | pairing M2; membership log design |
+| 6 | Network attacker | QUIC with TLS 1.3, peers authenticated by their key (iroh 1.7). A dial names the peer's id; the daemon refuses a device not paired for the folder it asks for | assumed: no test covers the refusal yet | M2 |
+| 7 | Key theft from disk | Keys in the OS key store (DPAPI, Keychain, Android Keystore, Secret Service). **Gap in M2**: the device key (`device.key`) and the folder keys (`config.json`) are plain files in the home folder, protected only by the user profile's file permissions | assumed | M2 gap; OS key store design |
 | 8 | Removed device reads new data | Folder key rotation on removal; old data it holds stays readable, and the UI says so | assumed | design |
-| 9 | Path traversal or bad names from a peer | Paths normalized and checked to stay inside the folder before any write; reserved names held back | assumed | design |
-| 10 | Parser crashes or memory bugs | Rust; every decoder of untrusted input fuzzed in CI | assumed | design |
-| 11 | Sync bug deletes data | History of every replaced or deleted version for 30 days; mass-change guard; simulator checks "no version lost" | assumed | design |
+| 9 | Path traversal or bad names from a peer | Every remote path is checked (no `..`, no absolute path, no empty segment) when it arrives and again before any write; names Windows cannot hold are held back | verified by unit tests in `crates/fs/src/names.rs`; not fuzzed | M2 |
+| 10 | Parser crashes or memory bugs | Rust; frames capped at 16 MiB (verified by `crates/net/tests/loopback.rs`); every decoder of untrusted input fuzzed in CI (not built) | assumed | cap M2; fuzzing design |
+| 11 | Sync bug deletes data | History of every replaced or deleted version for 30 days; mass-change guard; simulator checks "no version lost" | verified for the simulated world: 20,000 seeds with crashes and corrupt chunks pass every invariant (release run, 2026-12-14). Assumed on real disks | M2 |
 | 12 | Bad dependency | `cargo-deny` and `cargo-audit` in CI; pinned lockfile; minimal dependency list reviewed per release | assumed | design |
 | 13 | Lost recovery phrase | Without it and without any device, data is gone. By design: no backdoor. The setup flow makes the user confirm they saved it | assumed | design |
-| 14 | Relay sees metadata (who talks to whom) | Accepted for relayed connections; LAN and direct connections skip the relay | unknown how much hole punching avoids it in practice; M1 measures | accepted risk |
+| 14 | Relay sees metadata (who talks to whom) | Accepted for relayed connections; LAN and direct connections skip the relay. M2 runs with relays off and no address lookup, so nothing outside the two devices sees a connection; devices must reach each other directly | unknown how much hole punching avoids it in practice | M2 relays off; accepted risk once on |
+| 15 | Someone reads the pairing code | The code works once: one attempt, right or wrong, then `pair listen` exits | assumed | M2 |
 
 ## Before 1.0
 

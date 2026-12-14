@@ -9,6 +9,83 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-14 D16: Bench for live tools: window before the change, two byte counts
+
+**Decided**: two changes to the D2 method, both made for the Syncmax
+adapter.
+
+1. A tool that syncs on its own when a file changes is marked `live`. Its
+   timed window opens before the harness makes the change. Other tools
+   keep the window at the sync call, so their 2026-12-14 numbers stay
+   comparable. Scenario 1 now builds the dataset beside `a` and moves it
+   in, for every tool.
+2. For a UDP tool the report shows the proxy's count and the tool's own
+   count (iroh's `Connection::stats()`) for the same window. When they
+   differ, the target check uses the tool's count.
+
+**Why 1**: the harness hashes the expected tree (about 2 s on the full
+dataset) between the change and the sync call. Syncmax finished during
+that time, and the 4 KiB edit showed 138 bytes (V, first full run,
+2026-12-14). The window now includes the harness's hashing for live tools,
+so their seconds are an upper bound; the report gives that share.
+
+**Why 2**: after b restarts, iroh sometimes reaches b on its own socket
+instead of through the proxy. In scenarios 5 and 6 the proxy saw 1,200 and
+2,400 bytes while iroh counted 35,481 and 506,747 (V,
+`lab/results/2026-12-14-syncmax.md`). On the first connection the counts
+match to the byte (V, scenarios 1 to 4). The cause is assumed to be iroh's
+holepunching, which learns b's local address over the first connection
+(A: not traced in iroh's code).
+
+**Would change if**: the bench can turn holepunching off or route every
+path through the proxy. Then the proxy is again the only counter, as D2
+wants.
+
+---
+
+## 2026-12-14 D15: M2 engine design; a resolution bumps the resolving device's counter
+
+**Decided** (details and labels in
+[plans/m2-core-engine.md](plans/m2-core-engine.md), Design choices):
+
+1. The engine is sans-IO: messages in, messages out, files through an `Fs`
+   trait. The simulator runs the real engine and the real SQLite index.
+2. History keeps whole files under `.syncmax/history/`, moved there by an
+   atomic rename. Chunked history waits for M3's chunk store (PENDING).
+3. Remote entries wait in a `needs` table and are compared with the local
+   entry when applied, so a local edit scanned in between becomes a conflict.
+4. **A resolution is a new version.** When a device resolves a concurrent
+   pair (L, R) by picking content (edit beats delete, or a conflict), the
+   result is `merge(L, R)` bumped by that device's counter. Equal content
+   merges without a bump.
+5. Chunk lists travel as splices against a named base, so renames and copies
+   send no chunks.
+6. Protocol Buffers through prost derive macros, length-prefixed frames, one
+   QUIC stream per peer.
+7. The mass-change guard trips at more than 1,000 changes, or more than 25%
+   of a folder of at least 50 files.
+8. The bench counts UDP bytes with a proxy and also records iroh's own byte
+   count for the same window (D16).
+
+**Why choice 4**: the plan first said every device resolves (L, R) to plain
+`merge(L, R)`. The simulator broke that on seed 1 with 3 devices (V: test
+`sim/tests/rules.rs`). A tombstone pair and an edit-beats-delete pair merged
+to the same vector with different content. Equal vectors then hid different
+files, and the devices never converged. With the bump, two devices that
+resolve the same pair hold two versions with the same content. These meet
+once more and merge with no new conflict copy. 20,000 simulator seeds pass
+with this rule (V: release run 2026-12-14, 978 s, 12 threads).
+
+**Cost**: a resolution done on two devices sends one extra small index
+entry each. Version vectors grow by one entry per resolving device, which
+they would gain at that device's next edit anyway.
+
+**Would change if**: a proof or a simulator seed shows two bumped
+resolutions that still collide. Then the resolution needs a content hash in
+the version order.
+
+---
+
 ## 2026-12-14 D14: Windows and Android first; iOS spike (e) moves to M7
 
 **Decided**: build for Windows and Android now. The iOS File Provider spike

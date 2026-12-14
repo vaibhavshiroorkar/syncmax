@@ -25,6 +25,12 @@ class SyncTool(ABC):
     name: str
     binary: str
     setup_note: str
+    # A live tool syncs on its own when a file changes, without waiting for
+    # sync(). The harness then opens the timed window before the change, so
+    # traffic sent while it hashes the expected tree still counts.
+    live: bool = False
+    # "udp" puts a UdpCountingProxy in front of backend_port instead of TCP.
+    transport: str = "tcp"
 
     def __init__(self, work: Path) -> None:
         self.work = work
@@ -49,6 +55,10 @@ class SyncTool(ABC):
 
     @abstractmethod
     def version(self) -> str: ...
+
+    def counted_bytes(self) -> int | None:
+        """A running total of bytes the tool itself says it moved, if it reports one."""
+        return None
 
     def go_offline(self) -> None:
         """Take device b offline. Tools that only sync on demand need nothing here."""

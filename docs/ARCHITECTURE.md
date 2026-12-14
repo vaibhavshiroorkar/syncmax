@@ -5,7 +5,13 @@ How Syncmax works inside. The product plan is in
 are in [DECISIONS.md](DECISIONS.md); the threat model is in
 [SECURITY.md](SECURITY.md).
 
-Status: design, not built. Claims about libraries carry the labels from
+Status: the core engine is built for desktop to desktop (M2, Windows): the
+engine, the index, pairing, the iroh transport and the `syncmax` command and
+daemon. Where M2 departs from this design (whole-file history, a text pairing
+code, no membership log yet, keys in files) is listed in
+[plans/m2-core-engine.md](plans/m2-core-engine.md) and
+[DECISIONS.md](DECISIONS.md) D15. The cloud peer, the app and the phone
+platforms are design only. Claims about libraries carry the labels from
 [research/landscape.md](research/landscape.md) (V verified, A assumed, U unknown).
 
 ## One picture
@@ -273,15 +279,16 @@ Measured with the `lab` bench on the fixed dataset (2,000 small files, one
   run in one thread with a seeded clock and random partitions, crashes, clock
   skew and slow disks. After every run it checks the invariants: all devices
   converge, no version that ever existed is unrecoverable within retention, no
-  device applies a change it cannot verify. Millions of seeds run in CI.
-  Same approach as FoundationDB and TigerBeetle (A).
+  device applies a change it cannot verify. The goal is millions of seeds;
+  M2 ran 20,000 in release (978 s on 12 threads, 2026-12-14). Same approach
+  as FoundationDB and TigerBeetle (A).
 - **Property tests** (proptest) for the chunker, version vectors and conflict
   rules.
 - **Fuzzing** (cargo-fuzz) for every decoder of untrusted input: wire messages,
   packs, logs.
 - **Crash tests**: kill the process mid-write in a loop, then check the folder
   and index agree.
-- **Lab bench**: the harness in `lab/` grows a Syncmax adapter and runs it next
+- **Lab bench**: the harness in `lab/` runs Syncmax (adapter since M2) next
   to Syncthing, rclone and Unison on every release.
 - **Platform matrix in CI**: Windows, macOS, Linux builds and tests; Android
   emulator; iOS simulator.

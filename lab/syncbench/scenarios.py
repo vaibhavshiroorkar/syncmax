@@ -14,6 +14,7 @@ import time
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from .proxy import CountingProxy
 from .tools.base import SyncError, SyncTool
@@ -31,6 +32,21 @@ from .tree import (
 EDIT_SIZE = 4096
 
 
+class Window(NamedTuple):
+    """Where a timed window opened: the clock, and the tool's own byte count."""
+
+    start: float
+    counted: int | None
+
+
+class Timing(NamedTuple):
+    seconds: float
+    wire: int
+    error: str
+    counted: int | None
+    lead: float | None
+
+
 @dataclass
 class Outcome:
     scenario: str
@@ -40,6 +56,13 @@ class Outcome:
     correct: bool
     detail: str
     error: str = ""
+    # Bytes the tool itself counted over the same window, for tools that
+    # report them (Syncmax: iroh's UDP payload counters). None otherwise.
+    tool_bytes: int | None = None
+    # Live tools only: seconds of harness work (making the change, hashing the
+    # expected tree) inside the window before the sync call. The tool ran
+    # during it, so its own time is at most `seconds`.
+    lead_seconds: float | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -54,60 +77,84 @@ class Run:
         self.spec = spec
         self.rng = random.Random(7)
 
-    def _sync(self) -> tuple[float, int, str]:
+    def _open(self) -> Window:
         self.proxy.take()
-        start = time.perf_counter()
+        counted = self.tool.counted_bytes()  # may wait for the tool; not timed
+        return Window(time.perf_counter(), counted)
+
+    def _sync(self, window: Window | None = None) -> Timing:
+        """Time one sync round and count its bytes. A live tool keeps the
+        window opened before the change (see `SyncTool.live`); any other
+        tool's window opens here, when it is told to sync."""
+        if window is None or not self.tool.live:
+            window = self._open()
+        lead = time.perf_counter() - window.start
         error = ""
         try:
             self.tool.sync()
         except SyncError as exc:
             error = str(exc)
-        return time.perf_counter() - start, self.proxy.take(), error
+        seconds = time.perf_counter() - window.start
+        after = self.tool.counted_bytes()
+        counted = None if window.counted is None or after is None else after - window.counted
+        return Timing(seconds, self.proxy.take(), error, counted,
+                      round(lead, 2) if self.tool.live else None)
 
     def _finish(self, name: str, expected: dict[str, str] | None, detail: str,
-                timing: tuple[float, int, str], correct: bool | None = None) -> Outcome:
-        seconds, wire, error = timing
+                timing: Timing, correct: bool | None = None) -> Outcome:
         sa, sb = snapshot(self.tool.a), snapshot(self.tool.b)
         converged = sa == sb
         if correct is None:
             correct = converged and sa == expected
-        return Outcome(name, round(seconds, 2), wire, converged, correct, detail, error)
+        return Outcome(name, round(timing.seconds, 2), timing.wire, converged, correct, detail,
+                       timing.error, timing.counted, timing.lead)
 
     def _docs(self) -> list[str]:
         return sorted(p for p in snapshot(self.tool.a) if p.startswith("docs/"))
 
     def initial(self) -> Outcome:
-        make_dataset(self.tool.a, self.spec)
-        expected = snapshot(self.tool.a)
-        total = sum((self.tool.a / p).stat().st_size for p in expected)
-        timing = self._sync()
+        # Build and hash the dataset beside a, then move it in: the move is
+        # the change, and the slow hashing stays outside a live tool's window.
+        stage = self.tool.work / "stage"
+        reset_dir(stage)
+        make_dataset(stage, self.spec)
+        expected = snapshot(stage)
+        total = sum((stage / p).stat().st_size for p in expected)
+        window = self._open()
+        for top in sorted(stage.iterdir()):
+            os.rename(top, self.tool.a / top.name)
+        stage.rmdir()
+        timing = self._sync(window)
         return self._finish("1 first sync", expected,
                             f"{len(expected)} files, {total / MiB:.1f} MiB of data", timing)
 
     def small_edit(self) -> Outcome:
         big = self.tool.a / "big" / "video.bin"
+        window = self._open()
         edit_in_place(big, big.stat().st_size // 2, self.rng.randbytes(EDIT_SIZE))
         expected = snapshot(self.tool.a)
-        timing = self._sync()
+        timing = self._sync(window)
         detail = f"{EDIT_SIZE // 1024} KiB changed in a {self.spec.big_file_mib} MiB file"
         return self._finish("2 small edit in big file", expected, detail, timing)
 
     def rename(self) -> Outcome:
+        window = self._open()
         os.rename(self.tool.a / "big", self.tool.a / "big-renamed")
         expected = snapshot(self.tool.a)
-        timing = self._sync()
+        timing = self._sync(window)
         return self._finish("3 rename folder", expected,
                             f"folder holding the {self.spec.big_file_mib} MiB file renamed", timing)
 
     def delete(self) -> Outcome:
         victims = self._docs()[::10][:100]
         wanted = {}
+        window = self._open()
         for rel in victims:
             path = self.tool.a / rel
             wanted[file_hash(path)] = path.stat().st_size
             path.unlink()
         expected = snapshot(self.tool.a)
-        timing = self._sync()
+        timing = self._sync(window)
         recoverable = find_contents([self.tool.work], wanted)
         return self._finish("4 delete files", expected,
                             f"{len(recoverable)}/{len(victims)} deleted files still recoverable "

@@ -12,7 +12,7 @@ MiB = 1024 * 1024
 
 # Files each tool keeps inside the synced folder for its own bookkeeping. They are
 # not user data, so tree comparisons skip them.
-_METADATA_PREFIXES = (".st", "~syncthing~", ".syncthing.", ".unison", ".rclone")
+_METADATA_PREFIXES = (".st", "~syncthing~", ".syncthing.", ".unison", ".rclone", ".syncmax")
 
 
 @dataclass(frozen=True)

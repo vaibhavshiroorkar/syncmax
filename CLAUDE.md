@@ -39,6 +39,10 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   result (chunker spike, 2026-12-14).
 - Never chain `git commit` after a check piped into `head` or `tail`: the
   pipe hides the check's exit code (clippy failure committed, 2026-12-14).
+- Run the bench for one tool with `--label <tool>`, or it overwrites the
+  day's results for every tool (`lab/results/<date>.md`).
+- Syncmax bench bytes: compare the proxy's count with "the tool itself
+  counted". iroh can skip the proxy after a reconnect (D16).
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.
