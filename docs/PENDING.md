@@ -23,7 +23,7 @@ M4.
 - [x] 1. Plan; steps into PENDING.
 - [x] 2. `syncmax-daemon` crate out of the CLI; stop handle, folder opener.
 - [x] 3. Pairing both ways (`syncmax/pair/2`).
-- [ ] 4. `syncmax-app` API; loopback test of two app instances.
+- [x] 4. `syncmax-app` API; loopback test of two app instances.
 - [ ] 5. Flutter app in `app/` with the bridge; Windows build; checks.
 - [ ] 6. Windows tray app.
 - [ ] 7. SafFs and the Fs conformance suite, on the emulator.

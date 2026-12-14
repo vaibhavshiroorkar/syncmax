@@ -1,0 +1,149 @@
+//! What the Syncmax app calls. The UI never touches disk or network: it
+//! asks an [`App`] to set the device up, add folders, run the daemon in
+//! this process, pair, and report status.
+//!
+//! One `App` per home. It holds the home lock for its whole life, so a
+//! `syncmax` command or a second app cannot change the home under it. The
+//! calls block; the bridge runs them off the UI thread.
+
+mod pair;
+mod run;
+mod view;
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use syncmax_daemon::config::Home;
+use syncmax_daemon::daemon::PairInbox;
+use syncmax_daemon::opener::Opener;
+
+pub use pair::lan_ip;
+pub use run::SyncReport;
+pub use syncmax_daemon::opener::{Opened, StdOpener};
+pub use syncmax_daemon::pairing::{Offer, Outcome};
+pub use view::{FolderView, PeerView};
+
+/// The port a desktop listens on unless told otherwise. Fixed, so a phone
+/// that paired once finds the PC again after a restart (A: unassigned).
+pub const DEFAULT_PORT: u16 = 45170;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Daemon(#[from] syncmax_daemon::Error),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("{0}")]
+    State(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Who this device is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceInfo {
+    pub id: String,
+    pub name: String,
+    /// False for a device that only dials out (a phone).
+    pub listens: bool,
+}
+
+pub struct App {
+    home: Home,
+    _lock: std::fs::File,
+    rt: tokio::runtime::Runtime,
+    opener: Arc<dyn Opener>,
+    daemon: Mutex<Option<run::Running>>,
+    pair_inbox: PairInbox,
+    pending: Mutex<Option<pair::Pending>>,
+}
+
+impl App {
+    /// Open the home at `home` (created if missing) and lock it.
+    pub fn open(home: impl Into<PathBuf>, opener: Arc<dyn Opener>) -> Result<Self> {
+        let home = Home(home.into());
+        let lock = home.lock()?;
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()?;
+        Ok(Self {
+            home,
+            _lock: lock,
+            rt,
+            opener,
+            daemon: Mutex::new(None),
+            pair_inbox: Arc::new(Mutex::new(None)),
+            pending: Mutex::new(None),
+        })
+    }
+
+    pub fn home(&self) -> &Path {
+        &self.home.0
+    }
+
+    pub fn is_set_up(&self) -> bool {
+        self.home.config_path().exists()
+    }
+
+    /// Make this device's key and config. `listen` None makes a device that
+    /// only dials out (a phone); a desktop listens on all interfaces at
+    /// [`DEFAULT_PORT`] or the address given.
+    pub fn set_up(&self, name: &str, listen: Option<SocketAddr>) -> Result<DeviceInfo> {
+        let addr = listen.unwrap_or_else(|| "0.0.0.0:0".parse().expect("valid"));
+        syncmax_daemon::init(&self.home, name, addr)?;
+        self.device()
+    }
+
+    pub fn device(&self) -> Result<DeviceInfo> {
+        let cfg = self.home.load()?;
+        Ok(DeviceInfo {
+            id: self.home.key()?.id().to_string(),
+            name: cfg.name,
+            listens: cfg.listen.port() != 0,
+        })
+    }
+
+    /// Start syncing a folder. `location` is a path, or a location the
+    /// opener understands (a SAF tree URI). Restarts a running daemon so it
+    /// picks the folder up.
+    pub fn add_folder(&self, location: &str, name: Option<&str>) -> Result<FolderView> {
+        let fc = self.restarting(|| {
+            Ok(syncmax_daemon::folder_add(
+                &self.home,
+                Path::new(location),
+                name,
+                self.opener.clone(),
+            )?)
+        })?;
+        self.folders()?
+            .into_iter()
+            .find(|f| f.id == fc.id)
+            .ok_or_else(|| Error::State("the new folder is missing".into()))
+    }
+
+    /// Every folder with its latest status.
+    pub fn folders(&self) -> Result<Vec<FolderView>> {
+        view::folders(&self.home)
+    }
+
+    /// Run `f` with the daemon stopped, and start it again afterwards if it
+    /// was running.
+    fn restarting<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        let was_running = self.stop()?;
+        let out = f();
+        if was_running {
+            self.start()?;
+        }
+        out
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        if let Err(e) = self.stop() {
+            eprintln!("syncmax: stopping the daemon: {e}");
+        }
+    }
+}

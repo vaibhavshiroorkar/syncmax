@@ -148,13 +148,17 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         pair_inbox: opts.pair_inbox,
     });
 
-    tokio::spawn(accept_loop(node.clone(), routes.clone()));
+    // Every long-lived task, so stopping can end them: a dial loop would
+    // otherwise redial a closed node forever and keep its socket bound,
+    // and an app that restarts the daemon in-process could not bind again.
+    let mut tasks = tokio::task::JoinSet::new();
+    tasks.spawn(accept_loop(node.clone(), routes.clone()));
     for p in cfg.peers.iter().filter(|p| p.dial) {
         let Some(addr) = p.addr else { continue };
         let peer = p.device_id()?;
         for f in &routes.shared[&peer] {
             if routes.folders.contains_key(f) {
-                tokio::spawn(dial_loop(node.clone(), routes.clone(), peer, addr, *f));
+                tasks.spawn(dial_loop(node.clone(), routes.clone(), peer, addr, *f));
             }
         }
     }
@@ -176,6 +180,7 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         }
     }
     drop(watchers);
+    tasks.shutdown().await;
     node.close().await;
     match failed {
         Some(e) => Err(Error::Engine(e)),

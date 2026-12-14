@@ -1,0 +1,98 @@
+//! What the UI shows for each folder: its config joined with the latest
+//! status file the daemon wrote.
+
+use std::collections::HashMap;
+
+use syncmax_daemon::config::Home;
+use syncmax_daemon::status::{self, FolderStatus};
+
+use crate::Result;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PeerView {
+    pub id: String,
+    pub name: String,
+    pub connected: bool,
+    /// Every local version has been sent to this peer.
+    pub caught_up: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderView {
+    pub id: String,
+    pub name: String,
+    /// A path, or a SAF tree URI on Android.
+    pub location: String,
+    /// The daemon has written status for this folder at least once.
+    pub has_status: bool,
+    /// Nothing to send, apply or fetch.
+    pub idle: bool,
+    /// Remote changes not applied yet.
+    pub needs: u64,
+    pub in_flight: u32,
+    /// Paths held back (names a target OS cannot store), with the reason.
+    pub held: Vec<String>,
+    /// Destructive changes waiting for approval (mass-change guard).
+    pub guard_waiting: Option<u64>,
+    /// Why the folder stopped (its marker is gone), if it did.
+    pub stopped: Option<String>,
+    pub last_error: Option<String>,
+    /// When the status was written, nanoseconds since 1970 (0 if never).
+    pub updated_at: i64,
+    /// The devices this folder is shared with.
+    pub peers: Vec<PeerView>,
+}
+
+pub(crate) fn folders(home: &Home) -> Result<Vec<FolderView>> {
+    let cfg = home.load()?;
+    let mut by_id: HashMap<String, FolderStatus> = status::read_all(&home.status_dir())?
+        .into_iter()
+        .map(|s| (s.folder.clone(), s))
+        .collect();
+    Ok(cfg
+        .folders
+        .iter()
+        .map(|f| {
+            let s = by_id.remove(&f.id);
+            let line = |peer: &str| {
+                s.as_ref()
+                    .and_then(|s| s.peers.iter().find(|p| p.device == peer))
+                    .map_or((false, false), |p| (p.connected, p.caught_up))
+            };
+            let peers = cfg
+                .peers
+                .iter()
+                .filter(|p| p.folders.contains(&f.id))
+                .map(|p| {
+                    let (connected, caught_up) = line(&p.id);
+                    PeerView {
+                        id: p.id.clone(),
+                        name: p.name.clone(),
+                        connected,
+                        caught_up,
+                    }
+                })
+                .collect();
+            FolderView {
+                id: f.id.clone(),
+                name: f.name.clone(),
+                location: f.path.to_string_lossy().into_owned(),
+                has_status: s.is_some(),
+                idle: s.as_ref().is_some_and(|s| s.idle),
+                needs: s.as_ref().map_or(0, |s| s.needs),
+                in_flight: s.as_ref().map_or(0, |s| s.in_flight as u32),
+                held: s.as_ref().map_or_else(Vec::new, |s| {
+                    s.held
+                        .iter()
+                        .map(|(p, why)| format!("{p}: {why}"))
+                        .collect()
+                }),
+                guard_waiting: s.as_ref().and_then(|s| s.guard_waiting),
+                stopped: s.as_ref().and_then(|s| s.stopped.clone()),
+                last_error: s.as_ref().and_then(|s| s.last_error.clone()),
+                updated_at: s.as_ref().map_or(0, |s| s.updated_at),
+                peers,
+            }
+        })
+        .collect())
+}

@@ -23,6 +23,7 @@ use syncmax_index::HistoryRow;
 use syncmax_types::{DeviceId, FolderId};
 
 pub use syncmax_engine::ScanReport;
+pub use syncmax_net as net;
 pub use syncmax_net::Node;
 pub use syncmax_net::pair::{Mode, PairCode};
 

@@ -58,6 +58,7 @@ syncmax/
     net/             iroh endpoint (relays off), framed links, pairing over a link
     daemon/          the daemon, home config, pairing, status files; used by the CLI and the app
     cli/             the `syncmax` command over `daemon`; end-to-end test in tests/
+    app/             what the app calls: setup, folders, daemon in-process, pairing, status
   sim/               deterministic simulator, invariants and rule tests
   lab/
     syncbench/       bench harness (Python, stdlib only)

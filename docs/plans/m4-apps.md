@@ -107,7 +107,7 @@ PENDING.
       still passes.
 - [x] 3. Pairing both ways (`syncmax/pair/2`): the code carries the mode;
       loopback tests for give and take.
-- [ ] 4. `syncmax-app`: the app API and a fixed listen port; loopback test:
+- [x] 4. `syncmax-app`: the app API and a fixed listen port; loopback test:
       two app instances pair and sync a file each way.
 - [ ] 5. Flutter app in `app/` with the bridge; builds on Windows; Dart
       unit tests; `ci_local.sh` covers the new crates and `flutter analyze`.

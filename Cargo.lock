@@ -3031,6 +3031,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "syncmax-app"
+version = "0.1.0"
+dependencies = [
+ "syncmax-daemon",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "syncmax-chunker"
 version = "0.1.0"
 dependencies = [

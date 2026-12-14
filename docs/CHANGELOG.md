@@ -4,6 +4,17 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 4: `syncmax-app` (`crates/app`), the API the app calls. An `App`
+  holds its home's lock, runs the daemon in-process (start, stop, restart
+  when folders or peers change), shows a pairing code through the running
+  daemon's pairing inbox, joins a code from a device that only dials, lists
+  folders with their status, and runs `sync_once` for a phone's background
+  job (until every shared folder is idle, linked and caught up for 1.5 s,
+  or a time budget ends, or no peer answers). A loopback test pairs a "pc"
+  and a "phone" by code and syncs both ways, then through `sync_once`.
+  Found by that test: the daemon left its dial loops running after a stop,
+  holding the socket, so an in-process restart could not bind the port;
+  the daemon now ends its tasks when it stops.
 - M4 step 3: pairing both ways (`syncmax/pair/2`). The code now says
   whether the device showing it gives a folder (text ends in `/give`) or
   takes one, as in M2. Both sides swap names; the giver sends the grant. A
