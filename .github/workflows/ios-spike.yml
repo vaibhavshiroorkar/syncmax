@@ -1,0 +1,92 @@
+# Spike M1 (e): build the iOS File Provider extension with the Rust core
+# linked, and measure the core's memory footprint in the iOS simulator.
+# Manual only. macOS minutes count 10x against the free Actions allowance of
+# a private repo, so the job is capped at 15 minutes.
+name: ios-spike
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      CORE: spikes/ios_fileprovider/core
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Toolchain versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          rustc --version
+          sysctl -n machdep.cpu.brand_string hw.memsize
+
+      - name: Rust targets
+        run: rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+
+      - name: Rust tests on the macOS host (includes the footprint instrument check)
+        working-directory: ${{ env.CORE }}
+        run: cargo test --release --locked
+
+      - name: Build the Rust core for device and simulator
+        working-directory: ${{ env.CORE }}
+        run: |
+          cargo build --release --locked --target aarch64-apple-ios --target aarch64-apple-ios-sim
+          ls -l target/aarch64-apple-ios/release/libspike_ios_core.a
+
+      - name: Generate the Xcode project
+        working-directory: spikes/ios_fileprovider/app
+        run: |
+          brew install xcodegen
+          xcodegen --version
+          xcodegen generate
+
+      - name: Build app and extension for device, unsigned
+        working-directory: spikes/ios_fileprovider/app
+        run: |
+          start=$(date +%s)
+          xcodebuild -quiet -project SyncmaxSpike.xcodeproj -scheme SpikeApp \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build
+          echo "SPIKE_RESULT xcodebuild_seconds=$(( $(date +%s) - start ))"
+
+      - name: Inspect the extension binary
+        run: |
+          app=$(find "$RUNNER_TEMP/dd/Build/Products" -name SpikeApp.app -type d | head -1)
+          bin="$app/PlugIns/SpikeFileProvider.appex/SpikeFileProvider"
+          lipo -info "$bin"
+          nm "$bin" | grep -E '_spike_(chunk_file|footprint_peak)$'
+          echo "SPIKE_RESULT appex_binary_bytes=$(stat -f %z "$bin") app_bundle_kib=$(du -sk "$app" | cut -f1)"
+
+      - name: Footprint in the iOS simulator
+        run: |
+          udid=$(xcrun simctl list devices available -j | jq -r '
+            .devices | to_entries | map(select(.key | test("iOS"))) | sort_by(.key) | last
+            | .value | map(select(.name | startswith("iPhone"))) | first | .udid')
+          xcrun simctl list devices | grep "$udid"
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b > /dev/null
+          probe="$PWD/$CORE/target/aarch64-apple-ios-sim/release/memprobe"
+          data="$RUNNER_TEMP/spike-data"
+          mkdir -p "$data"
+          run() { xcrun simctl spawn "$udid" "$probe" "$@"; }
+          run gen "$data/64.bin" 64
+          run gen "$data/1024.bin" 1024
+          for rep in 1 2 3; do
+            echo "rep $rep"
+            run idle
+            run stream "$data/64.bin"
+            run stream "$data/1024.bin"
+            run whole "$data/64.bin"
+          done
+          xcrun simctl shutdown "$udid"

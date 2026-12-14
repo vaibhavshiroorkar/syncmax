@@ -1,0 +1,23 @@
+[package]
+name = "spike_ios_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# staticlib links into the File Provider extension; rlib feeds the memprobe binary.
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+name = "memprobe"
+path = "src/main.rs"
+
+[dependencies]
+blake3 = "1.8.9"
+fastcdc = "5.0.0"
+
+[profile.release]
+# A panic must not unwind across the C boundary into Swift.
+panic = "abort"
+lto = true
+codegen-units = 1

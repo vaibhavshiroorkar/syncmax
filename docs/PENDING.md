@@ -10,7 +10,7 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 2. **Public or private**: the repo is private for now. Make it public at
    Preview 1?
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
-4. **M1 spikes (a), (c)** each need something from you; the M1 section
+4. **M1 spikes (a), (c), (e)** each need something from you; the M1 section
    below says exactly what.
 
 ## M1: spikes (next)
@@ -37,12 +37,26 @@ and (d) are done (D11, D13; see CHANGELOG); (c) has its local part done.
       against the real ones with only env vars changed (see its README).
 - [ ] (e) iOS File Provider extension with the Rust core linked; peak memory,
       built on a GitHub macOS runner.
-      Unblocked: the private repo exists. A private repo draws on the free
-      monthly Actions minutes, where macOS counts 10x (A); keep runs short
-      and say before any run would pass the free minutes. Next step: a
-      `workflow_dispatch` workflow that builds the extension on `macos-latest`.
-      Memory measured in the simulator is a hint only; the real extension
-      limit applies on a device (A).
+      **Built**: `spikes/ios_fileprovider` (Rust core with a C interface and a
+      `memprobe` binary; XcodeGen spec for a host app and a replicated File
+      Provider extension that calls the core) and the manual workflow
+      `.github/workflows/ios-spike.yml`.
+      **Verified** on Windows only: Rust tests, clippy and fmt, and clippy
+      for `aarch64-apple-ios` and `aarch64-apple-ios-sim`
+      (`scripts/ci_local.sh`). The Swift code, the Xcode build and the
+      footprint test have not run yet.
+      **Waiting on the user**: the Actions allowance. Job times in the
+      private repos `readmax` and `startup` add up to about 3,500 weighted
+      minutes since 2026-12-01 (A: from the jobs API, Windows at 2x; the
+      billing API needs a `user` token scope that gh does not have). That is
+      past the 2,000 free minutes of GitHub Free (A: docs, and a third-party
+      report says the allowance became $12 of usage in October 2026). One
+      run is about 8 macOS minutes, 80 weighted (A), capped at 15 (150).
+      Next step once the user OKs a run: `gh workflow run ios-spike.yml`,
+      fix what fails, write `lab/results/` and a decision entry.
+      Change from the brief: the job pins `macos-26`, which is what
+      `macos-latest` points to today (V, runner-images README), so a later
+      image change does not alter the numbers.
 
 ## Open design questions
 

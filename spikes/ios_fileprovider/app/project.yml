@@ -1,0 +1,48 @@
+# XcodeGen spec for spike M1 (e). CI runs `xcodegen generate` in this folder;
+# the generated .xcodeproj is not committed.
+name: SyncmaxSpike
+options:
+  bundleIdPrefix: dev.syncmax.spike
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    # Swift 5 mode: the File Provider protocol's completion handlers are not
+    # yet Sendable-clean, and strict concurrency is not what this spike tests.
+    SWIFT_VERSION: "5.0"
+targets:
+  SpikeApp:
+    type: application
+    platform: iOS
+    sources: [SpikeApp]
+    dependencies:
+      - target: SpikeFileProvider
+    info:
+      path: SpikeApp/Info.plist
+      properties:
+        CFBundleDisplayName: Syncmax Spike
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.syncmax.spike.app
+  SpikeFileProvider:
+    type: app-extension
+    platform: iOS
+    sources: [FileProvider]
+    info:
+      path: FileProvider/Info.plist
+      properties:
+        CFBundleDisplayName: Syncmax Spike
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.fileprovider-nonui
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).FileProviderExtension
+          NSExtensionFileProviderSupportsEnumeration: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.syncmax.spike.app.fileprovider
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        SWIFT_OBJC_BRIDGING_HEADER: FileProvider/BridgingHeader.h
+        # The Rust static library, built by cargo before xcodebuild runs.
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]": $(PROJECT_DIR)/../core/target/aarch64-apple-ios/release
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]": $(PROJECT_DIR)/../core/target/aarch64-apple-ios-sim/release
+        OTHER_LDFLAGS: -lspike_ios_core

@@ -37,3 +37,11 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - When a measurement samples offsets in a file, add seeded jitter. Even
   spacing in a power-of-two file lines up with block sizes and biases the
   result (chunker spike, 2026-12-14).
+- Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
+  it once a clone runs `git config core.hooksPath .githooks`.
+- blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.
+  To type-check Rust for iOS on Windows, set `CARGO_FEATURE_PURE=1` for
+  `cargo clippy --target aarch64-apple-ios-sim` (ci_local.sh does this).
+- The Actions billing API needs a `user` token scope that gh lacks here.
+  Estimate usage from the jobs API instead, and treat macOS runs as costly:
+  ask the user before starting one.

@@ -23,5 +23,7 @@ Add `--quick` for a one-minute smoke run on a small dataset.
 ## Test
 
 ```powershell
-cd lab; uv run pytest; uv run ruff check .
+bash scripts/ci_local.sh
 ```
+
+It runs the lab tests and ruff, and fmt, clippy and tests for each spike.

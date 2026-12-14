@@ -19,6 +19,9 @@ Finished work, grouped by version, newest first.
   Windows and on an Android emulator (`spikes/frb_hello`, results in
   [lab/results/2026-12-14-frb.md](../lab/results/2026-12-14-frb.md)). D4
   confirmed; bridge calls avoid `u64` on hot paths (D13).
+- `scripts/ci_local.sh` runs every local check (lab pytest and ruff; fmt,
+  clippy and tests for each spike crate; an iOS type-check), and a
+  `.githooks/pre-push` hook runs it before each push.
 
 ## 0.1.0 (2026-12-14)
 

@@ -19,7 +19,8 @@ online together and the storage never sees your files.
 **Where it stands**: research, a benchmark of existing tools, and the plan are
 done (v0.1.0). M1 spikes (b) and (d) settled the chunk sizes and confirmed
 Flutter with Rust, and the local part of spike (c) checked OpenDAL (D11 to
-D13 in [DECISIONS.md](DECISIONS.md)). No app code yet. Next: the other M1 spikes in
+D13 in [DECISIONS.md](DECISIONS.md)). Spike (e) is built but not yet run
+on GitHub. No app code yet. Next: the other M1 spikes in
 [PENDING.md](PENDING.md); most wait on accounts, devices or installs.
 
 ## Read in this order
@@ -58,6 +59,10 @@ syncmax/
     chunker/         spike (b): FastCDC and BLAKE3 chunk sizes
     storage/         spike (c): OpenDAL packs and logs on WebDAV, S3 and more
     frb_hello/       spike (d): Flutter app calling Rust on Windows and Android
+    ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
+  scripts/ci_local.sh  every local check; the pre-push hook runs it
+  .githooks/         git hooks (enable once per clone, see "Run and test")
+  .github/workflows/ ios-spike.yml, manual, on a macOS runner
 ```
 
 Each spike's README says how to run and test it.
@@ -73,6 +78,18 @@ cd lab; uv run python -m syncbench
 ```powershell
 cd lab; uv run pytest; uv run ruff check .
 ```
+
+Before every push, run all local checks (lab tests and ruff, and fmt,
+clippy and tests for each spike crate). The pre-push hook runs the same
+script once enabled with `git config core.hooksPath .githooks`:
+
+```powershell
+bash scripts/ci_local.sh
+```
+
+The one GitHub workflow, `ios-spike`, is manual because macOS minutes count
+10x against the private repo's free allowance (A). See
+[../spikes/ios_fileprovider/README.md](../spikes/ios_fileprovider/README.md).
 
 The bench needs Syncthing, rclone and Unison on PATH. See
 [../CLAUDE.md](../CLAUDE.md) for the PATH line and other quirks.
