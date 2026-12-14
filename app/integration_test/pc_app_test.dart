@@ -1,0 +1,131 @@
+// The PC app end to end on Windows, through its real UI and the real Rust
+// core: set the device up, add a folder, show the pairing QR, let a second
+// app (standing in for the phone, same process, its own home) join with the
+// code read back from the QR image, and sync a file each way.
+//
+// Uses port 45170 and this machine's LAN address, like the real app: quit
+// a running Syncmax first.
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:syncmax/main.dart';
+import 'package:syncmax/src/controller.dart';
+import 'package:syncmax/src/host.dart';
+import 'package:syncmax/src/rust/api/app.dart';
+import 'package:syncmax/src/rust/frb_generated.dart';
+import 'package:syncmax/src/ui/pair_join_page.dart';
+
+class FakeHost implements Host {
+  FakeHost({required this.isPhone, required this.folder});
+
+  @override
+  final bool isPhone;
+  final String folder;
+
+  @override
+  Future<String> homeDir() async => throw UnimplementedError();
+  @override
+  Future<String?> pickFolder() async => folder;
+  @override
+  Future<String> deviceName() async => isPhone ? 'test-phone' : 'test-pc';
+  @override
+  Future<void> scheduleBackgroundSync() async {}
+  @override
+  Future<void> syncNowInBackground() async {}
+}
+
+Future<void> pumpUntil(
+  WidgetTester tester,
+  bool Function() done, {
+  String what = 'condition',
+  Duration limit = const Duration(seconds: 60),
+}) async {
+  final end = DateTime.now().add(limit);
+  while (!done()) {
+    if (DateTime.now().isAfter(end)) fail('timed out waiting for $what');
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+}
+
+/// The QR as a PNG file, the way a phone camera or screenshot sees it.
+Future<File> qrPng(String code, String path) async {
+  final painter = QrPainter(data: code, version: QrVersions.auto);
+  final bytes = await painter.toImageData(600, format: ui.ImageByteFormat.png);
+  return File(path)..writeAsBytesSync(bytes!.buffer.asUint8List());
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async => RustLib.init());
+
+  testWidgets('the PC app pairs a phone by QR and they sync', (tester) async {
+    final tmp = await Directory.systemTemp.createTemp('syncmax-pc-it');
+    final pcDir = Directory('${tmp.path}${Platform.pathSeparator}docs')
+      ..createSync();
+    final phoneDir = '${tmp.path}${Platform.pathSeparator}phone';
+    File('${pcDir.path}${Platform.pathSeparator}hello.txt')
+        .writeAsStringSync('from the pc');
+
+    final pc = AppController(
+      await openApp(home: '${tmp.path}${Platform.pathSeparator}home-pc'),
+      FakeHost(isPhone: false, folder: pcDir.path),
+    );
+    await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'test-pc'));
+    await tester.tap(find.byKey(const Key('set-up')));
+    await pumpUntil(tester, () => find.byKey(const Key('add-folder')).evaluate().isNotEmpty,
+        what: 'the home page');
+    expect(pc.device!.listens, isTrue);
+
+    await tester.tap(find.byKey(const Key('add-folder')));
+    await pumpUntil(tester, () => find.text('docs').evaluate().isNotEmpty,
+        what: 'the folder card');
+
+    await tester.tap(find.byKey(const Key('pair-phone')));
+    await pumpUntil(tester, () => find.byKey(const Key('show-code')).evaluate().isNotEmpty,
+        what: 'the pairing page');
+    await tester.tap(find.byKey(const Key('show-code')));
+    await pumpUntil(tester, () => find.byKey(const Key('pair-qr')).evaluate().isNotEmpty,
+        what: 'the QR code');
+    final code = tester
+        .widget<SelectableText>(find.byKey(const Key('pair-code')))
+        .data!;
+    expect(code, startsWith('syncmax:'));
+    expect(code, endsWith('/give'));
+    final png = await qrPng(code, '${tmp.path}${Platform.pathSeparator}pair.png');
+    expect(png.lengthSync(), greaterThan(1000));
+
+    // The "phone": its own home, dial-only, keeps the folder at phoneDir.
+    final phone = AppController(
+      await openApp(home: '${tmp.path}${Platform.pathSeparator}home-phone'),
+      FakeHost(isPhone: true, folder: phoneDir),
+    );
+    await phone.setUp('test-phone');
+    expect(phone.device!.listens, isFalse);
+    final joined = await joinWithCode(phone, code);
+    expect(joined!.peerName, 'test-pc');
+    await pumpUntil(tester, () => find.byKey(const Key('pair-result')).evaluate().isNotEmpty,
+        what: 'the PC to report the pairing');
+    expect(find.textContaining('Paired with test-phone'), findsOneWidget);
+
+    final got = File('$phoneDir${Platform.pathSeparator}hello.txt');
+    await pumpUntil(tester, got.existsSync, what: 'the PC file on the phone');
+    expect(got.readAsStringSync(), 'from the pc');
+    File('$phoneDir${Platform.pathSeparator}reply.txt')
+        .writeAsStringSync('from the phone');
+    final back = File('${pcDir.path}${Platform.pathSeparator}reply.txt');
+    await pumpUntil(tester, back.existsSync, what: 'the phone file on the PC');
+
+    // Back on the home page the folder reads as up to date.
+    await tester.pageBack();
+    await pumpUntil(tester, () => find.textContaining('Up to date').evaluate().isNotEmpty,
+        what: 'up to date');
+
+    await phone.stop();
+    await pc.stop();
+  });
+}

@@ -1,0 +1,210 @@
+//! What the Dart UI may call. Each call blocks a bridge worker thread, not
+//! the UI thread. Numbers that cross the bridge are `i64` or `u32`, never
+//! `u64` (D13: Dart sees `u64` as a boxed BigInt).
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Result;
+use flutter_rust_bridge::frb;
+use syncmax_app::{App, Offer, StdOpener};
+
+/// The port a desktop listens on (fixed, so paired phones find it again).
+#[frb(sync)]
+pub fn default_port() -> u16 {
+    syncmax_app::DEFAULT_PORT
+}
+
+/// The home folder a desktop uses when none is given: the same one the
+/// `syncmax` command uses, so the two share one device identity.
+#[frb(sync)]
+pub fn default_home() -> String {
+    syncmax_app::default_home().to_string_lossy().into_owned()
+}
+
+/// Whether a pairing code shares a folder (true) or asks for one (false).
+#[frb(sync)]
+pub fn code_gives(code: String) -> Result<bool> {
+    Ok(syncmax_app::code_gives(&code)?)
+}
+
+pub struct DeviceInfo {
+    pub id: String,
+    pub name: String,
+    pub listens: bool,
+}
+
+pub struct PeerInfo {
+    pub name: String,
+    pub connected: bool,
+    pub caught_up: bool,
+}
+
+pub struct FolderInfo {
+    pub id: String,
+    pub name: String,
+    pub location: String,
+    pub has_status: bool,
+    pub idle: bool,
+    pub needs: i64,
+    pub in_flight: u32,
+    pub held: Vec<String>,
+    pub guard_waiting: Option<i64>,
+    pub stopped: Option<String>,
+    pub last_error: Option<String>,
+    /// Milliseconds since 1970; 0 if the daemon never wrote status.
+    pub updated_ms: i64,
+    pub peers: Vec<PeerInfo>,
+}
+
+pub struct PairResult {
+    pub peer_name: String,
+    pub folder_name: String,
+}
+
+pub struct SyncResult {
+    pub synced: bool,
+    pub reason: String,
+    pub seconds: f64,
+}
+
+/// One open home. Dart holds it for the app's lifetime.
+#[frb(opaque)]
+pub struct SyncmaxApp(App);
+
+/// Open (and lock) the home at `home`.
+pub fn open_app(home: String) -> Result<SyncmaxApp> {
+    Ok(SyncmaxApp(App::open(PathBuf::from(home), opener())?))
+}
+
+fn opener() -> Arc<dyn syncmax_app::Opener> {
+    Arc::new(StdOpener)
+}
+
+impl SyncmaxApp {
+    #[frb(sync)]
+    pub fn is_set_up(&self) -> bool {
+        self.0.is_set_up()
+    }
+
+    /// Set the device up. `port` makes a desktop that listens on all
+    /// interfaces at that port; None makes a phone, which only dials.
+    pub fn set_up(&self, name: String, port: Option<u16>) -> Result<DeviceInfo> {
+        let listen = port.map(|p| SocketAddr::from(([0, 0, 0, 0], p)));
+        Ok(device(self.0.set_up(&name, listen)?))
+    }
+
+    pub fn device(&self) -> Result<DeviceInfo> {
+        Ok(device(self.0.device()?))
+    }
+
+    pub fn start(&self) -> Result<()> {
+        Ok(self.0.start()?)
+    }
+
+    pub fn stop(&self) -> Result<bool> {
+        Ok(self.0.stop()?)
+    }
+
+    #[frb(sync)]
+    pub fn is_running(&self) -> bool {
+        self.0.is_running()
+    }
+
+    pub fn add_folder(&self, location: String, name: Option<String>) -> Result<FolderInfo> {
+        Ok(folder(self.0.add_folder(&location, name.as_deref())?))
+    }
+
+    pub fn folders(&self) -> Result<Vec<FolderInfo>> {
+        Ok(self.0.folders()?.into_iter().map(folder).collect())
+    }
+
+    /// Show a code that shares `folder` (by name; None if there is one).
+    pub fn pair_show_give(&self, folder: Option<String>) -> Result<String> {
+        Ok(self.0.pair_show(Offer::Give(folder), None)?)
+    }
+
+    /// Show a code that asks the other device for a folder, kept at
+    /// `location`.
+    pub fn pair_show_take(&self, location: String) -> Result<String> {
+        Ok(self.0.pair_show(Offer::Take(location.into()), None)?)
+    }
+
+    /// Wait for the other device to use the shown code.
+    pub fn pair_wait(&self, timeout_secs: u32) -> Result<PairResult> {
+        let o = self.0.pair_wait(Duration::from_secs(timeout_secs.into()))?;
+        Ok(pair_result(o))
+    }
+
+    #[frb(sync)]
+    pub fn pair_cancel(&self) {
+        self.0.pair_cancel()
+    }
+
+    /// Join with a code that shares a folder; keep it at `location`.
+    pub fn pair_join_take(&self, code: String, location: String) -> Result<PairResult> {
+        Ok(pair_result(
+            self.0.pair_join(&code, Offer::Take(location.into()))?,
+        ))
+    }
+
+    /// Join with a code that asks for a folder; share `folder`.
+    pub fn pair_join_give(&self, code: String, folder: Option<String>) -> Result<PairResult> {
+        Ok(pair_result(self.0.pair_join(&code, Offer::Give(folder))?))
+    }
+
+    pub fn sync_once(&self, budget_secs: u32, connect_secs: u32) -> Result<SyncResult> {
+        let r = self.0.sync_once(
+            Duration::from_secs(budget_secs.into()),
+            Duration::from_secs(connect_secs.into()),
+        )?;
+        Ok(SyncResult {
+            synced: r.synced,
+            reason: r.reason,
+            seconds: r.seconds,
+        })
+    }
+}
+
+fn device(d: syncmax_app::DeviceInfo) -> DeviceInfo {
+    DeviceInfo {
+        id: d.id,
+        name: d.name,
+        listens: d.listens,
+    }
+}
+
+fn pair_result(o: syncmax_app::Outcome) -> PairResult {
+    PairResult {
+        peer_name: o.peer_name,
+        folder_name: o.folder_name,
+    }
+}
+
+fn folder(f: syncmax_app::FolderView) -> FolderInfo {
+    FolderInfo {
+        id: f.id,
+        name: f.name,
+        location: f.location,
+        has_status: f.has_status,
+        idle: f.idle,
+        needs: f.needs as i64,
+        in_flight: f.in_flight,
+        held: f.held,
+        guard_waiting: f.guard_waiting.map(|n| n as i64),
+        stopped: f.stopped,
+        last_error: f.last_error,
+        updated_ms: f.updated_at / 1_000_000,
+        peers: f
+            .peers
+            .into_iter()
+            .map(|p| PeerInfo {
+                name: p.name,
+                connected: p.connected,
+                caught_up: p.caught_up,
+            })
+            .collect(),
+    }
+}

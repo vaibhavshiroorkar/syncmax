@@ -60,6 +60,8 @@ syncmax/
     cli/             the `syncmax` command over `daemon`; end-to-end test in tests/
     app/             what the app calls: setup, folders, daemon in-process, pairing, status
   sim/               deterministic simulator, invariants and rule tests
+  app/               Flutter app (Windows tray, Android) over crates/app; see app/README.md
+    rust/            the flutter_rust_bridge crate (a workspace member)
   lab/
     syncbench/       bench harness (Python, stdlib only)
       tree.py        seeded test data, snapshots, recovery search

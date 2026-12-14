@@ -16,11 +16,11 @@ use std::sync::{Arc, Mutex};
 
 use syncmax_daemon::config::Home;
 use syncmax_daemon::daemon::PairInbox;
-use syncmax_daemon::opener::Opener;
 
 pub use pair::lan_ip;
 pub use run::SyncReport;
-pub use syncmax_daemon::opener::{Opened, StdOpener};
+pub use syncmax_daemon::default_home;
+pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use view::{FolderView, PeerView};
 
@@ -39,6 +39,14 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// Whether a pairing code shares a folder (true) or asks for one (false).
+pub fn code_gives(code: &str) -> Result<bool> {
+    let c: syncmax_daemon::PairCode = code
+        .parse()
+        .map_err(|e: syncmax_daemon::net::Error| Error::State(e.to_string()))?;
+    Ok(c.mode == syncmax_daemon::Mode::Gives)
+}
 
 /// Who this device is.
 #[derive(Debug, Clone, PartialEq, Eq)]

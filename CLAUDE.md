@@ -26,6 +26,13 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   not on PATH: `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` in Git Bash.
 - Flutter lives in `C:\Users\vaibh\dev\flutter`, not on PATH (analytics off).
   In Git Bash: `export PATH="/c/Users/vaibh/dev/flutter/bin:$PATH"`.
+- flutter_rust_bridge codegen runs `cargo expand`, which needs nightly
+  flags: run it as `RUSTC_BOOTSTRAP=1 flutter_rust_bridge_codegen generate`
+  in `app/`. If an api module was renamed or removed, empty
+  `app/rust/src/frb_generated.rs` first, or the expand fails to compile.
+- tray_manager 0.9 and window_manager 0.7 moved to a "native" API
+  (`TrayIcon.create()`, `WindowManager.instance.getCurrent()`); most
+  examples online show the old one, now in their `legacy.dart`.
 - Run Flutter spike tests with `flutter drive --profile`: `flutter test` has
   no profile mode, and in debug mode cargokit builds the Rust code unoptimized.
 - Gradle cannot install Flutter's pinned NDK here ("Package ndk not found"

@@ -4,6 +4,16 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 5: the Flutter app in `app/` (Windows and Android targets),
+  calling `syncmax-app` through flutter_rust_bridge 2.13.0; the bridge
+  crate `app/rust` is a workspace member, so it shares the lockfile and
+  the checks. Pages: setup, folders with status, pair a phone (QR), join
+  with a code (camera, image or paste). `ci_local.sh` now runs `flutter
+  analyze` and the app's unit tests. An integration test on Windows
+  (`app/integration_test/pc_app_test.dart`) drives the real UI and Rust
+  core: setup, add a folder, show the QR, a second app joins with the
+  code, a file syncs each way, the folder shows "Up to date" (V: passed
+  2026-12-15).
 - M4 step 4: `syncmax-app` (`crates/app`), the API the app calls. An `App`
   holds its home's lock, runs the daemon in-process (start, stop, restart
   when folders or peers change), shows a pairing code through the running

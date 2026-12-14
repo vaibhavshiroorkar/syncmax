@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "sim"]
+members = ["crates/*", "sim", "app/rust"]
 # Spikes are throwaway crates with their own lockfiles.
 exclude = ["spikes"]
 
