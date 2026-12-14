@@ -1,0 +1,18 @@
+[package]
+name = "syncmax-net"
+description = "iroh transport: endpoint without relays, framed streams, pairing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+syncmax-types.workspace = true
+syncmax-crypto.workspace = true
+iroh = { version = "1.7.0", default-features = false, features = ["tls-ring"] }
+tokio = { version = "1.54", features = ["io-util", "macros", "rt-multi-thread", "time"] }
+thiserror.workspace = true
+
+[lints]
+workspace = true

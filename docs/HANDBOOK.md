@@ -54,6 +54,8 @@ syncmax/
     fs/              Fs trait, safe writes, name rules, MemFs for the simulator
     index/           per-folder SQLite index
     engine/          sans-IO sync engine: frames in, frames out
+    crypto/          device and folder keys, signed device records, SPAKE2 pairing
+    net/             iroh endpoint (relays off), framed links, pairing over a link
   sim/               deterministic simulator, invariants and rule tests
   lab/
     syncbench/       bench harness (Python, stdlib only)

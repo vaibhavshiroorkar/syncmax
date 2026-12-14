@@ -1,0 +1,20 @@
+[package]
+name = "syncmax-crypto"
+description = "Device keys, folder keys, signed device records and SPAKE2 pairing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+syncmax-types.workspace = true
+syncmax-chunker.workspace = true
+iroh-base = { version = "1.7.0", default-features = false, features = ["key"] }
+spake2 = "0.4.0"
+blake3.workspace = true
+rand.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

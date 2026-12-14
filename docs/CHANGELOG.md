@@ -4,6 +4,12 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M2 step 6: `syncmax-crypto` (Ed25519 device keys shared with iroh,
+  folder keys and the derived chunk-id key, signed device records, a
+  SPAKE2 pairing handshake with key confirmation) and `syncmax-net` (an
+  iroh 1.7.0 endpoint with relays, address lookup and port mapping off,
+  length-prefixed frames, pairing over a link). Two endpoints on loopback
+  pair and exchange frames in a test; a wrong code fails on both sides.
 - M2 item 5b: files set aside after a peer answered "missing" for their
   chunks now converge. The set-aside is keyed by the exact version, not
   the path, and a set-aside file is fetched from another connected peer

@@ -155,9 +155,36 @@ result. Tick a box only when its check passed.
       first: the set-aside was keyed by path, and a late "missing"
       answer for an old version marked the newer need at that path, which
       no later index batch cleared. Seeds 0 to 19999 then all pass in release (V, 2026-12-14, `--seeds 20000`: 978 s at 20 seeds/s on 12 threads, 50,097 crashes and 253 corrupted chunks injected).
-- [ ] 6. `syncmax-crypto` and `syncmax-net`: device keys, signed device
+- [x] 6. `syncmax-crypto` and `syncmax-net`: device keys, signed device
       records, SPAKE2 pairing, iroh transport and framing. Check: two
-      endpoints pair and exchange frames in a test.
+      endpoints pair and exchange frames in a test. Done 2026-12-14:
+      `crates/net/tests/loopback.rs` passes (V, `cargo test -p
+      syncmax-net`: pairing with the right code,
+      a wrong code refused on both sides, frames up to 5 MiB both ways, an
+      oversize frame refused). Changes from the plan:
+      - The pairing code is text, `syncmax:<device id>@<address>/<secret>`,
+        with an 80-bit secret in Crockford base32 (`XXXX-XXXX-XXXX-XXXX`).
+        The 6-word code and the QR code come with the UI (M4).
+      - Device keys and signatures use iroh's own key type (iroh-base), so
+        the device id is the iroh endpoint id with no second Ed25519 crate.
+      - SPAKE2 runs with both device ids as its identities, then each side
+        sends a MAC to confirm the key. iroh's TLS already proves each key,
+        so a man in the middle shows up as different ids and fails (V for
+        the handshake in a unit test; A for the whole flow until the
+        external review in SECURITY.md).
+      - One QUIC connection per (peer, folder), not one stream per peer:
+        the dialer's first frame names the folder, and the accepting side
+        refuses folders it does not share with that peer.
+      - iroh is built without default features: `tls-ring` (no hybrid
+        ML-KEM key exchange), no port mapping, no metrics. With no relays
+        iroh sends no probes anywhere (A: its net report only probes relay
+        servers, read in the iroh 1.7.0 source). Choice 8's byte
+        counts come from `Connection::stats()` instead.
+      - The idle timeout is 10 s (iroh's default is 30 s), so a peer that
+        vanished without closing is noticed sooner.
+      - No membership log yet: a grant carries device records signed by
+        the device that granted it. The signed log comes with the cloud
+        peer (M3), which is what it protects against.
 - [ ] 7. `syncmax-cli` with the daemon: init, folder add, pair, status, scan,
       history list and restore, a file watcher, reconnect with backoff.
       Check: an end-to-end test syncs two homes on loopback.

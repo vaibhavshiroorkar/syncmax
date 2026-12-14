@@ -26,14 +26,7 @@ in M4 (D14).
 - [x] 3. `syncmax-index`: SQLite schema.
 - [x] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.
 - [x] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
-- [ ] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
-      State 2026-12-14: steps 1 to 5 built and verified (see the plan's
-      checkboxes). Nothing of step 6 is written yet. Next: read the iroh
-      1.7.0 API in the cargo registry, then build `syncmax-crypto` (device
-      keys, folder key to chunk key, signed device records, SPAKE2 pairing
-      with spake2 0.4.0) and `syncmax-net` (iroh endpoint with relays off,
-      static loopback addresses, length-prefixed frames on one stream per
-      peer). n0's public relays stay off until the user OKs them (spike a).
+- [x] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
 - [ ] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
 - [ ] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
 - [ ] 9. Long simulator run; DECISIONS D15 and the other docs.
