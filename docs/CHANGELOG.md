@@ -4,6 +4,12 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Spike M1 (b), chunking: FastCDC with keyed BLAKE3 measured on the bench
+  dataset (`spikes/chunker`, results in
+  [lab/results/2026-12-14-chunker.md](../lab/results/2026-12-14-chunker.md)).
+  Chunk sizes set to min 8, avg 32, max 128 KiB, and chunk lists travel as
+  splices ([DECISIONS.md](DECISIONS.md) D11).
+
 ## 0.1.0 (2026-12-14)
 
 - Research: map of about 55 sync, send and phone-link apps in 10 kinds, with

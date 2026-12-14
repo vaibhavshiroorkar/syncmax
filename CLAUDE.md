@@ -22,3 +22,8 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   `POST /rest/system/shutdown`, or `taskkill /T` on the parent.
 - A full bench run takes several minutes; run it in the background and read
   `lab/.work/full-run.log`.
+- adb, the NDK and the emulator live in `%LOCALAPPDATA%\Android\Sdk`; adb is
+  not on PATH: `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` in Git Bash.
+- When a measurement samples offsets in a file, add seeded jitter. Even
+  spacing in a power-of-two file lines up with block sizes and biases the
+  result (chunker spike, 2026-12-14).

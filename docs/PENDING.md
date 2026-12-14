@@ -10,21 +10,53 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 2. **Remote repository**: none yet, so nothing is pushed. Create a private
    GitHub repo now, or a public one at Preview 1?
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
+4. **M1 spikes (a), (c), (d), (e)** each need something from you; the M1
+   section below says exactly what.
 
 ## M1: spikes (next)
 
-Each spike ends with a measured result written into DECISIONS.md.
+Each spike ends with a measured result written into DECISIONS.md. Spike (b)
+is done (D11, see CHANGELOG).
 
 - [ ] (a) iroh: direct-connection rate between home Wi-Fi and mobile data,
-      20 attempts; relay fallback works. Needs a second device on another network.
-- [ ] (b) FastCDC + BLAKE3: throughput on the bench dataset; wire bytes for the
-      4 KiB edit at chunk averages of 16, 32, 64 KiB. Pick sizes.
+      20 attempts; relay fallback works.
+      **Waiting on the user** for: a second computer (any OS) that can join the
+      phone's mobile hotspot, so one end sits behind the carrier's NAT; and an
+      OK to use n0's free public relays for the test (our own Oracle relay
+      needs an Oracle account, D10). Next step once given: build a small
+      `spikes/iroh` dial-and-report binary for both machines.
 - [ ] (c) OpenDAL: write and list packs on R2 (free tier), WebDAV, Google Drive
       and OneDrive. Note rate limits.
+      **Waiting on the user** for test-only credentials, put in a gitignored
+      `.env` (never pasted in chat): R2 bucket, access key id and secret
+      (Cloudflare asks for a payment method to turn R2 on even on the free
+      tier, A); a WebDAV account (Nextcloud, Koofr or a NAS); Google Drive and
+      OneDrive OAuth apps (free, in Google Cloud console and Azure app
+      registrations) with a refresh token each. Can start now without them:
+      the same code against local WebDAV and S3 servers (`rclone serve`).
 - [ ] (d) Install Flutter; flutter_rust_bridge hello app calling Rust on
       Windows and Android.
+      **Waiting on the user** for approval to install the Flutter SDK (free,
+      about 2 GB, A). Already present (V, checked 2026-12-14): VS 2022 Build
+      Tools and VS 2026 with the C++ tools, Android SDK with NDK
+      30.0.16248370 and platforms 35 to 37, adb 37.0.1, JDK 17, Rust Android
+      targets. An Android emulator was running; a real phone needs USB
+      debugging on.
 - [ ] (e) iOS File Provider extension with the Rust core linked; peak memory,
       built on a GitHub macOS runner.
+      **Waiting on the user** for: the GitHub repository (item 2 above). macOS
+      runners are free on a public repo; a private repo draws on the free
+      monthly minutes, where macOS counts 10x (A). Or a Mac to run Xcode on.
+      Memory measured in the simulator is a hint only; the real extension
+      limit applies on a device (A).
+
+## Chunker follow-ups (suggestions, not started)
+
+- Trim the worst-case edit cost at 32 KiB (196 KB, near the 200 KB target):
+  try FastCDC normalization level 2 and max = 2 x avg in `spikes/chunker`.
+- Seed the FastCDC gear table from the folder key (`with_level_and_seed`), so
+  chunk boundaries cannot fingerprint a known file. Measure the speed cost.
+- Measure chunk-and-hash speed on a real Android phone (with spike (d)).
 
 ## Bench follow-ups (suggestions, not started)
 

@@ -9,6 +9,56 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-14 D11: Chunk sizes: FastCDC min 8, avg 32, max 128 KiB; chunk lists travel as splices
+
+**Criteria (weight)**: a 4 KiB edit in the bench's 64 MiB file costs under
+200,000 bytes on the wire, at the worst of 64 edit offsets (must, the target in
+[ARCHITECTURE.md](ARCHITECTURE.md)); few index rows per GiB, for the scale
+target of 1 million files (high); chunking plus hashing far faster than disks
+(must); small files stay one chunk (medium).
+
+All numbers are V, from spike M1 (b) run on 2026-12-14 at commit 54a2719
+([lab/results/2026-12-14-chunker.md](../lab/results/2026-12-14-chunker.md)).
+Edit cost is median / max over 64 offsets and three edits (overwrite, insert,
+delete), with the changed run of the chunk list sent as a splice. "Full list"
+sends the whole new list instead.
+
+| Option (min / avg / max) | Edit cost, splice | Worst edit, full list | Chunks per GiB | Small files in one chunk | Chunk and hash, MiB/s (one core) |
+|---|---|---|---|---|---|
+| 4 / 16 / 64 KiB | 25 to 30 KB / 157 KB | 294 KB | 54,864 | 1,152 of 2,000 | 1,687 |
+| **8 / 32 / 128 KiB** | **50 to 51 KB / 196 KB** | 263 KB | **26,864** | **1,744 of 2,000** | 1,878 |
+| 16 / 64 / 256 KiB | 95 to 104 KB / 247 KB | 281 KB | 13,504 | 1,934 of 2,000 | 2,064 |
+| Fixed 128 KiB blocks (Syncthing) | 131 KB for an overwrite (262 KB if it straddles two blocks); 34 to 66 MB after an insert or delete | 66 MB | 8,192 | all | not measured |
+| Whole file, no chunking (simplest) | 64 MiB for any edit | 64 MiB | 1 per file | all | 3,905 (hash only) |
+
+**Pick**: min 8, avg 32, max 128 KiB. It is the only size that meets the
+target at every offset while keeping index rows at half of 16 KiB. Its median
+edit (about 50 KB) is half of what Unison sent (92,957 bytes) and under a third
+of Syncthing's (173,890 bytes) for the same edit (V, bench 2026-12-14).
+
+**Also decided**: a file entry's chunk list travels as a splice (start, removed
+count, new entries), never in full. The full list fails the target at every
+size, and it grows with the file: a 10 GiB file at this size has about 270,000
+entries, 10.7 MB per edit (computed from the measured 39 KiB mean chunk).
+
+**Measured facts to keep in mind**:
+- FastCDC's real mean chunk is about avg + min, not avg: 19.1, 39.0 and
+  77.6 KiB on the 64 MiB file (V, 3,428, 1,679 and 844 chunks).
+- Speed decides nothing on a desktop: one core chunks and hashes at
+  1.6 to 2.0 GiB/s at every size, above a SATA SSD's read speed (about
+  0.5 GB/s, A). Phone speed is U;
+  measure it in the Android spike.
+- 32 KiB's worst edit (196 KB) leaves little margin. The tail comes from long
+  chunks near max; normalization level 2 or a lower max may trim it
+  (U, suggestion in [PENDING.md](PENDING.md)).
+
+**Runner-up**: min 4, avg 16, max 64 KiB. **Would change if**: the M2 scale
+test shows twice the chunk rows costs little, and real workloads are heavy on
+small edits in big files (databases, mailboxes); then 16 KiB halves the edit
+cost.
+
+---
+
 ## 2026-12-14 D10: Cost model for the first users: USD 0 a month
 
 **Decided**: run nothing that costs money until the user approves it.

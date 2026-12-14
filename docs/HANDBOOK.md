@@ -17,8 +17,9 @@ S3, a NAS) can join as an encrypted "cloud peer", so devices never need to be
 online together and the storage never sees your files.
 
 **Where it stands**: research, a benchmark of existing tools, and the plan are
-done (v0.1.0). No app code yet. Next: the M1 spikes in
-[PENDING.md](PENDING.md).
+done (v0.1.0). M1 spike (b) settled the chunk sizes (D11 in
+[DECISIONS.md](DECISIONS.md)). No app code yet. Next: the other M1 spikes in
+[PENDING.md](PENDING.md); most wait on accounts, devices or installs.
 
 ## Read in this order
 
@@ -35,7 +36,8 @@ done (v0.1.0). No app code yet. Next: the M1 spikes in
 
 ## How the parts fit
 
-Today the repo has one runnable part, the bench in `lab/`. The planned layout
+Today the repo has two runnable parts: the bench in `lab/` and throwaway M1
+spikes in `spikes/`. The planned layout
 for the app is in [ARCHITECTURE.md](ARCHITECTURE.md), "Modules".
 
 ```
@@ -49,9 +51,13 @@ syncmax/
       scenarios.py   the six scenarios and their checks
       tools/         one adapter per tool under test
     tests/           unit tests for the harness
-    results/         committed bench results (JSON and Markdown)
+    results/         committed bench and spike results (JSON and Markdown)
     .work/           scratch data, ignored by git
+  spikes/            M1 experiments in Rust, one crate each, not app code
+    chunker/         spike (b): FastCDC and BLAKE3 chunk sizes
 ```
+
+Each spike's README says how to run and test it.
 
 ## Run and test
 
@@ -81,4 +87,5 @@ exists), commit, and tag `vX.Y.Z`. There is no remote yet, so nothing is pushed.
 |---|---|---|---|---|
 | 2026-12-14 | Unison not on PATH after its winget install; the bench crashed after Syncthing and rclone had run, and their results were lost because the report was written only at the end | First smoke run | One rerun | Bench checks every tool before starting and writes results after each tool. PATH line in CLAUDE.md |
 | 2026-12-14 | Syncthing's scan API blocks until the scan ends; on the full dataset the call timed out and crashed the run | First and second full runs | Two reruns, about 15 minutes | Scans run in a thread; an API timeout counts as "busy". Noted in CLAUDE.md |
+| 2026-12-14 | Chunker spike spread edits evenly over a 64 MiB file; every offset sat 32 bytes before a 128 KiB boundary, so the fixed-block baseline always paid two blocks | Reading the first results: the same number at every offset | One rerun, minutes | Seeded offset inside each slot, with a regression test. Rule in CLAUDE.md |
 | 2026-12-14 | Unison's unresolved conflict in scenario 5 made scenario 6 fail too, so one weakness was counted twice | Reading the smoke results | Minutes | Harness resolves leftover conflicts by hand, untimed, after scenario 5 |

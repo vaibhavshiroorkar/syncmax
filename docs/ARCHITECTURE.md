@@ -118,14 +118,18 @@ origin          device that made this version
 sequence        local, monotonic; lets peers ask "what changed since N"
 ```
 
-**Chunks**: FastCDC with min 16 KiB, average 64 KiB, max 256 KiB. Content-defined
-boundaries mean an insert near the start of a file changes only nearby chunks;
-fixed-size blocks (Syncthing's 128 KiB) shift everything after an insert.
+**Chunks**: FastCDC with min 8 KiB, average 32 KiB, max 128 KiB (real mean
+about 40 KiB). Content-defined boundaries mean an insert changes only nearby
+chunks; fixed-size blocks (Syncthing's 128 KiB) shift everything after an
+insert, which costs half the file for an insert at the middle (V, D11).
 `chunk_id = BLAKE3-keyed(folder_chunk_key, plaintext)`. The key makes ids
 useless to anyone outside the folder, so the cloud cannot test "does this user
 have file X". Dedupe works within a folder.
 
-Sizes above are starting points; spike M1 measures them (see the plan).
+A 4 KiB edit in a 64 MiB file costs about 50 KB at the median and 196 KB at
+worst. When a file changes, its chunk list travels as a splice (start, removed
+count, new entries), never in full: the full list of a 10 GiB file is about
+10.7 MB. Measured in spike M1 (b); see [DECISIONS.md](DECISIONS.md) D11.
 
 ## How a change travels
 

@@ -1,0 +1,573 @@
+{
+  "date": "2026-12-14",
+  "commit": "54a2719",
+  "machine": "AMD Ryzen 5 5600X (6 cores, 12 threads), 32 GB RAM, Windows 11 Pro",
+  "dataset": "lab/syncbench/tree.py DatasetSpec defaults, seed 42: 2000 small files of 1 to 32 KiB in 20 folders, one 64 MiB file",
+  "threads": 1,
+  "reps": 5,
+  "hash_only": {
+    "median_mib_s": 3904.768693250316,
+    "min_mib_s": 3774.88881753332,
+    "max_mib_s": 4071.8257587793332
+  },
+  "sizes": [
+    {
+      "params": {
+        "min": 4096,
+        "avg": 16384,
+        "max": 65536
+      },
+      "stats": {
+        "chunks": 6435,
+        "mean_len": 15663,
+        "at_max": 6,
+        "single_chunk_files": 1152,
+        "chunks_per_gib": 54864
+      },
+      "throughput": [
+        {
+          "label": "all files",
+          "bytes": 100795452,
+          "cut_only": {
+            "median_mib_s": 3386.3888460141966,
+            "min_mib_s": 3335.71734182915,
+            "max_mib_s": 3465.524799477932
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1686.542958054158,
+            "min_mib_s": 1624.2389397987738,
+            "max_mib_s": 1724.1781212975902
+          }
+        },
+        {
+          "label": "2,000 small files",
+          "bytes": 33686588,
+          "cut_only": {
+            "median_mib_s": 3823.708465204955,
+            "min_mib_s": 3629.3221472422542,
+            "max_mib_s": 3878.2695667293187
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1751.424743384815,
+            "min_mib_s": 1395.1099455852536,
+            "max_mib_s": 1759.0679448154467
+          }
+        },
+        {
+          "label": "64 MiB file",
+          "bytes": 67108864,
+          "cut_only": {
+            "median_mib_s": 3313.8986982591678,
+            "min_mib_s": 3271.6323912054436,
+            "max_mib_s": 3322.690340835345
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1777.4420387260184,
+            "min_mib_s": 1769.5493731924328,
+            "max_mib_s": 1798.935255195831
+          }
+        }
+      ],
+      "edits": {
+        "middle": [
+          {
+            "edit": "overwrite 4 KiB",
+            "delta": {
+              "new_chunks": 2,
+              "new_bytes": 34844,
+              "total_chunks": 3428,
+              "full_list_bytes": 137120,
+              "splice_list_bytes": 104
+            },
+            "wire_full": 171964,
+            "wire_splice": 34948
+          },
+          {
+            "edit": "insert 4 KiB",
+            "delta": {
+              "new_chunks": 1,
+              "new_bytes": 13251,
+              "total_chunks": 3429,
+              "full_list_bytes": 137160,
+              "splice_list_bytes": 64
+            },
+            "wire_full": 150411,
+            "wire_splice": 13315
+          },
+          {
+            "edit": "delete 4 KiB",
+            "delta": {
+              "new_chunks": 2,
+              "new_bytes": 30748,
+              "total_chunks": 3428,
+              "full_list_bytes": 137120,
+              "splice_list_bytes": 104
+            },
+            "wire_full": 167868,
+            "wire_splice": 30852
+          }
+        ],
+        "spread": [
+          {
+            "edit": "overwrite 4 KiB",
+            "new_bytes": {
+              "median": 24713,
+              "p90": 55693,
+              "max": 119895
+            },
+            "wire_full": {
+              "median": 161873,
+              "p90": 192813,
+              "max": 257055
+            },
+            "wire_splice": {
+              "median": 24777,
+              "p90": 55797,
+              "max": 120039
+            }
+          },
+          {
+            "edit": "insert 4 KiB",
+            "new_bytes": {
+              "median": 29514,
+              "p90": 48180,
+              "max": 72909
+            },
+            "wire_full": {
+              "median": 166674,
+              "p90": 185340,
+              "max": 210069
+            },
+            "wire_splice": {
+              "median": 29578,
+              "p90": 48284,
+              "max": 73053
+            }
+          },
+          {
+            "edit": "delete 4 KiB",
+            "new_bytes": {
+              "median": 26588,
+              "p90": 55616,
+              "max": 156774
+            },
+            "wire_full": {
+              "median": 163748,
+              "p90": 192776,
+              "max": 293894
+            },
+            "wire_splice": {
+              "median": 26652,
+              "p90": 55720,
+              "max": 157038
+            }
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "min": 8192,
+        "avg": 32768,
+        "max": 131072
+      },
+      "stats": {
+        "chunks": 3949,
+        "mean_len": 25524,
+        "at_max": 3,
+        "single_chunk_files": 1744,
+        "chunks_per_gib": 26864
+      },
+      "throughput": [
+        {
+          "label": "all files",
+          "bytes": 100795452,
+          "cut_only": {
+            "median_mib_s": 3602.1147336790445,
+            "min_mib_s": 3528.0010637275473,
+            "max_mib_s": 3628.150513614485
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1877.5826133902965,
+            "min_mib_s": 1862.2147143496798,
+            "max_mib_s": 1887.259126146263
+          }
+        },
+        {
+          "label": "2,000 small files",
+          "bytes": 33686588,
+          "cut_only": {
+            "median_mib_s": 4905.4869114305975,
+            "min_mib_s": 4565.43226792846,
+            "max_mib_s": 4957.415249515306
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1951.953639658714,
+            "min_mib_s": 1934.6389362061811,
+            "max_mib_s": 1984.3501598521889
+          }
+        },
+        {
+          "label": "64 MiB file",
+          "bytes": 67108864,
+          "cut_only": {
+            "median_mib_s": 3221.714354751022,
+            "min_mib_s": 3168.6305574809385,
+            "max_mib_s": 3239.800954728844
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1780.2107324454532,
+            "min_mib_s": 1673.4519915386084,
+            "max_mib_s": 1864.3998671615095
+          }
+        }
+      ],
+      "edits": {
+        "middle": [
+          {
+            "edit": "overwrite 4 KiB",
+            "delta": {
+              "new_chunks": 1,
+              "new_bytes": 40162,
+              "total_chunks": 1679,
+              "full_list_bytes": 67160,
+              "splice_list_bytes": 64
+            },
+            "wire_full": 107322,
+            "wire_splice": 40226
+          },
+          {
+            "edit": "insert 4 KiB",
+            "delta": {
+              "new_chunks": 1,
+              "new_bytes": 44258,
+              "total_chunks": 1679,
+              "full_list_bytes": 67160,
+              "splice_list_bytes": 64
+            },
+            "wire_full": 111418,
+            "wire_splice": 44322
+          },
+          {
+            "edit": "delete 4 KiB",
+            "delta": {
+              "new_chunks": 1,
+              "new_bytes": 36066,
+              "total_chunks": 1679,
+              "full_list_bytes": 67160,
+              "splice_list_bytes": 64
+            },
+            "wire_full": 103226,
+            "wire_splice": 36130
+          }
+        ],
+        "spread": [
+          {
+            "edit": "overwrite 4 KiB",
+            "new_bytes": {
+              "median": 49818,
+              "p90": 92072,
+              "max": 195674
+            },
+            "wire_full": {
+              "median": 116978,
+              "p90": 159232,
+              "max": 262834
+            },
+            "wire_splice": {
+              "median": 49882,
+              "p90": 92136,
+              "max": 195898
+            }
+          },
+          {
+            "edit": "insert 4 KiB",
+            "new_bytes": {
+              "median": 50402,
+              "p90": 96168,
+              "max": 158031
+            },
+            "wire_full": {
+              "median": 117562,
+              "p90": 163328,
+              "max": 225271
+            },
+            "wire_splice": {
+              "median": 50466,
+              "p90": 96232,
+              "max": 158295
+            }
+          },
+          {
+            "edit": "delete 4 KiB",
+            "new_bytes": {
+              "median": 51209,
+              "p90": 113929,
+              "max": 191578
+            },
+            "wire_full": {
+              "median": 118329,
+              "p90": 181089,
+              "max": 258738
+            },
+            "wire_splice": {
+              "median": 51273,
+              "p90": 113993,
+              "max": 191802
+            }
+          }
+        ]
+      }
+    },
+    {
+      "params": {
+        "min": 16384,
+        "avg": 65536,
+        "max": 262144
+      },
+      "stats": {
+        "chunks": 2910,
+        "mean_len": 34637,
+        "at_max": 0,
+        "single_chunk_files": 1934,
+        "chunks_per_gib": 13504
+      },
+      "throughput": [
+        {
+          "label": "all files",
+          "bytes": 100795452,
+          "cut_only": {
+            "median_mib_s": 4200.651723634349,
+            "min_mib_s": 3858.035213918838,
+            "max_mib_s": 4234.53376722799
+          },
+          "cut_and_hash": {
+            "median_mib_s": 2064.0128870953395,
+            "min_mib_s": 1812.2933684059906,
+            "max_mib_s": 2085.8194829818267
+          }
+        },
+        {
+          "label": "2,000 small files",
+          "bytes": 33686588,
+          "cut_only": {
+            "median_mib_s": 9914.524514075543,
+            "min_mib_s": 6455.158692926978,
+            "max_mib_s": 10258.664511099432
+          },
+          "cut_and_hash": {
+            "median_mib_s": 2457.339945918001,
+            "min_mib_s": 2416.526916269302,
+            "max_mib_s": 2529.628877625728
+          }
+        },
+        {
+          "label": "64 MiB file",
+          "bytes": 67108864,
+          "cut_only": {
+            "median_mib_s": 3181.5628433229435,
+            "min_mib_s": 3095.4511378201255,
+            "max_mib_s": 3254.47999511828
+          },
+          "cut_and_hash": {
+            "median_mib_s": 1875.5348204761515,
+            "min_mib_s": 1840.598424562786,
+            "max_mib_s": 1911.229368428283
+          }
+        }
+      ],
+      "edits": {
+        "middle": [
+          {
+            "edit": "overwrite 4 KiB",
+            "delta": {
+              "new_chunks": 1,
+              "new_bytes": 148321,
+              "total_chunks": 844,
+              "full_list_bytes": 33760,
+              "splice_list_bytes": 64
+            },
+            "wire_full": 182081,
+            "wire_splice": 148385
+          },
+          {
+            "edit": "insert 4 KiB",
+            "delta": {
+              "new_chunks": 5,
+              "new_bytes": 281899,
+              "total_chunks": 846,
+              "full_list_bytes": 33840,
+              "splice_list_bytes": 224
+            },
+            "wire_full": 315739,
+            "wire_splice": 282123
+          },
+          {
+            "edit": "delete 4 KiB",
+            "delta": {
+              "new_chunks": 1,
+              "new_bytes": 144225,
+              "total_chunks": 844,
+              "full_list_bytes": 33760,
+              "splice_list_bytes": 64
+            },
+            "wire_full": 177985,
+            "wire_splice": 144289
+          }
+        ],
+        "spread": [
+          {
+            "edit": "overwrite 4 KiB",
+            "new_bytes": {
+              "median": 95299,
+              "p90": 157614,
+              "max": 247303
+            },
+            "wire_full": {
+              "median": 129059,
+              "p90": 191374,
+              "max": 281063
+            },
+            "wire_splice": {
+              "median": 95363,
+              "p90": 157678,
+              "max": 247407
+            }
+          },
+          {
+            "edit": "insert 4 KiB",
+            "new_bytes": {
+              "median": 102689,
+              "p90": 174519,
+              "max": 212053
+            },
+            "wire_full": {
+              "median": 136449,
+              "p90": 208279,
+              "max": 245853
+            },
+            "wire_splice": {
+              "median": 102753,
+              "p90": 174583,
+              "max": 212237
+            }
+          },
+          {
+            "edit": "delete 4 KiB",
+            "new_bytes": {
+              "median": 103664,
+              "p90": 174399,
+              "max": 243207
+            },
+            "wire_full": {
+              "median": 137424,
+              "p90": 208159,
+              "max": 276967
+            },
+            "wire_splice": {
+              "median": 103728,
+              "p90": 174463,
+              "max": 243311
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "fixed_128k": {
+    "middle": [
+      {
+        "edit": "overwrite 4 KiB",
+        "delta": {
+          "new_chunks": 1,
+          "new_bytes": 131072,
+          "total_chunks": 512,
+          "full_list_bytes": 20480,
+          "splice_list_bytes": 64
+        },
+        "wire_full": 151552,
+        "wire_splice": 131136
+      },
+      {
+        "edit": "insert 4 KiB",
+        "delta": {
+          "new_chunks": 257,
+          "new_bytes": 33558528,
+          "total_chunks": 513,
+          "full_list_bytes": 20520,
+          "splice_list_bytes": 10304
+        },
+        "wire_full": 33579048,
+        "wire_splice": 33568832
+      },
+      {
+        "edit": "delete 4 KiB",
+        "delta": {
+          "new_chunks": 256,
+          "new_bytes": 33550336,
+          "total_chunks": 512,
+          "full_list_bytes": 20480,
+          "splice_list_bytes": 10264
+        },
+        "wire_full": 33570816,
+        "wire_splice": 33560600
+      }
+    ],
+    "spread": [
+      {
+        "edit": "overwrite 4 KiB",
+        "new_bytes": {
+          "median": 131072,
+          "p90": 131072,
+          "max": 262144
+        },
+        "wire_full": {
+          "median": 151552,
+          "p90": 151552,
+          "max": 282624
+        },
+        "wire_splice": {
+          "median": 131136,
+          "p90": 131136,
+          "max": 262248
+        }
+      },
+      {
+        "edit": "insert 4 KiB",
+        "new_bytes": {
+          "median": 33558528,
+          "p90": 60297216,
+          "max": 66326528
+        },
+        "wire_full": {
+          "median": 33579048,
+          "p90": 60317736,
+          "max": 66347048
+        },
+        "wire_splice": {
+          "median": 33568832,
+          "p90": 60315680,
+          "max": 66346832
+        }
+      },
+      {
+        "edit": "delete 4 KiB",
+        "new_bytes": {
+          "median": 33550336,
+          "p90": 60289024,
+          "max": 66318336
+        },
+        "wire_full": {
+          "median": 33570816,
+          "p90": 60309504,
+          "max": 66338816
+        },
+        "wire_splice": {
+          "median": 33560600,
+          "p90": 60307448,
+          "max": 66338600
+        }
+      }
+    ]
+  }
+}
