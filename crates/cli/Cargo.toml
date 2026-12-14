@@ -1,6 +1,6 @@
 [package]
 name = "syncmax-cli"
-description = "The syncmax command and its daemon"
+description = "The syncmax command"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,19 +12,9 @@ name = "syncmax"
 path = "src/main.rs"
 
 [dependencies]
-syncmax-types.workspace = true
-syncmax-chunker.workspace = true
-syncmax-crypto.workspace = true
-syncmax-net.workspace = true
-syncmax-fs.workspace = true
-syncmax-index.workspace = true
-syncmax-engine.workspace = true
-tokio = { version = "1.54", features = ["io-util", "macros", "rt-multi-thread", "time", "sync", "signal"] }
-notify = "9.0.0"
-serde = { version = "1", features = ["derive"] }
+syncmax-daemon.workspace = true
 serde_json = "1"
-thiserror.workspace = true
-rand.workspace = true
+tokio = { version = "1.54", features = ["io-util", "macros", "rt-multi-thread", "signal"] }
 
 [lints]
 workspace = true

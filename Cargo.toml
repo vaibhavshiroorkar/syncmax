@@ -19,6 +19,7 @@ syncmax-index = { path = "crates/index" }
 syncmax-engine = { path = "crates/engine" }
 syncmax-crypto = { path = "crates/crypto" }
 syncmax-net = { path = "crates/net" }
+syncmax-daemon = { path = "crates/daemon" }
 blake3 = "1.8.9"
 fastcdc = "5.0.0"
 rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }

@@ -1,8 +1,9 @@
-//! `syncmax pair listen` and `syncmax pair dial`. Both hold the home lock,
-//! so pairing runs while the daemon is stopped (M2; a control channel to a
-//! running daemon is a follow-up in PENDING).
+//! Pairing a new device (`syncmax pair listen` and `syncmax pair dial`).
+//! Each binds its own node at the configured address, so the daemon must
+//! not be running.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use syncmax_crypto::pair::{Grant, PairSecret};
 use syncmax_crypto::{DeviceRecord, FolderKey};
@@ -13,6 +14,7 @@ use syncmax_types::DeviceId;
 use crate::config::{FolderConf, Home, PeerConf, hex};
 use crate::daemon;
 use crate::folder::{self, now};
+use crate::opener::Opener;
 use crate::{Error, Result};
 
 /// When both sides know each other's address, the smaller id dials.
@@ -20,10 +22,21 @@ fn should_dial(me: &DeviceId, peer: &DeviceId, have_addr: bool) -> bool {
     have_addr && me < peer
 }
 
-/// New device: show a code, wait for one pairing attempt, and set up the
-/// granted folder at `path`.
-pub async fn listen(home: &Home, path: PathBuf) -> Result<()> {
-    let _lock = home.lock()?;
+/// What pairing set up: the other device's name and the folder's name.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    pub peer_name: String,
+    pub folder_name: String,
+}
+
+/// New device: show a code (through `show`), wait for one pairing attempt,
+/// and set up the granted folder at `path`.
+pub async fn listen(
+    home: &Home,
+    path: PathBuf,
+    opener: Arc<dyn Opener>,
+    show: impl FnOnce(&PairCode),
+) -> Result<Outcome> {
     let mut cfg = home.load()?;
     let key = home.key()?;
     let me = key.id();
@@ -43,7 +56,7 @@ pub async fn listen(home: &Home, path: PathBuf) -> Result<()> {
         addr,
         secret: secret.clone(),
     };
-    println!("{code}");
+    show(&code);
     let result = loop {
         let Some(r) = node.accept().await else {
             return Err(Error::Config("node closed".into()));
@@ -90,19 +103,22 @@ pub async fn listen(home: &Home, path: PathBuf) -> Result<()> {
             folders: vec![g.folder.to_string()],
         },
     );
-    folder::create(&daemon::spec(home, &cfg, me, cfg.folders.len() - 1)?)?;
+    folder::create(&daemon::spec(
+        home,
+        &cfg,
+        me,
+        cfg.folders.len() - 1,
+        opener,
+    )?)?;
     home.save(&cfg)?;
-    println!(
-        "paired with {dialer_name}; folder {} at {}",
-        g.folder_name,
-        cfg.folders.last().expect("pushed").path.display()
-    );
-    Ok(())
+    Ok(Outcome {
+        peer_name: dialer_name,
+        folder_name: g.folder_name.clone(),
+    })
 }
 
 /// Existing device: dial the code's device and grant it `folder_name`.
-pub async fn dial(home: &Home, code: &str, folder_name: Option<&str>) -> Result<()> {
-    let _lock = home.lock()?;
+pub async fn dial(home: &Home, code: &str, folder_name: Option<&str>) -> Result<Outcome> {
     let mut cfg = home.load()?;
     let key = home.key()?;
     let me = key.id();
@@ -152,8 +168,10 @@ pub async fn dial(home: &Home, code: &str, folder_name: Option<&str>) -> Result<
         },
     );
     home.save(&cfg)?;
-    println!("paired with {name}; sharing {}", fc.name);
-    Ok(())
+    Ok(Outcome {
+        peer_name: name,
+        folder_name: fc.name,
+    })
 }
 
 /// Add a peer, or add the folder to a peer already known.

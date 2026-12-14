@@ -88,3 +88,41 @@ fn refuse(path: &str) -> io::Error {
         format!("refusing to remove user path {path}"),
     )
 }
+
+/// Lets a daemon hold folders of different kinds (a plain path, an Android
+/// SAF tree) behind one type, `Box<dyn Fs + Send>`.
+impl<T: Fs + ?Sized> Fs for Box<T> {
+    fn marker_matches(&self, expected: &str) -> io::Result<bool> {
+        (**self).marker_matches(expected)
+    }
+    fn write_marker(&self, text: &str) -> io::Result<()> {
+        (**self).write_marker(text)
+    }
+    fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
+        (**self).walk(visit)
+    }
+    fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {
+        (**self).stat(path)
+    }
+    fn open_read(&self, path: &str) -> io::Result<Box<dyn ReadSeek>> {
+        (**self).open_read(path)
+    }
+    fn create_temp(&self) -> io::Result<(String, Box<dyn TempFile>)> {
+        (**self).create_temp()
+    }
+    fn rename_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        (**self).rename_noreplace(from, to)
+    }
+    fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()> {
+        (**self).set_mtime(path, mtime)
+    }
+    fn remove_owned(&self, path: &str) -> io::Result<()> {
+        (**self).remove_owned(path)
+    }
+    fn clear_tmp(&self) -> io::Result<()> {
+        (**self).clear_tmp()
+    }
+    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
+        (**self).prune_empty_dirs(path)
+    }
+}

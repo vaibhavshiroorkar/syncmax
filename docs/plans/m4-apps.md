@@ -102,7 +102,7 @@ Each step ends with its tests passing and a commit; tick it here and in
 PENDING.
 
 - [x] 1. This plan; steps into PENDING.
-- [ ] 2. `syncmax-daemon`: move daemon, config, pairing and status out of
+- [x] 2. `syncmax-daemon`: move daemon, config, pairing and status out of
       the CLI; a stop handle and a folder opener; the CLI end-to-end test
       still passes.
 - [ ] 3. Pairing both ways (`syncmax/pair/2`): the code carries the mode;

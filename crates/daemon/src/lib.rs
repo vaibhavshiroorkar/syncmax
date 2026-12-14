@@ -1,0 +1,154 @@
+//! The sync daemon and the device's home: config, folders, pairing and
+//! status. The `syncmax` command and the app both build on it.
+//!
+//! Functions that change the home expect the caller to hold its lock
+//! ([`config::Home::lock`]) for the whole time: the CLI per command, the app
+//! for as long as it runs. They return values and print nothing.
+
+pub mod config;
+pub mod daemon;
+pub mod folder;
+pub mod opener;
+pub mod pairing;
+pub mod status;
+
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use config::{Config, FolderConf, Home, hex};
+use opener::Opener;
+use syncmax_crypto::{DeviceKey, FolderKey};
+use syncmax_index::HistoryRow;
+use syncmax_types::{DeviceId, FolderId};
+
+pub use syncmax_engine::ScanReport;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("{0}")]
+    Config(String),
+    #[error("io: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("index: {0}")]
+    Db(#[from] syncmax_index::DbError),
+    #[error("engine: {0}")]
+    Engine(String),
+    #[error(transparent)]
+    Net(#[from] syncmax_net::Error),
+    #[error(transparent)]
+    Crypto(#[from] syncmax_crypto::Error),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// Make the device key and an empty config. Returns the device id.
+pub fn init(home: &Home, name: &str, listen: SocketAddr) -> Result<DeviceId> {
+    if home.config_path().exists() {
+        return Err(Error::Config(format!(
+            "{} is already set up",
+            home.0.display()
+        )));
+    }
+    let key = DeviceKey::load_or_create(&home.key_path())?;
+    home.save(&Config {
+        name: name.to_string(),
+        listen,
+        folders: Vec::new(),
+        peers: Vec::new(),
+    })?;
+    Ok(key.id())
+}
+
+/// Start syncing a folder with a new random id and key. `location` is a
+/// path, or anything `opener` understands; it is stored as given.
+pub fn folder_add(
+    home: &Home,
+    location: &Path,
+    name: Option<&str>,
+    opener: Arc<dyn Opener>,
+) -> Result<FolderConf> {
+    let mut cfg = home.load()?;
+    let me = home.key()?.id();
+    let name = name.map(str::to_string).unwrap_or_else(|| {
+        location
+            .file_name()
+            .map_or("folder".into(), |n| n.to_string_lossy().into_owned())
+    });
+    if cfg.folders.iter().any(|f| f.name == name) {
+        return Err(Error::Config(format!("a folder named {name} exists")));
+    }
+    let fc = FolderConf {
+        id: FolderId(rand::random()).to_string(),
+        key: hex(&FolderKey::generate().0),
+        name,
+        path: location.to_path_buf(),
+    };
+    cfg.folders.push(fc.clone());
+    folder::create(&daemon::spec(
+        home,
+        &cfg,
+        me,
+        cfg.folders.len() - 1,
+        opener,
+    )?)?;
+    home.save(&cfg)?;
+    Ok(fc)
+}
+
+/// Open one folder's engine for an offline command.
+fn engine_for(
+    home: &Home,
+    name: Option<&str>,
+    opener: Arc<dyn Opener>,
+) -> Result<syncmax_engine::Engine<folder::FolderFs>> {
+    let cfg = home.load()?;
+    let me = home.key()?.id();
+    let i = match name {
+        Some(n) => cfg.folders.iter().position(|f| f.name == n),
+        None if cfg.folders.len() == 1 => Some(0),
+        None => None,
+    }
+    .ok_or_else(|| Error::Config("name the folder with --folder".into()))?;
+    Ok(folder::open(&daemon::spec(home, &cfg, me, i, opener)?)?.0)
+}
+
+/// Scan once. Returns the report and why the folder stopped, if it did.
+pub fn scan(
+    home: &Home,
+    folder: Option<&str>,
+    opener: Arc<dyn Opener>,
+) -> Result<(ScanReport, Option<String>)> {
+    let mut e = engine_for(home, folder, opener)?;
+    let r = e.scan(folder::now())?;
+    let stopped = e.status()?.stopped;
+    Ok((r, stopped))
+}
+
+pub fn history_list(
+    home: &Home,
+    folder: Option<&str>,
+    path: Option<&str>,
+    opener: Arc<dyn Opener>,
+) -> Result<Vec<HistoryRow>> {
+    Ok(engine_for(home, folder, opener)?.history(path)?)
+}
+
+/// Put a kept version back; returns the path it went to.
+pub fn history_restore(
+    home: &Home,
+    folder: Option<&str>,
+    id: i64,
+    opener: Arc<dyn Opener>,
+) -> Result<String> {
+    Ok(engine_for(home, folder, opener)?.restore(id)?)
+}
+
+/// Where a home lives when none is given.
+pub fn default_home() -> PathBuf {
+    std::env::var_os("SYNCMAX_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("syncmax")))
+        .or_else(|| std::env::var_os("HOME").map(|d| PathBuf::from(d).join(".syncmax")))
+        .unwrap_or_else(|| PathBuf::from(".syncmax"))
+}

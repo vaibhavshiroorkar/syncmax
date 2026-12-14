@@ -1,22 +1,27 @@
-//! `syncmax run`: the daemon. Tokio drives iroh; each folder's engine runs
-//! on its own thread (`folder`). A link is one QUIC connection per (peer,
-//! folder), opened with the folder id as its first frame.
+//! The daemon. Tokio drives iroh; each folder's engine runs on its own
+//! thread (`folder`). A link is one QUIC connection per (peer, folder),
+//! opened with the folder id as its first frame.
+//!
+//! The caller holds the home lock for as long as `run` runs, and decides
+//! when it stops: Ctrl-C for the CLI, the Quit menu for the app.
 
 use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify::{RecursiveMode, Watcher};
-use syncmax_net::{Link, Node, SYNC_ALPN};
+use syncmax_net::{Link, Node, PAIR_ALPN, SYNC_ALPN};
 use syncmax_types::{DeviceId, FolderId};
-use tokio::io::AsyncReadExt;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::config::{Config, Home};
 use crate::folder::{self, Ev, Spec};
+use crate::opener::Opener;
 use crate::{Error, Result};
 
 /// Reconnect delays: start short, double, cap low enough that a device
@@ -25,11 +30,23 @@ const BACKOFF_MIN: Duration = Duration::from_millis(200);
 const BACKOFF_MAX: Duration = Duration::from_secs(2);
 const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// Where pairing links go while the daemon runs. The app puts a sender
+/// here while it shows a pairing code; with none set, pairing is refused.
+pub type PairInbox = Arc<Mutex<Option<mpsc::UnboundedSender<Link>>>>;
+
+pub struct RunOptions {
+    pub opener: Arc<dyn Opener>,
+    pub pair_inbox: PairInbox,
+    /// Told the bound socket addresses once the node listens.
+    pub ready: Option<oneshot::Sender<Vec<SocketAddr>>>,
+}
+
 /// Folder senders by id, and which folders each peer shares.
 struct Routes {
     folders: HashMap<FolderId, Sender<Ev>>,
     shared: HashMap<DeviceId, Vec<FolderId>>,
     link_no: AtomicU64,
+    pair_inbox: PairInbox,
 }
 
 impl Routes {
@@ -43,7 +60,13 @@ impl Routes {
 }
 
 /// Build a folder's spec from the config.
-pub fn spec(home: &Home, cfg: &Config, me: DeviceId, i: usize) -> Result<Spec> {
+pub fn spec(
+    home: &Home,
+    cfg: &Config,
+    me: DeviceId,
+    i: usize,
+    opener: Arc<dyn Opener>,
+) -> Result<Spec> {
     let f = &cfg.folders[i];
     let mut names = BTreeMap::new();
     names.insert(me, cfg.name.clone());
@@ -55,6 +78,7 @@ pub fn spec(home: &Home, cfg: &Config, me: DeviceId, i: usize) -> Result<Spec> {
         folder: f.folder_id()?,
         name: f.name.clone(),
         path: f.path.clone(),
+        opener,
         index: home.index_path(&f.id),
         status: home.status_dir().join(format!("{}.json", f.id)),
         chunk_key: f.folder_key()?.chunk_key(),
@@ -62,13 +86,12 @@ pub fn spec(home: &Home, cfg: &Config, me: DeviceId, i: usize) -> Result<Spec> {
     })
 }
 
-pub async fn run(home: Home, stop_on_stdin_close: bool) -> Result<()> {
-    let _lock = home.lock()?;
+pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) -> Result<()> {
     let cfg = home.load()?;
     let key = home.key()?;
     let me = key.id();
     let node = Node::bind(&key, cfg.listen).await?;
-    println!(
+    eprintln!(
         "syncmax {} ({}) listening on {:?}",
         me,
         cfg.name,
@@ -79,12 +102,32 @@ pub async fn run(home: Home, stop_on_stdin_close: bool) -> Result<()> {
     let mut folders = HashMap::new();
     let mut watchers = Vec::new();
     for i in 0..cfg.folders.len() {
-        let spec = spec(&home, &cfg, me, i)?;
+        let spec = spec(home, &cfg, me, i, opts.opener.clone())?;
         let (tx, rx) = std::sync::mpsc::channel();
-        watchers.push(watch(spec.path.clone(), tx.clone())?);
-        folders.insert(spec.folder, tx);
+        let id = spec.folder;
         let name = spec.name.clone();
-        threads.push((name, std::thread::spawn(move || folder::run(spec, rx))));
+        // The engine holds open temp files, which are not Send, so it is
+        // opened on its own thread; the thread reports what to watch.
+        let (opened_tx, opened_rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || match folder::open(&spec) {
+            Ok((engine, watch_dir)) => {
+                let _ = opened_tx.send(Ok(watch_dir));
+                folder::run(spec, engine, rx)
+            }
+            Err(e) => {
+                let _ = opened_tx.send(Err(e.to_string()));
+                Ok(())
+            }
+        });
+        let watch_dir = opened_rx
+            .recv()
+            .map_err(|_| Error::Engine(format!("folder {name}: thread died while opening")))?
+            .map_err(|e| Error::Engine(format!("folder {name}: {e}")))?;
+        if let Some(dir) = watch_dir {
+            watchers.push(watch(dir, tx.clone())?);
+        }
+        folders.insert(id, tx);
+        threads.push((name, thread));
     }
     let mut shared = HashMap::new();
     for p in &cfg.peers {
@@ -102,6 +145,7 @@ pub async fn run(home: Home, stop_on_stdin_close: bool) -> Result<()> {
         folders,
         shared,
         link_no: AtomicU64::new(0),
+        pair_inbox: opts.pair_inbox,
     });
 
     tokio::spawn(accept_loop(node.clone(), routes.clone()));
@@ -115,8 +159,11 @@ pub async fn run(home: Home, stop_on_stdin_close: bool) -> Result<()> {
         }
     }
 
-    wait_for_stop(stop_on_stdin_close).await;
-    println!("syncmax: stopping");
+    if let Some(ready) = opts.ready {
+        let _ = ready.send(node.local_addrs());
+    }
+    stop.await;
+    eprintln!("syncmax: stopping");
     for tx in routes.folders.values() {
         let _ = tx.send(Ev::Stop);
     }
@@ -133,29 +180,6 @@ pub async fn run(home: Home, stop_on_stdin_close: bool) -> Result<()> {
     match failed {
         Some(e) => Err(Error::Engine(e)),
         None => Ok(()),
-    }
-}
-
-/// Stop on Ctrl-C, or, if asked, when stdin closes: a parent process (the
-/// bench) can stop the daemon cleanly on Windows by closing its stdin, so
-/// peers see the connection close at once instead of after an idle timeout.
-async fn wait_for_stop(on_stdin_close: bool) {
-    let stdin_closed = async {
-        if !on_stdin_close {
-            return std::future::pending().await;
-        }
-        let mut stdin = tokio::io::stdin();
-        let mut buf = [0u8; 64];
-        loop {
-            match stdin.read(&mut buf).await {
-                Ok(0) | Err(_) => break,
-                Ok(_) => {}
-            }
-        }
-    };
-    tokio::select! {
-        _ = tokio::signal::ctrl_c() => {}
-        () = stdin_closed => {}
     }
 }
 
@@ -188,8 +212,19 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
                 continue;
             }
         };
+        if link.alpn == PAIR_ALPN {
+            let inbox = routes.pair_inbox.lock().expect("pair inbox lock");
+            match inbox.as_ref() {
+                Some(tx) => {
+                    if let Err(e) = tx.send(link) {
+                        e.0.closer().close("not pairing now");
+                    }
+                }
+                None => link.closer().close("not pairing now"),
+            }
+            continue;
+        }
         if link.alpn != SYNC_ALPN {
-            // Pairing runs only from `syncmax pair listen`, never here.
             link.closer().close("not accepted");
             continue;
         }

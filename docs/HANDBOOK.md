@@ -56,7 +56,8 @@ syncmax/
     engine/          sans-IO sync engine: frames in, frames out
     crypto/          device and folder keys, signed device records, SPAKE2 pairing
     net/             iroh endpoint (relays off), framed links, pairing over a link
-    cli/             the `syncmax` command and daemon; end-to-end test in tests/
+    daemon/          the daemon, home config, pairing, status files; used by the CLI and the app
+    cli/             the `syncmax` command over `daemon`; end-to-end test in tests/
   sim/               deterministic simulator, invariants and rule tests
   lab/
     syncbench/       bench harness (Python, stdlib only)

@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -13,12 +14,13 @@ use syncmax_chunker::ChunkKey;
 use syncmax_engine::{
     Config as EngineConfig, DEFAULT_RETENTION, Engine, Error as EngineError, Frame,
 };
-use syncmax_fs::StdFs;
+use syncmax_fs::Fs;
 use syncmax_index::Index;
 use syncmax_net::Closer;
 use syncmax_types::{DeviceId, FolderId, Mtime};
 use tokio::sync::mpsc::UnboundedSender;
 
+use crate::opener::Opener;
 use crate::status;
 use crate::{Error, Result};
 
@@ -53,11 +55,16 @@ pub enum Ev {
     Stop,
 }
 
+/// A folder's files, whatever kind of folder it is.
+pub type FolderFs = Box<dyn Fs + Send>;
+
 pub struct Spec {
     pub device: DeviceId,
     pub folder: FolderId,
     pub name: String,
+    /// A path, or a location only `opener` understands (a SAF tree URI).
     pub path: PathBuf,
+    pub opener: Arc<dyn Opener>,
     pub index: PathBuf,
     pub status: PathBuf,
     pub chunk_key: ChunkKey,
@@ -71,35 +78,35 @@ pub fn now() -> Mtime {
     d.as_nanos() as Mtime
 }
 
-pub fn engine_config(spec: &Spec) -> EngineConfig {
+pub fn engine_config(spec: &Spec, windows_names: bool) -> EngineConfig {
     EngineConfig {
         device: spec.device,
         folder: spec.folder,
         chunk_key: spec.chunk_key.clone(),
         device_names: spec.device_names.clone(),
-        windows_names: cfg!(windows),
+        windows_names,
         retention: DEFAULT_RETENTION,
     }
 }
 
 /// Open the folder's engine (the folder must have been created already).
-pub fn open(spec: &Spec) -> Result<Engine<StdFs>> {
+/// Also returns the directory to watch, if the folder has one.
+pub fn open(spec: &Spec) -> Result<(Engine<FolderFs>, Option<PathBuf>)> {
+    let o = spec.opener.open(&spec.path)?;
     let ix = Index::open(&spec.index)?;
-    Ok(Engine::open(
-        engine_config(spec),
-        StdFs::new(&spec.path),
-        ix,
-    )?)
+    let e = Engine::open(engine_config(spec, o.windows_names), o.fs, ix)?;
+    Ok((e, o.watch))
 }
 
-/// Start syncing a folder for the first time: writes its marker.
+/// Start syncing a folder for the first time: writes its marker, which
+/// also creates the folder.
 pub fn create(spec: &Spec) -> Result<()> {
-    std::fs::create_dir_all(&spec.path)?;
     if let Some(dir) = spec.index.parent() {
         std::fs::create_dir_all(dir)?;
     }
+    let o = spec.opener.open(&spec.path)?;
     let ix = Index::open(&spec.index)?;
-    Engine::create(engine_config(spec), StdFs::new(&spec.path), ix)?;
+    Engine::create(engine_config(spec, o.windows_names), o.fs, ix)?;
     Ok(())
 }
 
@@ -111,7 +118,7 @@ struct Peer {
 
 struct Worker {
     spec: Spec,
-    engine: Engine<StdFs>,
+    engine: Engine<FolderFs>,
     peers: BTreeMap<DeviceId, Peer>,
     dirty: Option<Instant>,
     last_scan: Instant,
@@ -122,8 +129,7 @@ struct Worker {
 }
 
 /// Run the folder until `Stop` arrives or every sender is gone.
-pub fn run(spec: Spec, rx: Receiver<Ev>) -> Result<()> {
-    let engine = open(&spec)?;
+pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>) -> Result<()> {
     let mut w = Worker {
         spec,
         engine,

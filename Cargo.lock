@@ -3044,18 +3044,8 @@ dependencies = [
 name = "syncmax-cli"
 version = "0.1.0"
 dependencies = [
- "notify",
- "rand 0.9.5",
- "serde",
  "serde_json",
- "syncmax-chunker",
- "syncmax-crypto",
- "syncmax-engine",
- "syncmax-fs",
- "syncmax-index",
- "syncmax-net",
- "syncmax-types",
- "thiserror 2.0.21",
+ "syncmax-daemon",
  "tokio",
 ]
 
@@ -3070,6 +3060,26 @@ dependencies = [
  "syncmax-chunker",
  "syncmax-types",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "syncmax-daemon"
+version = "0.1.0"
+dependencies = [
+ "notify",
+ "rand 0.9.5",
+ "serde",
+ "serde_json",
+ "syncmax-chunker",
+ "syncmax-crypto",
+ "syncmax-engine",
+ "syncmax-fs",
+ "syncmax-index",
+ "syncmax-net",
+ "syncmax-types",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]

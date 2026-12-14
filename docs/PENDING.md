@@ -21,7 +21,7 @@ tests passing. M3 (cloud peer) waits on storage logins and does not block
 M4.
 
 - [x] 1. Plan; steps into PENDING.
-- [ ] 2. `syncmax-daemon` crate out of the CLI; stop handle, folder opener.
+- [x] 2. `syncmax-daemon` crate out of the CLI; stop handle, folder opener.
 - [ ] 3. Pairing both ways (`syncmax/pair/2`).
 - [ ] 4. `syncmax-app` API; loopback test of two app instances.
 - [ ] 5. Flutter app in `app/` with the bridge; Windows build; checks.

@@ -1,8 +1,15 @@
+//! The `syncmax` command: a thin shell over `syncmax-daemon` that parses
+//! arguments, holds the home lock and prints.
+
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
 
-use syncmax_cli::config::Home;
-use syncmax_cli::{Error, Result, daemon, pairing};
+use syncmax_daemon::config::Home;
+use syncmax_daemon::daemon::{self, RunOptions};
+use syncmax_daemon::opener::{Opener, StdOpener};
+use syncmax_daemon::{Error, Result, pairing, status};
+use tokio::io::AsyncReadExt;
 
 const USAGE: &str = "usage: syncmax [--home DIR] <command>
 
@@ -47,12 +54,55 @@ fn runtime() -> Result<tokio::runtime::Runtime> {
         .build()?)
 }
 
+fn opener() -> Arc<dyn Opener> {
+    Arc::new(StdOpener)
+}
+
+/// Stop on Ctrl-C, or, if asked, when stdin closes: a parent process (the
+/// bench) can stop the daemon cleanly on Windows by closing its stdin, so
+/// peers see the connection close at once instead of after an idle timeout.
+async fn wait_for_stop(on_stdin_close: bool) {
+    let stdin_closed = async {
+        if !on_stdin_close {
+            return std::future::pending().await;
+        }
+        let mut stdin = tokio::io::stdin();
+        let mut buf = [0u8; 64];
+        loop {
+            match stdin.read(&mut buf).await {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {}
+            }
+        }
+    };
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        () = stdin_closed => {}
+    }
+}
+
+fn print_status(home: &Home) -> Result<()> {
+    let all = status::read_all(&home.status_dir())?;
+    if all.is_empty() {
+        println!("no status yet: is the daemon running?");
+    }
+    for s in all {
+        println!("{}", serde_json::to_string_pretty(&s).expect("serializes"));
+    }
+    Ok(())
+}
+
 fn dispatch(mut args: Vec<String>) -> Result<()> {
     let home = Home(
         take_opt(&mut args, "--home")?
             .map(PathBuf::from)
-            .unwrap_or_else(syncmax_cli::default_home),
+            .unwrap_or_else(syncmax_daemon::default_home),
     );
+    // Every command but `status` changes or runs the home.
+    let _lock = match args.first().map(String::as_str) {
+        Some("status") => None,
+        _ => Some(home.lock()?),
+    };
     let folder = take_opt(&mut args, "--folder")?;
     let folder = folder.as_deref();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -65,35 +115,68 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
                 .unwrap_or_else(|| "127.0.0.1:0".into())
                 .parse()
                 .map_err(|e| Error::Config(format!("--listen: {e}")))?;
-            syncmax_cli::init(&home, &name, listen)
+            let id = syncmax_daemon::init(&home, &name, listen)?;
+            println!("device {id} ({name})");
+            Ok(())
         }
         ["folder", "add", path, rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
             let name = take_opt(&mut rest, "--name")?;
-            syncmax_cli::folder_add(&home, &PathBuf::from(path), name.as_deref())
+            let path = std::path::absolute(path)?;
+            let f = syncmax_daemon::folder_add(&home, &path, name.as_deref(), opener())?;
+            println!("folder {} ({}) at {}", f.name, f.id, f.path.display());
+            Ok(())
         }
         ["pair", "listen", rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
             let path = take_opt(&mut rest, "--path")?
                 .ok_or_else(|| Error::Config("pair listen needs --path".into()))?;
             let path = std::path::absolute(path)?;
-            runtime()?.block_on(pairing::listen(&home, path))
+            let o = runtime()?.block_on(pairing::listen(&home, path, opener(), |code| {
+                println!("{code}");
+            }))?;
+            println!("paired with {}; folder {}", o.peer_name, o.folder_name);
+            Ok(())
         }
-        ["pair", "dial", code] => runtime()?.block_on(pairing::dial(&home, code, folder)),
+        ["pair", "dial", code] => {
+            let o = runtime()?.block_on(pairing::dial(&home, code, folder))?;
+            println!("paired with {}; sharing {}", o.peer_name, o.folder_name);
+            Ok(())
+        }
         ["run", rest @ ..] => {
             let stdin_stop = rest.contains(&"--stop-on-stdin-close");
-            runtime()?.block_on(daemon::run(home, stdin_stop))
+            let opts = RunOptions {
+                opener: opener(),
+                pair_inbox: Arc::new(Mutex::new(None)),
+                ready: None,
+            };
+            runtime()?.block_on(daemon::run(&home, opts, wait_for_stop(stdin_stop)))
         }
-        ["status"] => syncmax_cli::status(&home),
-        ["scan"] => syncmax_cli::scan(&home, folder),
+        ["status"] => print_status(&home),
+        ["scan"] => {
+            let (r, stopped) = syncmax_daemon::scan(&home, folder, opener())?;
+            if let Some(why) = stopped {
+                println!("stopped: {why}");
+            }
+            println!("{} change(s) recorded", r.changed.len());
+            Ok(())
+        }
         ["history", "list", rest @ ..] => {
-            syncmax_cli::history_list(&home, folder, rest.first().copied())
+            for h in syncmax_daemon::history_list(&home, folder, rest.first().copied(), opener())? {
+                println!(
+                    "{:>6}  {}  {}  ({}, {} bytes)",
+                    h.id, h.entry.path, h.stored, h.reason, h.entry.size
+                );
+            }
+            Ok(())
         }
         ["history", "restore", id] => {
             let id = id
                 .parse()
                 .map_err(|_| Error::Config(format!("not a history id: {id}")))?;
-            syncmax_cli::history_restore(&home, folder, id)
+            let at = syncmax_daemon::history_restore(&home, folder, id, opener())?;
+            println!("restored to {at}");
+            Ok(())
         }
         _ => Err(Error::Config(USAGE.into())),
     }

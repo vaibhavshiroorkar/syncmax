@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 2: `syncmax-daemon` (`crates/daemon`) holds the daemon, the home
+  config, pairing and status files, moved out of `syncmax-cli`, which is now
+  a thin command. The daemon takes a stop signal from its caller, a folder
+  opener (so Android can give folders a SAF file system), and an inbox for
+  pairing links while it runs. Library functions return values and leave
+  printing and the home lock to the caller. The CLI end-to-end test passes
+  unchanged.
 - M4 step 1: the build plan for the Windows tray app and the Android app
   ([plans/m4-apps.md](plans/m4-apps.md)) and its steps in PENDING.
 - M2 step 9: DECISIONS D15 (the M2 engine design; a resolution bumps the
