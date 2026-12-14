@@ -25,11 +25,27 @@ M4.
 - [x] 3. Pairing both ways (`syncmax/pair/2`).
 - [x] 4. `syncmax-app` API; loopback test of two app instances.
 - [x] 5. Flutter app in `app/` with the bridge; Windows build; checks.
-- [ ] 6. Windows tray app.
-- [ ] 7. SafFs and the Fs conformance suite, on the emulator.
+- [ ] 6. Windows tray app. Code is in `app/lib/src/tray.dart`; the
+      release build passes (V: `flutter build windows --release`,
+      2026-12-15). Left: launch it with a temp `SYNCMAX_HOME` and check the
+      tray icon, menu and close-to-tray by hand, then tick.
+- [ ] 7. SafFs and the Fs conformance suite, on the emulator. Done: the
+      suite (`crates/fs/src/conformance.rs`) passes on StdFs and MemFs (V:
+      `cargo test -p syncmax-fs`). Written, never compiled: the Kotlin side,
+      `app/android/.../SafBridge.kt`; its staging rename leaves the file in
+      `.syncmax/stage` if the final move fails (fix: move it back). Left:
+      Rust SafFs over JNI in `app/rust/src/android/` (jni crate, android
+      target only), a shared App per home so the WorkManager job and the
+      UI use one daemon, FRB `fs_selftest(location)` running the suite, run
+      it on the AVD.
 - [ ] 8. Android app: SAF picker, QR scan, WorkManager jobs.
 - [ ] 9. End to end: Windows app and emulator, both ways.
 - [ ] 10. Docs, D17; the 3-minute tester check listed as waiting.
+
+State at the 2026-12-15 handoff: steps 1 to 5 committed, step 7 in part
+(above). The app crate's `sync_once` leaves a daemon the UI started
+running (`App::start`/`stop` record what the UI wants). Test AVD:
+`syncmax_spike_api34` on port 5560, stopped after the session.
 
 ## M2: core engine, desktop to desktop (done, gaps below)
 
