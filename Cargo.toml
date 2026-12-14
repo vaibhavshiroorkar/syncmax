@@ -21,7 +21,7 @@ syncmax-crypto = { path = "crates/crypto" }
 syncmax-net = { path = "crates/net" }
 blake3 = "1.8.9"
 fastcdc = "5.0.0"
-rusqlite = { version = "0.44.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled", "fallible_uint"] }
 prost = "0.14.6"
 rand = "0.9"
 thiserror = "2"

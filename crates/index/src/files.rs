@@ -1,0 +1,200 @@
+//! Current entries, one per path, tombstones included.
+
+use rusqlite::{OptionalExtension, Row, params};
+use syncmax_types::{ChunkId, ChunkRef, DeviceId, Entry, Mtime};
+
+use crate::codec::{ChunkTable, ENTRY_COLS, blob32, encode_vv, entry_at};
+use crate::{Index, Result};
+
+/// How a version's chunk list differs from a base list the receiver may
+/// hold: the base is named by path and list hash. The added entries are
+/// rows `start .. start + added` of the new list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delta {
+    pub base_path: String,
+    pub base_hash: [u8; 32],
+    pub start: u32,
+    pub removed: u32,
+    pub added: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileRow {
+    pub id: i64,
+    pub entry: Entry,
+    /// Local sequence at which this version was recorded.
+    pub seq: u64,
+    /// Peer this version came from; None for a local scan.
+    pub source: Option<DeviceId>,
+    pub delta: Option<Delta>,
+}
+
+/// Where a chunk's bytes can be read on this device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Location {
+    pub path: String,
+    pub offset: u64,
+    pub len: u32,
+}
+
+const FILE_COLS: &str = "id, path, size, mtime, version, deleted, origin, list_hash, chunk_count, \
+     seq, source, base_path, base_hash, sp_start, sp_removed, sp_added";
+
+pub(crate) fn delta_at(row: &Row, at: usize) -> Result<Option<Delta>> {
+    let base_path: Option<String> = row.get(at)?;
+    Ok(match base_path {
+        Some(base_path) => Some(Delta {
+            base_path,
+            base_hash: blob32(row, at + 1)?,
+            start: row.get(at + 2)?,
+            removed: row.get(at + 3)?,
+            added: row.get(at + 4)?,
+        }),
+        None => None,
+    })
+}
+
+fn file_row(row: &Row) -> Result<FileRow> {
+    let source: Option<Vec<u8>> = row.get(10)?;
+    Ok(FileRow {
+        id: row.get(0)?,
+        entry: entry_at(row, 1)?,
+        seq: row.get(9)?,
+        source: source.and_then(|s| DeviceId::from_slice(&s)),
+        delta: delta_at(row, 11)?,
+    })
+}
+
+impl Index {
+    pub fn get_file(&self, path: &str) -> Result<Option<FileRow>> {
+        let sql = format!("SELECT {FILE_COLS} FROM files WHERE path = ?1");
+        self.conn()
+            .prepare_cached(&sql)?
+            .query_row([path], file_row)
+            .optional()
+    }
+
+    /// Record a new version of a path with a fresh local sequence, replacing
+    /// whatever was there. `chunks` must be empty for a tombstone.
+    pub fn put_file(
+        &self,
+        e: &Entry,
+        source: Option<DeviceId>,
+        delta: Option<&Delta>,
+        chunks: &[ChunkRef],
+    ) -> Result<FileRow> {
+        let seq = self.next_seq()?;
+        let sql = format!(
+            "INSERT INTO files ({ENTRY_COLS}, seq, source, base_path, base_hash, sp_start, \
+             sp_removed, sp_added) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, \
+             ?13, ?14, ?15)
+             ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime,
+               version = excluded.version, deleted = excluded.deleted, origin = excluded.origin,
+               list_hash = excluded.list_hash, chunk_count = excluded.chunk_count,
+               seq = excluded.seq, source = excluded.source, base_path = excluded.base_path,
+               base_hash = excluded.base_hash, sp_start = excluded.sp_start,
+               sp_removed = excluded.sp_removed, sp_added = excluded.sp_added"
+        );
+        self.conn().prepare_cached(&sql)?.execute(params![
+            e.path,
+            e.size,
+            e.mtime,
+            encode_vv(&e.version),
+            e.deleted,
+            e.origin.as_bytes().as_slice(),
+            e.list_hash.as_slice(),
+            e.chunk_count,
+            seq,
+            source.map(|s| s.as_bytes().to_vec()),
+            delta.map(|d| d.base_path.clone()),
+            delta.map(|d| d.base_hash.to_vec()),
+            delta.map(|d| d.start),
+            delta.map(|d| d.removed),
+            delta.map(|d| d.added),
+        ])?;
+        let row = self.get_file(&e.path)?.expect("row just written");
+        self.put_chunks(ChunkTable::File, row.id, chunks)?;
+        Ok(row)
+    }
+
+    /// Update the stored mtime only: the scanner saw a new mtime but the
+    /// same bytes. No new version, no new sequence.
+    pub fn set_file_mtime(&self, path: &str, mtime: Mtime) -> Result<()> {
+        self.conn()
+            .prepare_cached("UPDATE files SET mtime = ?2 WHERE path = ?1")?
+            .execute(params![path, mtime])?;
+        Ok(())
+    }
+
+    pub fn file_chunks(&self, file_id: i64) -> Result<Vec<ChunkRef>> {
+        self.get_chunks(ChunkTable::File, file_id)
+    }
+
+    /// Up to `limit` entries recorded after `seq`, oldest first.
+    pub fn files_since(&self, seq: u64, limit: usize) -> Result<Vec<FileRow>> {
+        let sql = format!("SELECT {FILE_COLS} FROM files WHERE seq > ?1 ORDER BY seq LIMIT ?2");
+        let mut stmt = self.conn().prepare_cached(&sql)?;
+        let rows = stmt.query_map(params![seq, limit as i64], file_row)?;
+        rows.collect()
+    }
+
+    /// Every entry in path order.
+    pub fn for_each_file(&self, mut f: impl FnMut(FileRow)) -> Result<()> {
+        let sql = format!("SELECT {FILE_COLS} FROM files ORDER BY path");
+        let mut stmt = self.conn().prepare(&sql)?;
+        for row in stmt.query_map([], file_row)? {
+            f(row?);
+        }
+        Ok(())
+    }
+
+    pub fn live_file_count(&self) -> Result<u64> {
+        self.conn()
+            .query_row("SELECT COUNT(*) FROM files WHERE deleted = 0", [], |r| {
+                r.get(0)
+            })
+    }
+
+    /// A chunk list with this hash held anywhere locally (a live file or a
+    /// history version), so a splice against it can be applied.
+    pub fn list_by_hash(&self, hash: &[u8; 32]) -> Result<Option<Vec<ChunkRef>>> {
+        let file: Option<i64> = self
+            .conn()
+            .prepare_cached("SELECT id FROM files WHERE list_hash = ?1 AND deleted = 0 LIMIT 1")?
+            .query_row([hash.as_slice()], |r| r.get(0))
+            .optional()?;
+        if let Some(id) = file {
+            return self.get_chunks(ChunkTable::File, id).map(Some);
+        }
+        let hist: Option<i64> = self
+            .conn()
+            .prepare_cached("SELECT id FROM history WHERE list_hash = ?1 LIMIT 1")?
+            .query_row([hash.as_slice()], |r| r.get(0))
+            .optional()?;
+        match hist {
+            Some(id) => self.get_chunks(ChunkTable::History, id).map(Some),
+            None => Ok(None),
+        }
+    }
+
+    /// Places on this device that should hold a chunk, live files first.
+    /// Callers must verify the bytes: a file may have changed since its scan.
+    pub fn chunk_locations(&self, id: &ChunkId, limit: usize) -> Result<Vec<Location>> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT f.path, c.off, c.len FROM file_chunks c JOIN files f ON f.id = c.owner
+               WHERE c.id = ?1
+             UNION ALL
+             SELECT h.stored, c.off, c.len FROM history_chunks c JOIN history h ON h.id = c.owner
+               WHERE c.id = ?1
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![id.as_bytes().as_slice(), limit as i64], |r| {
+            Ok(Location {
+                path: r.get(0)?,
+                offset: r.get(1)?,
+                len: r.get(2)?,
+            })
+        })?;
+        rows.collect()
+    }
+}

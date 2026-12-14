@@ -125,7 +125,7 @@ result. Tick a box only when its check passed.
 - [x] 2. `syncmax-fs`: `Fs` trait, std implementation with safe write
       (temp, fsync, verify, atomic rename), Windows name rules, folder marker,
       and `MemFs` with the audit and crash model. Check: unit tests.
-- [ ] 3. `syncmax-index`: SQLite schema for entries, chunk rows, needs,
+- [x] 3. `syncmax-index`: SQLite schema for entries, chunk rows, needs,
       history, peers and devices. Check: unit tests.
 - [ ] 4. `sim`: device harness, network model, fault injection and the five
       invariants, plus scripted tests for rules 1 to 6, written against the

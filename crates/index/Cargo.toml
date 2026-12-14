@@ -1,0 +1,16 @@
+[package]
+name = "syncmax-index"
+description = "SQLite index of one folder: file entries, chunk lists, pending changes, history and peer progress"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+syncmax-types.workspace = true
+rusqlite.workspace = true
+rand.workspace = true
+
+[lints]
+workspace = true

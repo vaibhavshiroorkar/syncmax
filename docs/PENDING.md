@@ -23,7 +23,7 @@ in M4 (D14).
 
 - [x] 1. Workspace, `syncmax-types`, `syncmax-chunker`.
 - [x] 2. `syncmax-fs`: Fs trait, safe write, names, marker, MemFs with audit.
-- [ ] 3. `syncmax-index`: SQLite schema.
+- [x] 3. `syncmax-index`: SQLite schema.
 - [ ] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.
 - [ ] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
 - [ ] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
