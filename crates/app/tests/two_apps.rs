@@ -105,6 +105,15 @@ fn pc_and_phone_pair_by_code_and_sync_both_ways() {
         .unwrap();
     assert!(!r.synced && r.reason.contains("no paired device"), "{r:?}");
     assert!(r.seconds < 10.0, "{r:?}");
+
+    // A background run leaves a daemon the UI started running.
+    phone.start().unwrap();
+    phone
+        .sync_once(Duration::from_secs(5), Duration::from_secs(1))
+        .unwrap();
+    assert!(phone.is_running());
+    phone.stop().unwrap();
+    assert!(!phone.is_running());
 }
 
 #[test]

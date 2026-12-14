@@ -2,6 +2,7 @@
 //! background job.
 
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use syncmax_daemon::daemon::{self, RunOptions};
@@ -37,8 +38,24 @@ impl App {
         self.daemon.lock().expect("daemon lock").is_some()
     }
 
-    /// Start the daemon if it is not running. Returns once it listens.
+    /// Start the daemon and keep it running until [`App::stop`]. Returns
+    /// once it listens.
     pub fn start(&self) -> Result<()> {
+        self.wanted.store(true, Ordering::SeqCst);
+        self.start_daemon()
+    }
+
+    /// Stop the daemon, unless a background run still needs it; that run
+    /// stops it when it ends. Returns whether it was running.
+    pub fn stop(&self) -> Result<bool> {
+        self.wanted.store(false, Ordering::SeqCst);
+        if self.busy.load(Ordering::SeqCst) {
+            return Ok(self.is_running());
+        }
+        self.stop_daemon()
+    }
+
+    pub(crate) fn start_daemon(&self) -> Result<()> {
         let mut slot = self.daemon.lock().expect("daemon lock");
         if slot.is_some() {
             return Ok(());
@@ -77,7 +94,7 @@ impl App {
 
     /// Stop the daemon and wait for its folders to close. Returns whether
     /// it was running.
-    pub fn stop(&self) -> Result<bool> {
+    pub(crate) fn stop_daemon(&self) -> Result<bool> {
         let Some(r) = self.daemon.lock().expect("daemon lock").take() else {
             return Ok(false);
         };
@@ -101,14 +118,27 @@ impl App {
 
     /// Sync until every folder is idle and caught up with every peer, or
     /// `budget` runs out, or no peer answers within `connect_wait`. Starts
-    /// the daemon for the run and stops it after, unless it was running
-    /// already. This is a phone's background job.
+    /// the daemon for the run and stops it after, unless the UI wants it
+    /// running ([`App::start`]). This is a phone's background job.
     pub fn sync_once(&self, budget: Duration, connect_wait: Duration) -> Result<SyncReport> {
         let started = Instant::now();
-        let ours = !self.is_running();
-        if ours {
-            self.start()?;
+        self.busy.store(true, Ordering::SeqCst);
+        let r = self.sync_until_settled(started, budget, connect_wait);
+        self.busy.store(false, Ordering::SeqCst);
+        // Leave the daemon to the UI if it asked for it meanwhile.
+        if !self.wanted.load(Ordering::SeqCst) {
+            self.stop_daemon()?;
         }
+        r
+    }
+
+    fn sync_until_settled(
+        &self,
+        started: Instant,
+        budget: Duration,
+        connect_wait: Duration,
+    ) -> Result<SyncReport> {
+        self.start_daemon()?;
         let since = syncmax_daemon::folder::now();
         let mut calm_from: Option<Instant> = None;
         let reason = loop {
@@ -132,9 +162,6 @@ impl App {
                 break Err("no paired device answered");
             }
         };
-        if ours {
-            self.stop()?;
-        }
         Ok(SyncReport {
             synced: reason.is_ok(),
             reason: reason.unwrap_or_else(|e| e).to_string(),

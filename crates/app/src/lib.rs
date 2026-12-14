@@ -63,6 +63,11 @@ pub struct App {
     rt: tokio::runtime::Runtime,
     opener: Arc<dyn Opener>,
     daemon: Mutex<Option<run::Running>>,
+    /// The UI asked for the daemon to run (start without a later stop).
+    /// A background `sync_once` then leaves it running when it ends.
+    wanted: std::sync::atomic::AtomicBool,
+    /// A `sync_once` is running.
+    busy: std::sync::atomic::AtomicBool,
     pair_inbox: PairInbox,
     pending: Mutex<Option<pair::Pending>>,
 }
@@ -82,6 +87,8 @@ impl App {
             rt,
             opener,
             daemon: Mutex::new(None),
+            wanted: std::sync::atomic::AtomicBool::new(false),
+            busy: std::sync::atomic::AtomicBool::new(false),
             pair_inbox: Arc::new(Mutex::new(None)),
             pending: Mutex::new(None),
         })
@@ -139,10 +146,10 @@ impl App {
     /// Run `f` with the daemon stopped, and start it again afterwards if it
     /// was running.
     fn restarting<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
-        let was_running = self.stop()?;
+        let was_running = self.stop_daemon()?;
         let out = f();
         if was_running {
-            self.start()?;
+            self.start_daemon()?;
         }
         out
     }
@@ -150,7 +157,7 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        if let Err(e) = self.stop() {
+        if let Err(e) = self.stop_daemon() {
             eprintln!("syncmax: stopping the daemon: {e}");
         }
     }
