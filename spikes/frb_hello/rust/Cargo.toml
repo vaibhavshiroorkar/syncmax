@@ -1,0 +1,15 @@
+[package]
+name = "rust_lib_frb_hello"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+blake3 = "1.8.9"
+fastcdc = "5.0.0"
+flutter_rust_bridge = "=2.13.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
