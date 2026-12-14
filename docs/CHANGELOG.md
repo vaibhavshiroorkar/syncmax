@@ -9,6 +9,11 @@ Finished work, grouped by version, newest first.
   [lab/results/2026-12-14-chunker.md](../lab/results/2026-12-14-chunker.md)).
   Chunk sizes set to min 8, avg 32, max 128 KiB, and chunk lists travel as
   splices ([DECISIONS.md](DECISIONS.md) D11).
+- Spike M1 (c), local part: OpenDAL 0.60 writes, lists and reads packs and log
+  entries on rclone's WebDAV and S3 servers and the local disk
+  (`spikes/storage`, results in
+  [lab/results/2026-12-14-storage-local.md](../lab/results/2026-12-14-storage-local.md)).
+  Found that the WebDAV server ignores create-only writes (D12).
 
 ## 0.1.0 (2026-12-14)
 

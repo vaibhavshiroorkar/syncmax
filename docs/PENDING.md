@@ -32,8 +32,9 @@ is done (D11, see CHANGELOG).
       (Cloudflare asks for a payment method to turn R2 on even on the free
       tier, A); a WebDAV account (Nextcloud, Koofr or a NAS); Google Drive and
       OneDrive OAuth apps (free, in Google Cloud console and Azure app
-      registrations) with a refresh token each. Can start now without them:
-      the same code against local WebDAV and S3 servers (`rclone serve`).
+      registrations) with a refresh token each. The local part is done (D12):
+      `spikes/storage` passes against rclone's WebDAV and S3 servers, and runs
+      against the real ones with only env vars changed (see its README).
 - [ ] (d) Install Flutter; flutter_rust_bridge hello app calling Rust on
       Windows and Android.
       **Waiting on the user** for approval to install the Flutter SDK (free,
@@ -49,6 +50,21 @@ is done (D11, see CHANGELOG).
       monthly minutes, where macOS counts 10x (A). Or a Mac to run Xcode on.
       Memory measured in the simulator is a hint only; the real extension
       limit applies on a device (A).
+
+## Open design questions
+
+- **GC lease without create-only writes** (for M3, from D12): rclone's WebDAV
+  server let a second create-only write replace the first, so two devices
+  could both hold `leases/gc.lease`. Options to weigh: per-device lease files
+  plus a read-back check after a wait, as restic does with lock files (A);
+  or probe the target at setup and allow GC only on targets that pass. Needs
+  a simulator test before it touches the GC rules (never-lose-data).
+
+## Repo hygiene (suggestions, not started)
+
+- Add `.gitattributes` with `*.sh text eol=lf`: git warns it will check out
+  `spikes/storage/run-local.sh` with CRLF endings on this machine, which
+  breaks bash. Needs your OK, since it changes how git treats files.
 
 ## Chunker follow-ups (suggestions, not started)
 

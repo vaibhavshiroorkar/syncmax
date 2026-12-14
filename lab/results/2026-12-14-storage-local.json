@@ -1,0 +1,710 @@
+{
+  "date": "2026-12-14",
+  "commit": "f159868",
+  "where_run": "this PC (AMD Ryzen 5 5600X, Windows 11 Pro), loopback only: rclone v1.76.1 serve webdav and serve s3, and the local disk. Times show client and server overhead, not network or provider speed",
+  "backends": [
+    {
+      "name": "fs",
+      "scheme": "fs",
+      "option_keys": [
+        "root"
+      ],
+      "capabilities": [
+        [
+          "write_with_if_not_exists",
+          true
+        ],
+        [
+          "write_with_if_match",
+          false
+        ],
+        [
+          "rename_with_if_not_exists",
+          false
+        ],
+        [
+          "list_with_recursive",
+          true
+        ],
+        [
+          "list_with_start_after",
+          true
+        ],
+        [
+          "write_can_multi",
+          true
+        ],
+        [
+          "delete_with_recursive",
+          true
+        ]
+      ],
+      "outcome": {
+        "steps": [
+          {
+            "name": "write 8 MiB pack",
+            "bytes": 67108864,
+            "retries": 0,
+            "ms": [
+              12.336400000000001,
+              10.3647,
+              9.873,
+              10.489500000000001,
+              9.8932,
+              10.3593,
+              9.8767,
+              9.973799999999999
+            ]
+          },
+          {
+            "name": "list packs/, recursive",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              1.4899
+            ]
+          },
+          {
+            "name": "read 8 MiB pack",
+            "bytes": 67108864,
+            "retries": 0,
+            "ms": [
+              3.2826999999999997,
+              3.2575999999999996,
+              3.4326,
+              3.3962,
+              3.3532,
+              3.1157,
+              3.1193000000000004,
+              3.1037
+            ]
+          },
+          {
+            "name": "write 1 KiB log entry",
+            "bytes": 102400,
+            "retries": 0,
+            "ms": [
+              2.7430000000000003,
+              1.1042999999999998,
+              1.176,
+              1.1329,
+              1.2854999999999999,
+              1.0582,
+              1.142,
+              1.2911000000000001,
+              1.3973,
+              1.1114,
+              1.1544999999999999,
+              1.0158,
+              0.9346,
+              1.2098,
+              1.0482,
+              1.006,
+              1.2995999999999999,
+              0.9527,
+              1.0709,
+              1.3353,
+              0.9993999999999998,
+              1.0050000000000001,
+              1.0229,
+              1.0481,
+              1.0991,
+              1.2545,
+              0.9600000000000001,
+              0.998,
+              1.4498,
+              1.0154,
+              0.9689,
+              0.9812,
+              0.9978999999999999,
+              1.0858,
+              1.0763,
+              1.2409000000000001,
+              1.0468000000000002,
+              1.2191999999999998,
+              1.0469,
+              1.0026,
+              0.9853,
+              1.0509,
+              0.9742000000000001,
+              0.9947,
+              1.0463,
+              0.9742999999999999,
+              0.9452,
+              1.0116,
+              1.2407,
+              0.9947999999999999,
+              0.9763999999999999,
+              1.1375,
+              1.1557,
+              1.1173000000000002,
+              1.004,
+              1.175,
+              1.1643000000000001,
+              1.2704000000000002,
+              1.0834,
+              1.054,
+              1.0866,
+              1.0241,
+              1.61,
+              1.234,
+              1.2558999999999998,
+              1.1517000000000002,
+              1.1824,
+              1.0493,
+              1.0182,
+              1.3149,
+              1.1594000000000002,
+              1.3793,
+              0.9806000000000001,
+              1.0971,
+              1.2075,
+              1.1942000000000002,
+              0.9454,
+              1.24,
+              1.1233,
+              0.9694,
+              0.9203,
+              0.9692000000000001,
+              1.1829,
+              0.9981,
+              1.1609,
+              1.294,
+              1.1056,
+              1.0083,
+              0.9608000000000001,
+              1.2612,
+              1.1892999999999998,
+              1.2059,
+              1.1202,
+              0.9944000000000001,
+              1.1421999999999999,
+              1.0839,
+              1.103,
+              1.0789,
+              1.0756,
+              1.0609
+            ]
+          },
+          {
+            "name": "list logs/device-a/",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              1.4085
+            ]
+          },
+          {
+            "name": "delete everything, recursive",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              8.2346,
+              17.649
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "name": "recursive list returns exactly the packs written",
+            "passed": true,
+            "detail": "8 of 8 found, 16 entries listed"
+          },
+          {
+            "name": "packs read back byte for byte",
+            "passed": true,
+            "detail": "8 of 8 intact"
+          },
+          {
+            "name": "log listing shows every entry",
+            "passed": true,
+            "detail": "100 of 100"
+          },
+          {
+            "name": "second create-only write to one path is refused",
+            "passed": true,
+            "detail": "ConditionNotMatch"
+          },
+          {
+            "name": "stat of a missing pack says NotFound",
+            "passed": true,
+            "detail": "NotFound"
+          }
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "webdav",
+      "scheme": "webdav",
+      "option_keys": [
+        "endpoint",
+        "password",
+        "username",
+        "root"
+      ],
+      "capabilities": [
+        [
+          "write_with_if_not_exists",
+          true
+        ],
+        [
+          "write_with_if_match",
+          true
+        ],
+        [
+          "rename_with_if_not_exists",
+          true
+        ],
+        [
+          "list_with_recursive",
+          true
+        ],
+        [
+          "list_with_start_after",
+          false
+        ],
+        [
+          "write_can_multi",
+          false
+        ],
+        [
+          "delete_with_recursive",
+          true
+        ]
+      ],
+      "outcome": {
+        "steps": [
+          {
+            "name": "write 8 MiB pack",
+            "bytes": 67108864,
+            "retries": 0,
+            "ms": [
+              36.0651,
+              29.6493,
+              29.3378,
+              28.2717,
+              29.8078,
+              28.8121,
+              26.932199999999998,
+              29.3824
+            ]
+          },
+          {
+            "name": "list packs/, recursive",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              1.0047000000000001
+            ]
+          },
+          {
+            "name": "read 8 MiB pack",
+            "bytes": 67108864,
+            "retries": 0,
+            "ms": [
+              5.7206,
+              19.0724,
+              5.7095,
+              5.6172,
+              5.386,
+              18.8429,
+              23.3644,
+              5.5885
+            ]
+          },
+          {
+            "name": "write 1 KiB log entry",
+            "bytes": 102400,
+            "retries": 0,
+            "ms": [
+              4.5385,
+              1.5916000000000001,
+              1.6168,
+              1.6854,
+              1.6733,
+              1.7144000000000001,
+              1.9082999999999999,
+              2.1946000000000003,
+              1.7354,
+              1.7745,
+              1.6643000000000001,
+              1.7332,
+              2.2878,
+              1.7696,
+              1.7128,
+              1.6020999999999999,
+              1.8986,
+              1.7024,
+              1.668,
+              1.7013,
+              1.6032,
+              1.9375,
+              2.004,
+              1.8997,
+              1.9406,
+              1.717,
+              1.7998999999999998,
+              1.5984,
+              1.6531,
+              1.6195000000000002,
+              1.6649,
+              1.8797,
+              1.8691,
+              1.7003000000000001,
+              1.6729,
+              1.7895,
+              1.7923,
+              1.8205,
+              1.6879,
+              1.991,
+              1.5822,
+              1.5937,
+              1.8611,
+              1.7167000000000001,
+              1.6509999999999998,
+              1.5919,
+              1.7258,
+              1.6968,
+              1.6669,
+              1.7341,
+              1.6311,
+              1.7105,
+              1.5541,
+              1.7377,
+              1.6927999999999999,
+              1.6072,
+              1.9241,
+              1.8336,
+              1.6123,
+              1.6047,
+              1.729,
+              1.7105,
+              1.7161,
+              1.7228,
+              1.6373,
+              1.6019,
+              1.7344000000000002,
+              1.6521000000000001,
+              2.0321,
+              1.8602,
+              1.9623000000000002,
+              1.8895,
+              1.6758000000000002,
+              1.6859,
+              1.6565,
+              1.6907999999999999,
+              1.6311,
+              1.6306999999999998,
+              1.8977,
+              1.5873,
+              2.0358,
+              2.2759,
+              1.7912,
+              1.6835,
+              1.8103,
+              2.0522,
+              1.6566,
+              1.8117999999999999,
+              1.6863,
+              1.8174000000000001,
+              1.6314000000000002,
+              1.7117,
+              1.6318000000000001,
+              1.5614,
+              1.6557,
+              1.5460999999999998,
+              1.5534,
+              1.7233999999999998,
+              1.5465,
+              1.6306
+            ]
+          },
+          {
+            "name": "list logs/device-a/",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              2.9808999999999997
+            ]
+          },
+          {
+            "name": "delete everything, recursive",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              7.5028,
+              18.276500000000002
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "name": "recursive list returns exactly the packs written",
+            "passed": true,
+            "detail": "8 of 8 found, 16 entries listed"
+          },
+          {
+            "name": "packs read back byte for byte",
+            "passed": true,
+            "detail": "8 of 8 intact"
+          },
+          {
+            "name": "log listing shows every entry",
+            "passed": true,
+            "detail": "100 of 100"
+          },
+          {
+            "name": "second create-only write to one path is refused",
+            "passed": false,
+            "detail": "second write succeeded: the entry was overwritten"
+          },
+          {
+            "name": "stat of a missing pack says NotFound",
+            "passed": true,
+            "detail": "NotFound"
+          }
+        ]
+      },
+      "error": null
+    },
+    {
+      "name": "s3",
+      "scheme": "s3",
+      "option_keys": [
+        "access_key_id",
+        "bucket",
+        "disable_config_load",
+        "disable_ec2_metadata",
+        "endpoint",
+        "region",
+        "secret_access_key",
+        "root"
+      ],
+      "capabilities": [
+        [
+          "write_with_if_not_exists",
+          true
+        ],
+        [
+          "write_with_if_match",
+          true
+        ],
+        [
+          "rename_with_if_not_exists",
+          false
+        ],
+        [
+          "list_with_recursive",
+          true
+        ],
+        [
+          "list_with_start_after",
+          true
+        ],
+        [
+          "write_can_multi",
+          true
+        ],
+        [
+          "delete_with_recursive",
+          true
+        ]
+      ],
+      "outcome": {
+        "steps": [
+          {
+            "name": "write 8 MiB pack",
+            "bytes": 67108864,
+            "retries": 0,
+            "ms": [
+              33.1749,
+              28.8424,
+              28.3493,
+              27.8674,
+              29.808999999999997,
+              29.145999999999997,
+              27.9568,
+              27.4253
+            ]
+          },
+          {
+            "name": "list packs/, recursive",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              89.5312
+            ]
+          },
+          {
+            "name": "read 8 MiB pack",
+            "bytes": 67108864,
+            "retries": 0,
+            "ms": [
+              15.295,
+              15.3858,
+              14.9977,
+              15.023200000000001,
+              15.734000000000002,
+              14.9069,
+              15.4558,
+              14.8751
+            ]
+          },
+          {
+            "name": "write 1 KiB log entry",
+            "bytes": 102400,
+            "retries": 0,
+            "ms": [
+              3.2093,
+              1.9691,
+              1.8117,
+              1.7756,
+              2.6135,
+              1.7355999999999998,
+              1.9723000000000002,
+              1.7589000000000001,
+              1.8036,
+              1.7812999999999999,
+              1.7778,
+              1.7743,
+              1.7191999999999998,
+              1.9433,
+              1.8581999999999999,
+              1.9729,
+              2.3716000000000004,
+              1.7281,
+              1.6930999999999998,
+              1.8678,
+              1.675,
+              1.7088999999999999,
+              1.7871,
+              1.9797999999999998,
+              1.7844,
+              1.8045,
+              1.9646,
+              1.6611,
+              1.8402,
+              1.7021,
+              1.7815,
+              1.9152,
+              1.8814000000000002,
+              1.7879,
+              1.8953,
+              1.8055,
+              1.7543000000000002,
+              1.8763,
+              1.8409,
+              2.0556,
+              1.8352,
+              1.7564,
+              1.8232000000000002,
+              1.9884999999999997,
+              1.7910000000000001,
+              1.74,
+              1.9527999999999999,
+              1.737,
+              2.7307,
+              2.2472,
+              2.2347,
+              1.9175,
+              1.9061,
+              1.7274,
+              1.8403,
+              1.7975999999999999,
+              1.8528,
+              1.772,
+              2.0384,
+              1.6614,
+              1.7859,
+              1.8215,
+              1.7024,
+              1.764,
+              1.8854,
+              1.7702,
+              1.7872000000000001,
+              2.0181,
+              2.1243,
+              1.8886,
+              1.8708,
+              1.8182,
+              2.0451,
+              1.8043,
+              1.8341,
+              1.9829999999999999,
+              1.8073,
+              1.8573000000000002,
+              1.8469,
+              1.7119,
+              1.7841,
+              1.7866,
+              1.7385,
+              1.7598,
+              1.7894,
+              1.9557,
+              1.9063,
+              1.9919,
+              2.0352,
+              2.0014999999999996,
+              1.7376,
+              1.7899,
+              1.7396,
+              1.8707,
+              1.7561,
+              1.7293,
+              1.8034,
+              2.2821,
+              1.7662000000000002,
+              1.8518000000000001
+            ]
+          },
+          {
+            "name": "list logs/device-a/",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              29.5319
+            ]
+          },
+          {
+            "name": "delete everything, recursive",
+            "bytes": 0,
+            "retries": 0,
+            "ms": [
+              7.939,
+              37.2653
+            ]
+          }
+        ],
+        "checks": [
+          {
+            "name": "recursive list returns exactly the packs written",
+            "passed": true,
+            "detail": "8 of 8 found, 8 entries listed"
+          },
+          {
+            "name": "packs read back byte for byte",
+            "passed": true,
+            "detail": "8 of 8 intact"
+          },
+          {
+            "name": "log listing shows every entry",
+            "passed": true,
+            "detail": "100 of 100"
+          },
+          {
+            "name": "second create-only write to one path is refused",
+            "passed": true,
+            "detail": "ConditionNotMatch"
+          },
+          {
+            "name": "stat of a missing pack says NotFound",
+            "passed": true,
+            "detail": "NotFound"
+          }
+        ]
+      },
+      "error": null
+    }
+  ]
+}

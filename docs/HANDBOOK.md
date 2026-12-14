@@ -17,8 +17,9 @@ S3, a NAS) can join as an encrypted "cloud peer", so devices never need to be
 online together and the storage never sees your files.
 
 **Where it stands**: research, a benchmark of existing tools, and the plan are
-done (v0.1.0). M1 spike (b) settled the chunk sizes (D11 in
-[DECISIONS.md](DECISIONS.md)). No app code yet. Next: the other M1 spikes in
+done (v0.1.0). M1 spike (b) settled the chunk sizes, and the local part of
+spike (c) checked OpenDAL (D11 and D12 in [DECISIONS.md](DECISIONS.md)). No
+app code yet. Next: the other M1 spikes in
 [PENDING.md](PENDING.md); most wait on accounts, devices or installs.
 
 ## Read in this order
@@ -55,6 +56,7 @@ syncmax/
     .work/           scratch data, ignored by git
   spikes/            M1 experiments in Rust, one crate each, not app code
     chunker/         spike (b): FastCDC and BLAKE3 chunk sizes
+    storage/         spike (c): OpenDAL packs and logs on WebDAV, S3 and more
 ```
 
 Each spike's README says how to run and test it.

@@ -9,8 +9,8 @@ Each backend NAME is configured by env vars: `SPIKE_NAME_SCHEME` (an OpenDAL
 scheme: `s3`, `webdav`, `gdrive`, `onedrive`, `fs`) and `SPIKE_NAME_<OPTION>`
 for each OpenDAL option, for example `SPIKE_R2_BUCKET`. Keep real credentials
 in the gitignored `.env`, never in chat or in git. The run works in a fresh
-`syncmax-spike-<time>/` folder under the configured root and deletes what it
-wrote.
+`syncmax-spike-<time>/` folder under the configured root and deletes the packs
+and logs it wrote; on WebDAV the empty run folder stays.
 
 Run against local stand-ins (rclone's WebDAV and S3 servers on loopback, and
 the local disk), from the repo root in Git Bash with rclone on PATH:

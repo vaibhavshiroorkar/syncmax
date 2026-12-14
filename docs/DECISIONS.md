@@ -9,6 +9,48 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-14 D12: OpenDAL stays (D6); never trust a backend's conditional writes without a probe
+
+**Status**: partial result of spike M1 (c). Local stand-ins only; R2, a real
+WebDAV server, Google Drive and OneDrive wait on test accounts
+([PENDING.md](PENDING.md)).
+
+**What ran** (V, [lab/results/2026-12-14-storage-local.md](../lab/results/2026-12-14-storage-local.md),
+commit f159868): OpenDAL 0.60.0 against rclone v1.76.1's `serve webdav` and
+`serve s3` on loopback, and the local disk. Each wrote 8 packs of 8 MiB, listed
+them recursively, read them back, and wrote and listed 100 log entries of
+1 KiB. All of that passed on all three, with no retries. Loopback times say
+nothing about providers, so none are quoted here.
+
+**Found**:
+- **rclone's WebDAV server ignores create-only writes.** OpenDAL reports
+  `write_with_if_not_exists` for WebDAV and sends `If-None-Match: *` on the PUT
+  (V, its unit test in `opendal-service-webdav` 0.60.0 `src/backend.rs`). The
+  second create-only write to one path still succeeded and replaced the first
+  (V, this run). rclone's S3 server and the local disk refused it with
+  `ConditionNotMatch` (V). Real WebDAV servers (Nextcloud, NAS boxes) are U.
+- A recursive list returns directory entries on the disk and WebDAV (16
+  entries for 8 packs) but objects only on S3 (8) (V). Code must filter by
+  path, not count entries.
+
+**Decided**:
+- Keep OpenDAL (D6) for S3-compatible and WebDAV storage; the pack and log
+  layout works unchanged on both.
+- A capability flag says what the client sends, not what the server enforces.
+  Where correctness depends on a conditional write, the engine first probes
+  the target (write twice, expect a refusal) and treats a target that fails
+  as dumb storage.
+- That matters for the one shared object in the cloud peer layout,
+  `leases/gc.lease` ([ARCHITECTURE.md](ARCHITECTURE.md)): on a server like
+  this one, two devices could both take the lease. How the lease works
+  without conditional writes is an open question for M3
+  ([PENDING.md](PENDING.md)).
+
+**Would change if**: Google Drive or OneDrive support in OpenDAL proves too
+thin in the account-backed run (D6 names librclone as the runner-up).
+
+---
+
 ## 2026-12-14 D11: Chunk sizes: FastCDC min 8, avg 32, max 128 KiB; chunk lists travel as splices
 
 **Criteria (weight)**: a 4 KiB edit in the bench's 64 MiB file costs under

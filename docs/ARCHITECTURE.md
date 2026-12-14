@@ -197,7 +197,10 @@ no server code. That is what lets it run on Google Drive or a USB stick.
   (see [research/hands-on.md](research/hands-on.md)); packs cut requests by
   roughly the pack size divided by the average file size.
 - **Garbage collection**: mark and sweep with a lease and a 7-day grace period,
-  so a device that was offline for a week never finds its chunks gone.
+  so a device that was offline for a week never finds its chunks gone. The
+  lease is the one object several devices write, and some servers ignore
+  create-only writes (V, D12); how it stays safe there is open for M3
+  ([PENDING.md](PENDING.md)).
 - **Providers**: through OpenDAL (V): S3-compatible (R2, B2, MinIO), WebDAV
   (Nextcloud, most NAS boxes), Google Drive, OneDrive, Dropbox, SFTP, plus a
   local or USB folder. Per-provider rate limits and quirks get their own tests
