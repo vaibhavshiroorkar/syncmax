@@ -7,9 +7,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use syncmax_chunker::ChunkKey;
-use syncmax_engine::{Config, Engine, Frame, wire::Kind};
+use syncmax_engine::{Config, Engine};
 use syncmax_fs::MemFs;
 use syncmax_index::Index;
+
+use crate::links::Link;
 use syncmax_types::{DeviceId, FolderId, Mtime};
 
 /// One version as recorded in some index, in a form that can sit in a set.
@@ -46,7 +48,7 @@ pub struct Device {
     pub name: String,
     pub id: DeviceId,
     pub fs: MemFs,
-    engine: Option<Engine<MemFs>>,
+    pub(crate) engine: Option<Engine<MemFs>>,
     db: String,
     /// Keeps the in-memory index alive across simulated crashes.
     _keeper: Index,
@@ -55,15 +57,9 @@ pub struct Device {
     pub cfg: Config,
 }
 
-struct Link {
-    up: bool,
-    /// [0]: low index to high, [1]: high to low.
-    q: [VecDeque<Vec<u8>>; 2],
-}
-
 pub struct World {
     pub devices: Vec<Device>,
-    links: BTreeMap<(usize, usize), Link>,
+    pub(crate) links: BTreeMap<(usize, usize), Link>,
     pub rng: StdRng,
     pub now: Mtime,
     pub obs: Observed,
@@ -229,91 +225,6 @@ impl World {
         let dev = &mut self.devices[d];
         let ix = Index::open_memory(&dev.db).unwrap();
         dev.engine = Some(Engine::open(dev.cfg.clone(), dev.fs.clone(), ix).expect("reopen"));
-    }
-
-    pub fn link_up(&self, i: usize, j: usize) -> bool {
-        self.links[&(i.min(j), i.max(j))].up
-    }
-
-    pub fn set_link(&mut self, i: usize, j: usize, up: bool) {
-        let key = (i.min(j), i.max(j));
-        if self.links[&key].up == up {
-            return;
-        }
-        let link = self.links.get_mut(&key).unwrap();
-        link.up = up;
-        link.q[0].clear();
-        link.q[1].clear();
-        let (ia, ja) = (self.devices[i].id, self.devices[j].id);
-        if up {
-            for (a, b) in [(i, ja), (j, ia)] {
-                if let Call::Done(frames) = self.call(a, |e, _| e.connected(b)) {
-                    for f in frames {
-                        self.enqueue(a, b, &f);
-                    }
-                }
-            }
-        } else {
-            for (a, b) in [(i, ja), (j, ia)] {
-                if let Some(e) = self.devices[a].engine.as_mut() {
-                    e.disconnected(b);
-                }
-            }
-        }
-    }
-
-    fn device_index(&self, id: DeviceId) -> usize {
-        self.devices
-            .iter()
-            .position(|d| d.id == id)
-            .expect("known device")
-    }
-
-    fn enqueue(&mut self, from: usize, to_id: DeviceId, frame: &Frame) {
-        let to = self.device_index(to_id);
-        let key = (from.min(to), from.max(to));
-        let dir = usize::from(from > to);
-        let link = self.links.get_mut(&key).unwrap();
-        if link.up {
-            link.q[dir].push_back(frame.to_bytes());
-        }
-    }
-
-    /// Frames waiting on all links.
-    pub fn queued(&self) -> usize {
-        self.links
-            .values()
-            .map(|l| l.q[0].len() + l.q[1].len())
-            .sum()
-    }
-
-    /// Deliver the next frame on a link direction, if any. Returns true if one was delivered.
-    pub fn deliver(&mut self, i: usize, j: usize) -> bool {
-        let key = (i.min(j), i.max(j));
-        let dir = usize::from(i > j);
-        let Some(bytes) = self.links.get_mut(&key).unwrap().q[dir].pop_front() else {
-            return false;
-        };
-        self.stats.frames += 1;
-        self.stats.wire_bytes += bytes.len() as u64;
-        let mut frame = Frame::from_bytes(&bytes).expect("frames decode");
-        if let Some(Kind::Chunks(c)) = frame.kind.as_mut() {
-            for item in c.items.iter_mut() {
-                self.stats.chunk_bytes += item.data.len() as u64;
-                if !item.data.is_empty() && self.rng.random_bool(self.corrupt_rate) {
-                    let at = self.rng.random_range(0..item.data.len());
-                    item.data[at] ^= 1;
-                    self.stats.corruptions += 1;
-                }
-            }
-        }
-        let from = self.devices[i].id;
-        if let Call::Done(replies) = self.call(j, |e, now| e.handle(from, frame, now)) {
-            for f in replies {
-                self.enqueue(j, from, &f);
-            }
-        }
-        true
     }
 
     /// Poll a device and send what it produced.

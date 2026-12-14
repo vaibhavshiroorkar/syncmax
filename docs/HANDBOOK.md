@@ -38,14 +38,23 @@ on GitHub. No app code yet. Next: the other M1 spikes in
 
 ## How the parts fit
 
-Today the repo has two runnable parts: the bench in `lab/` and throwaway M1
-spikes in `spikes/`. The planned layout
-for the app is in [ARCHITECTURE.md](ARCHITECTURE.md), "Modules".
+The app's core is a Rust workspace (`crates/` and `sim/`), built through
+milestone M2 ([plans/m2-core-engine.md](plans/m2-core-engine.md)). Next to
+it sit the bench in `lab/` and throwaway M1 spikes in `spikes/`. The full
+planned layout is in [ARCHITECTURE.md](ARCHITECTURE.md), "Modules".
 
 ```
 syncmax/
   README.md, CLAUDE.md
   docs/              the documents above
+  Cargo.toml         the Rust workspace (spikes are excluded)
+  crates/
+    types/           ids, version vectors, entries, UTC time parts
+    chunker/         FastCDC with keyed BLAKE3 ids, chunk-list splices
+    fs/              Fs trait, safe writes, name rules, MemFs for the simulator
+    index/           per-folder SQLite index
+    engine/          sans-IO sync engine: frames in, frames out
+  sim/               deterministic simulator, invariants and rule tests
   lab/
     syncbench/       bench harness (Python, stdlib only)
       tree.py        seeded test data, snapshots, recovery search
@@ -79,8 +88,20 @@ cd lab; uv run python -m syncbench
 cd lab; uv run pytest; uv run ruff check .
 ```
 
-Before every push, run all local checks (lab tests and ruff, and fmt,
-clippy and tests for each spike crate). The pre-push hook runs the same
+Workspace tests, including the scripted rule tests and 40 simulator seeds:
+
+```powershell
+cargo test --workspace
+```
+
+A wider simulator run (release build; prints failed seeds and exits 1 on any):
+
+```powershell
+cargo run --release -p syncmax-sim -- --seeds 2000
+```
+
+Before every push, run all local checks (lab tests and ruff, fmt, clippy
+and tests for the workspace and each spike crate). The pre-push hook runs the same
 script once enabled with `git config core.hooksPath .githooks`:
 
 ```powershell
@@ -109,4 +130,8 @@ exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to the private re
 | 2026-12-14 | Unison not on PATH after its winget install; the bench crashed after Syncthing and rclone had run, and their results were lost because the report was written only at the end | First smoke run | One rerun | Bench checks every tool before starting and writes results after each tool. PATH line in CLAUDE.md |
 | 2026-12-14 | Syncthing's scan API blocks until the scan ends; on the full dataset the call timed out and crashed the run | First and second full runs | Two reruns, about 15 minutes | Scans run in a thread; an API timeout counts as "busy". Noted in CLAUDE.md |
 | 2026-12-14 | Chunker spike spread edits evenly over a 64 MiB file; every offset sat 32 bytes before a 128 KiB boundary, so the fixed-block baseline always paid two blocks | Reading the first results: the same number at every offset | One rerun, minutes | Seeded offset inside each slot, with a regression test. Rule in CLAUDE.md |
+| 2026-12-14 | Clippy ran piped into `tail` and chained with `&&` before `git commit`; the pipe hid clippy's exit code and a lint failure was committed | Next clippy run | One fix commit | `ci_local.sh` runs with `pipefail`. Rule in CLAUDE.md |
+| 2026-12-14 | Resolving a concurrent pair to `merge(L, R)` let two different pairs reach the same version vector with different content, so devices never converged | Simulator seed 1 (I1) | An hour of tracing | Resolutions that pick content bump the vector (plan choice 4) |
+| 2026-12-14 | The fetch queue kept chunk ids marked pending after a peer dropped or the folder vanished mid-transfer; those files never finished | Simulator seeds 144, 228 and the crash-at-every-step test | Two debugging rounds | Pending set rebuilt from the queue and open requests on every poll |
+| 2026-12-14 | The simulator called `disconnected` outside its crash handling; a crash there restarted the device later, mid-settle, and left a link down | Simulator seeds 1382, 1717 | One debugging round | `set_link` restarts a crashed device at once; regression test with both seeds |
 | 2026-12-14 | Unison's unresolved conflict in scenario 5 made scenario 6 fail too, so one weakness was counted twice | Reading the smoke results | Minutes | Harness resolves leftover conflicts by hand, untimed, after scenario 5 |

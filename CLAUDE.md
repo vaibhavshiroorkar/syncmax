@@ -37,6 +37,8 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - When a measurement samples offsets in a file, add seeded jitter. Even
   spacing in a power-of-two file lines up with block sizes and biases the
   result (chunker spike, 2026-12-14).
+- Never chain `git commit` after a check piped into `head` or `tail`: the
+  pipe hides the check's exit code (clippy failure committed, 2026-12-14).
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.

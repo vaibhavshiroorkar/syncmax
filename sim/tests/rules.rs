@@ -31,7 +31,12 @@ fn noise(seed: u8, len: usize) -> Vec<u8> {
 }
 
 fn settle(w: &mut World) {
-    assert!(w.settle(false), "world did not settle");
+    if !w.settle(false) {
+        let status: Vec<_> = (0..w.devices.len())
+            .map(|d| w.engine(d).status().unwrap())
+            .collect();
+        panic!("world did not settle: {status:#?}");
+    }
 }
 
 fn files(w: &World, d: usize) -> std::collections::BTreeMap<String, Vec<u8>> {
@@ -246,6 +251,7 @@ fn small_edit_sends_only_nearby_chunks() {
 #[test]
 fn crash_at_any_point_of_an_apply_recovers() {
     for after in 1..60 {
+        eprintln!("crash after {after}");
         let mut w = world(2);
         w.write(0, "a", &noise(1, 200_000));
         w.write(0, "b", b"small");
@@ -268,6 +274,17 @@ fn random_seeds_hold_the_invariants() {
     };
     for seed in 0..40 {
         let r = syncmax_sim::run_seed(seed, &params);
+        assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
+    }
+}
+
+/// Seeds 1382 and 1717: a crash fired inside `disconnected`, which the
+/// simulator called outside its crash handling. The device restarted later,
+/// in the middle of settling, and took a link down with it.
+#[test]
+fn crash_during_disconnect_keeps_links_whole() {
+    for seed in [1382, 1717] {
+        let r = syncmax_sim::run_seed(seed, &syncmax_sim::Params::default());
         assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
     }
 }

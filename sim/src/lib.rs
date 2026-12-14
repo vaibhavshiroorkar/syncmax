@@ -6,6 +6,7 @@
 //! invariants. The same seed always replays the same run.
 
 pub mod check;
+mod links;
 pub mod world;
 
 use rand::Rng;
@@ -157,8 +158,13 @@ pub fn run_seed(seed: u64, p: &Params) -> Report {
     let mut w = World::new(seed, p.devices);
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
-    for _ in 0..p.steps {
+    for step in 0..p.steps {
         random_step(&mut w, &c, p);
+        let bad = w.link_mismatches();
+        assert!(
+            bad.is_empty(),
+            "seed {seed} step {step}: links {bad:?} up but engines disagree"
+        );
     }
     // Faults stop before settling: crashes armed but not fired are disarmed.
     for d in 0..w.devices.len() {
@@ -168,7 +174,18 @@ pub fn run_seed(seed: u64, p: &Params) -> Report {
     let settled = w.settle(true);
     let mut problems = check::all(&w);
     if !settled {
-        problems.insert(0, "world did not settle".to_string());
+        let n = w.devices.len();
+        let links: Vec<String> = (0..n)
+            .flat_map(|i| (i + 1..n).map(move |j| (i, j)))
+            .map(|(i, j)| format!("{i}-{j} up={}", w.link_up(i, j)))
+            .collect();
+        problems.insert(
+            0,
+            format!(
+                "world did not settle; links {links:?}; mismatched {:?}",
+                w.link_mismatches()
+            ),
+        );
     }
     Report {
         seed,

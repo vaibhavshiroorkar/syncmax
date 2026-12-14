@@ -103,6 +103,16 @@ impl Index {
             .query_row("SELECT COUNT(*) FROM needs", [], |r| r.get(0))
     }
 
+    /// Needs whose path holds a live local file: what applying them could
+    /// replace or delete (the mass-change guard counts these).
+    pub fn needs_touching_live(&self) -> Result<u64> {
+        self.conn().query_row(
+            "SELECT COUNT(*) FROM needs n JOIN files f ON f.path = n.path WHERE f.deleted = 0",
+            [],
+            |r| r.get(0),
+        )
+    }
+
     pub fn need_chunks(&self, id: i64) -> Result<Vec<ChunkRef>> {
         self.get_chunks(ChunkTable::Need, id)
     }

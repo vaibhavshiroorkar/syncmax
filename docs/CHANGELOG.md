@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M2 step 5: `syncmax-engine`, the sans-IO sync engine: scan, index
+  exchange with chunk-list splices, decide at apply time, conflict copies,
+  edit beats delete, whole-file history with restore and pruning, the
+  mass-change guard, the folder marker and Windows name holds. The
+  simulator passes seeds 0 to 1999 with crashes, corrupted chunks,
+  partitions and unplugged folders injected
+  ([plans/m2-core-engine.md](plans/m2-core-engine.md), step 5).
 - Private GitHub repo created; `main` and tag `v0.1.0` pushed.
 - Spike M1 (b), chunking: FastCDC with keyed BLAKE3 measured on the bench
   dataset (`spikes/chunker`, results in

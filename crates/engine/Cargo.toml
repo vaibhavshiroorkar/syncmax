@@ -13,6 +13,7 @@ syncmax-chunker.workspace = true
 syncmax-fs.workspace = true
 syncmax-index.workspace = true
 prost.workspace = true
+blake3.workspace = true
 thiserror.workspace = true
 
 [lints]

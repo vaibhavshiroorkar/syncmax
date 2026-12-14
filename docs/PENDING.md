@@ -25,7 +25,7 @@ in M4 (D14).
 - [x] 2. `syncmax-fs`: Fs trait, safe write, names, marker, MemFs with audit.
 - [x] 3. `syncmax-index`: SQLite schema.
 - [x] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.
-- [ ] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
+- [x] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
 - [ ] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
 - [ ] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
 - [ ] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.

@@ -148,6 +148,17 @@ impl Index {
         Ok(())
     }
 
+    /// A live path that differs from `path` only in ASCII case, if any.
+    pub fn case_twin(&self, path: &str) -> Result<Option<String>> {
+        self.conn()
+            .prepare_cached(
+                "SELECT path FROM files WHERE path = ?1 COLLATE NOCASE AND path <> ?1
+                   AND deleted = 0 LIMIT 1",
+            )?
+            .query_row([path], |r| r.get(0))
+            .optional()
+    }
+
     pub fn live_file_count(&self) -> Result<u64> {
         self.conn()
             .query_row("SELECT COUNT(*) FROM files WHERE deleted = 0", [], |r| {

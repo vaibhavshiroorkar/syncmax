@@ -35,6 +35,9 @@ pub fn converged(w: &World) -> Vec<String> {
         if files != first {
             let a: BTreeSet<_> = first.keys().collect();
             let b: BTreeSet<_> = files.keys().collect();
+            for p in a.symmetric_difference(&b) {
+                out.push(format!("I1 {p}: {}", describe(w, p)));
+            }
             out.push(format!(
                 "I1 {} files differ from d0: only d0 {:?}, only {} {:?}, same names {}",
                 d.name,
@@ -49,7 +52,15 @@ pub fn converged(w: &World) -> Vec<String> {
             out.push(format!("I1 {} index differs from d0", d.name));
         }
         if !s.idle || s.needs > 0 || s.in_flight > 0 || !s.held.is_empty() {
-            out.push(format!("I1 {} not settled: {s:?}", d.name));
+            out.push(format!(
+                "I1 {} not settled: needs {} in_flight {} held {:?} rescan {}; {}",
+                d.name,
+                s.needs,
+                s.in_flight,
+                s.held,
+                s.rescan,
+                w.engine(i).describe()
+            ));
         }
         if s.stopped.is_some() || s.guard_waiting.is_some() {
             out.push(format!("I1 {} stopped or guarded: {s:?}", d.name));
@@ -57,6 +68,47 @@ pub fn converged(w: &World) -> Vec<String> {
         out.extend(index_matches_disk(w, i));
     }
     out
+}
+
+/// Each device's index entry for a path, for failure messages.
+pub fn describe(w: &World, path: &str) -> String {
+    (0..w.devices.len())
+        .map(|d| match w.engine(d).index().get_file(path).unwrap() {
+            Some(r) => format!(
+                "{}: {:?} deleted={} hash={:02x}{:02x} source={:?}",
+                w.devices[d].name,
+                r.entry
+                    .version
+                    .pairs()
+                    .iter()
+                    .map(|(d, c)| (d.0[0], *c))
+                    .collect::<Vec<_>>(),
+                r.entry.deleted,
+                r.entry.list_hash[0],
+                r.entry.list_hash[1],
+                r.source.map(|s| s.0[0])
+            ),
+            None => format!("{}: none", w.devices[d].name),
+        })
+        .chain(w.obs.rows.iter().filter(|r| r.path == path).map(|r| {
+            format!(
+                "row {:?} deleted={} hash={:02x}{:02x}{}",
+                r.version
+                    .iter()
+                    .map(|(d, c)| (d.0[0], *c))
+                    .collect::<Vec<_>>(),
+                r.deleted,
+                r.list_hash[0],
+                r.list_hash[1],
+                if w.obs.scanned.contains(r) {
+                    " scanned"
+                } else {
+                    ""
+                }
+            )
+        }))
+        .collect::<Vec<_>>()
+        .join("\n  ")
 }
 
 fn index_matches_disk(w: &World, d: usize) -> Vec<String> {

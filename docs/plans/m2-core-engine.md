@@ -62,10 +62,17 @@ These fill gaps in ARCHITECTURE or depart from it. Each one is in
    executor compares each one with the local entry when it runs, not when
    it arrived, so a local edit scanned in between turns into a conflict
    instead of being overwritten.
-4. **Conflict results are deterministic.** A concurrent pair (L, R) resolves
-   to version `merge(L, R)` on every device, with the same content and the
-   same conflict-copy name, so devices that resolve the same pair agree
-   without another round. Equal content counts as no conflict.
+4. **A resolution is a new version.** Changed during step 5. The plan said
+   a concurrent pair (L, R) resolves to `merge(L, R)` on every device. The
+   simulator broke that (seed 1): two different pairs can merge to the same
+   vector, say a tombstone and a resurrected file both at {d1:2, d2:2}, and
+   the devices then hold different content under equal versions forever.
+   Now a resolution that picks content (edit beats delete, a conflict)
+   takes `merge(L, R)` bumped by the resolving device. Two devices that
+   resolve the same pair make two versions; they meet once more, and the
+   later (mtime, device) wins with no new conflict copy since the content
+   is the same. Equal content still counts as no conflict and merges
+   without a bump.
 5. **Chunk lists as splices against a named base.** An entry carries
    (base path, base list hash, start, removed, added entries). Base is the
    previous version at that path, or, for a new path, any entry with the
@@ -131,9 +138,19 @@ result. Tick a box only when its check passed.
       invariants, plus scripted tests for rules 1 to 6, written against the
       engine API before the engine logic. Check: tests compile and fail for
       the right reason.
-- [ ] 5. `syncmax-engine`: scan, index exchange, splices, decide and resolve,
+- [x] 5. `syncmax-engine`: scan, index exchange, splices, decide and resolve,
       executor, history, guard, marker, names. Check: scripted tests pass;
-      simulator passes a fixed seed set in CI.
+      simulator passes a fixed seed set in CI. Done 2026-12-14: 14 of 14
+      rule tests pass, and `cargo test` (run by `scripts/ci_local.sh`; the
+      repo has no GitHub CI for the workspace) runs seeds 0 to 39 plus the
+      two regression seeds. Seeds 0 to 1999 pass in release (V, 91.6 s,
+      22 seeds/s on 12 threads, 4,924 crashes and 16 corrupted chunks
+      injected). The simulator found five bugs, all fixed with a test
+      first: the version collision (choice 4), a fetch queue that lost
+      track of chunk ids after a peer dropped or the folder went away
+      (seeds 144, 228 and the crash test), and a simulator bug where a
+      crash inside `disconnected` restarted a device later, mid-settle
+      (seeds 1382, 1717).
 - [ ] 6. `syncmax-crypto` and `syncmax-net`: device keys, signed device
       records, SPAKE2 pairing, iroh transport and framing. Check: two
       endpoints pair and exchange frames in a test.

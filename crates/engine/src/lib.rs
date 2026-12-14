@@ -9,15 +9,23 @@
 //! executor applies it, against the local entry of that moment (plan,
 //! choice 3), so a local edit scanned in between is never overwritten.
 
-use std::collections::BTreeMap;
+mod apply;
+pub mod decide;
+mod exchange;
+mod fetch;
+mod history;
+mod scan;
+pub mod wire;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 
 use syncmax_chunker::ChunkKey;
 use syncmax_fs::Fs;
 use syncmax_index::Index;
 use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
-pub mod wire;
-
+use wire::Kind;
 pub use wire::{BadMessage, Frame};
 
 /// Thirty days in nanoseconds: default history retention (rule 2).
@@ -40,7 +48,7 @@ pub enum Error {
     #[error("index: {0}")]
     Db(#[from] syncmax_index::DbError),
     #[error("file system: {0}")]
-    Io(#[from] std::io::Error),
+    Io(#[from] io::Error),
     #[error(transparent)]
     Peer(#[from] BadMessage),
 }
@@ -59,7 +67,7 @@ pub struct ScanReport {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PeerStatus {
     pub device: DeviceId,
-    /// Their index is read up to their latest announced sequence.
+    /// Every local version has been sent to this peer.
     pub caught_up: bool,
 }
 
@@ -75,6 +83,8 @@ pub struct Status {
     pub guard_waiting: Option<u64>,
     /// Why the folder stopped, if it did (rule 6).
     pub stopped: Option<String>,
+    /// An apply found a local change the scanner has not seen yet.
+    pub rescan: bool,
     /// Hash over every entry: equal on devices that agree.
     pub state_hash: [u8; 32],
     pub peers: Vec<PeerStatus>,
@@ -86,6 +96,13 @@ pub struct Engine<F: Fs> {
     cfg: Config,
     fs: F,
     ix: Index,
+    peers: BTreeMap<DeviceId, exchange::Peer>,
+    fetch: fetch::Fetch,
+    held: BTreeMap<String, String>,
+    guard_approved: u64,
+    guard_waiting: Option<u64>,
+    stopped: Option<String>,
+    rescan: bool,
 }
 
 impl<F: Fs> Engine<F> {
@@ -97,7 +114,23 @@ impl<F: Fs> Engine<F> {
 
     /// Open an existing folder after a start or a crash.
     pub fn open(cfg: Config, fs: F, ix: Index) -> Result<Self> {
-        Ok(Self { cfg, fs, ix })
+        match fs.clear_tmp() {
+            // A missing folder shows up as stopped at the first scan.
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+        Ok(Self {
+            cfg,
+            fs,
+            ix,
+            peers: BTreeMap::new(),
+            fetch: fetch::Fetch::default(),
+            held: BTreeMap::new(),
+            guard_approved: 0,
+            guard_waiting: None,
+            stopped: None,
+            rescan: false,
+        })
     }
 
     pub fn config(&self) -> &Config {
@@ -112,41 +145,164 @@ impl<F: Fs> Engine<F> {
         &self.fs
     }
 
-    pub fn scan(&mut self, _now: Mtime) -> Result<ScanReport> {
-        Ok(ScanReport::default())
+    /// Rule 6: no marker, no sync. Records why in the status.
+    fn marker_ok(&mut self) -> Result<bool> {
+        let ok = match self.fs.marker_matches(&self.cfg.folder.to_string()) {
+            Ok(ok) => ok,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e.into()),
+        };
+        self.stopped = (!ok).then(|| {
+            "folder or its .syncmax/folder-id marker is missing; nothing is synced until it is back"
+                .to_string()
+        });
+        Ok(ok)
     }
 
     /// A connection to `peer` opened: returns the frames to send first.
-    pub fn connected(&mut self, _peer: DeviceId) -> Result<Vec<Frame>> {
-        Ok(Vec::new())
+    pub fn connected(&mut self, peer: DeviceId) -> Result<Vec<Frame>> {
+        self.disconnected(peer);
+        self.peers.insert(peer, exchange::Peer::default());
+        Ok(vec![self.hello_for(&peer)?])
     }
 
-    pub fn disconnected(&mut self, _peer: DeviceId) {}
+    /// The connection to `peer` closed. Work waiting on it is dropped; it
+    /// starts again from the needs table when the peer is back.
+    pub fn disconnected(&mut self, peer: DeviceId) {
+        self.peers.remove(&peer);
+        for job in self.fetch.drop_peer(&peer) {
+            drop(job.file);
+            if let Err(e) = self.remove_temp(&job.temp) {
+                // Left for the start-up clean-up of .syncmax/tmp.
+                eprintln!("syncmax: could not remove temp file {}: {e}", job.temp);
+            }
+        }
+    }
 
-    /// A frame from `peer`: returns the frames to send back to it.
-    pub fn handle(&mut self, _peer: DeviceId, _frame: Frame, _now: Mtime) -> Result<Vec<Frame>> {
-        Ok(Vec::new())
+    /// A frame from `peer`: returns the frames to send back to it. An
+    /// `Error::Peer` means the peer misbehaved: drop the connection.
+    pub fn handle(&mut self, peer: DeviceId, frame: Frame, now: Mtime) -> Result<Vec<Frame>> {
+        let r = self.handle_inner(peer, frame, now);
+        self.contain(r)
+    }
+
+    /// A file-system error while the folder is gone (an unplugged drive) is
+    /// not a failure: stop the folder and drop work in flight (rule 6). Any
+    /// other error goes to the caller.
+    fn contain<T: Default>(&mut self, r: Result<T>) -> Result<T> {
+        match r {
+            Err(Error::Io(e)) => {
+                if self.marker_ok()? {
+                    return Err(Error::Io(e));
+                }
+                let paths: Vec<String> = self.fetch.jobs.keys().cloned().collect();
+                for p in paths {
+                    if let Some(job) = self.fetch.take_job(&p) {
+                        eprintln!("syncmax: folder missing; dropped transfer of {p} ({e})");
+                        drop(job.file);
+                    }
+                }
+                Ok(T::default())
+            }
+            other => other,
+        }
+    }
+
+    fn handle_inner(&mut self, peer: DeviceId, frame: Frame, _now: Mtime) -> Result<Vec<Frame>> {
+        if !self.peers.contains_key(&peer) {
+            return Err(BadMessage("frame from a peer that is not connected".into()).into());
+        }
+        match frame.kind {
+            Some(Kind::Hello(h)) => self.on_hello(peer, h).map(|()| Vec::new()),
+            Some(Kind::Index(b)) => self.on_index(peer, b).map(|()| Vec::new()),
+            Some(Kind::GetList(g)) => self.serve_list(g),
+            Some(Kind::List(p)) => self.on_list(peer, p).map(|()| Vec::new()),
+            Some(Kind::GetChunks(g)) => self.serve_chunks(g),
+            Some(Kind::Chunks(c)) => self.on_chunks(peer, c).map(|()| Vec::new()),
+            None => Err(BadMessage("empty frame".into()).into()),
+        }
     }
 
     /// Do pending work: announce changes, apply needs, request chunks.
-    pub fn poll(&mut self, _now: Mtime) -> Result<Vec<(DeviceId, Frame)>> {
-        Ok(Vec::new())
+    pub fn poll(&mut self, now: Mtime) -> Result<Vec<(DeviceId, Frame)>> {
+        let mut out = Vec::new();
+        self.announce(&mut out)?;
+        self.request_lists(&mut out)?;
+        let applied = self.apply(now);
+        self.contain(applied)?;
+        self.announce(&mut out)?;
+        let online: BTreeSet<DeviceId> = self
+            .peers
+            .iter()
+            .filter(|(_, p)| p.sent.is_some())
+            .map(|(d, _)| *d)
+            .collect();
+        out.extend(self.fetch.requests(&online));
+        Ok(out)
     }
 
-    /// Let the changes the mass-change guard held back go ahead.
-    pub fn approve_guard(&mut self) {}
+    /// True if `peer` is connected as far as the engine knows.
+    pub fn has_peer(&self, peer: &DeviceId) -> bool {
+        self.peers.contains_key(peer)
+    }
+
+    /// Transfers in flight and connected peers, for diagnostics.
+    pub fn describe(&self) -> String {
+        let peers: Vec<String> = self
+            .peers
+            .iter()
+            .map(|(d, p)| format!("{} sent={:?}", d.short(), p.sent))
+            .collect();
+        format!("{}; peers [{}]", self.fetch.describe(), peers.join(", "))
+    }
+
+    /// Let the changes the mass-change guard holds back go ahead.
+    pub fn approve_guard(&mut self) {
+        if let Some(n) = self.guard_waiting.take() {
+            self.guard_approved = self.guard_approved.max(n);
+        }
+    }
 
     pub fn status(&self) -> Result<Status> {
+        let local_seq = self.ix.local_seq()?;
+        let needs = self.ix.need_count()?;
+        let mut h = blake3::Hasher::new();
+        self.ix.for_each_file(|r| {
+            h.update(r.entry.path.as_bytes());
+            h.update(&[0, u8::from(r.entry.deleted)]);
+            h.update(&r.entry.list_hash);
+            for (d, c) in r.entry.version.pairs() {
+                h.update(d.as_bytes());
+                h.update(&c.to_le_bytes());
+            }
+        })?;
+        let peers: Vec<PeerStatus> = self
+            .peers
+            .iter()
+            .map(|(d, p)| PeerStatus {
+                device: *d,
+                caught_up: p.sent == Some(local_seq),
+            })
+            .collect();
+        let quiet_peers = self
+            .peers
+            .values()
+            .all(|p| p.sent == Some(local_seq) && p.lists_wanted.is_empty());
         Ok(Status {
-            local_seq: self.ix.local_seq()?,
-            needs: self.ix.need_count()?,
-            in_flight: 0,
-            held: Vec::new(),
-            guard_waiting: None,
-            stopped: None,
-            state_hash: [0; 32],
-            peers: Vec::new(),
-            idle: true,
+            local_seq,
+            needs,
+            in_flight: self.fetch.jobs.len(),
+            held: self
+                .held
+                .iter()
+                .map(|(p, w)| (p.clone(), w.clone()))
+                .collect(),
+            guard_waiting: self.guard_waiting,
+            stopped: self.stopped.clone(),
+            rescan: self.rescan,
+            state_hash: *h.finalize().as_bytes(),
+            peers,
+            idle: needs == 0 && !self.fetch.busy() && quiet_peers && !self.rescan,
         })
     }
 }
