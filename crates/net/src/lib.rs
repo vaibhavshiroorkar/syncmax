@@ -31,8 +31,8 @@ const IDLE: Duration = Duration::from_secs(10);
 
 /// Index exchange and chunk transfer.
 pub const SYNC_ALPN: &[u8] = b"syncmax/sync/1";
-/// Pairing a new device.
-pub const PAIR_ALPN: &[u8] = b"syncmax/pair/1";
+/// Pairing a device. Version 2: either side may give the folder (M4).
+pub const PAIR_ALPN: &[u8] = b"syncmax/pair/2";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

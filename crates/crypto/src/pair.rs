@@ -9,8 +9,9 @@
 //!    as the SPAKE2 identities. A man in the middle would see different ids
 //!    on each side and could not complete without the secret.
 //! 2. Both send a confirmation MAC over the shared key and check the other's.
-//! 3. The listener sends its name; the dialer answers with a [`Grant`]: the
-//!    folder id and key and signed records for both devices.
+//! 3. They swap names, and the device that gives a folder sends a
+//!    [`Grant`]: the folder id and key and signed records for both devices.
+//!    The code says which side gives (`syncmax-net`, `pair/2`).
 //!
 //! One wrong guess ends the attempt: the listener makes a new secret for
 //! the next try, so the code cannot be brute-forced online.
@@ -176,13 +177,13 @@ impl Session {
     }
 }
 
-/// Step 3: what the dialer hands the new device.
+/// Step 3: what the giving device hands the other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Grant {
     pub folder: FolderId,
     pub folder_key: FolderKey,
     pub folder_name: String,
-    /// The new device's record and the dialer's own, both signed by the dialer.
+    /// The receiver's record and the giver's own, both signed by the giver.
     pub records: Vec<SignedRecord>,
 }
 
@@ -219,13 +220,13 @@ impl Grant {
         })
     }
 
-    /// The listener's check: every record is signed by the dialer it is
-    /// talking to, and one of them adds the listener itself.
-    pub fn check(&self, me: &DeviceId, dialer: &DeviceId) -> Result<()> {
+    /// The receiver's check: every record is signed by the giver it is
+    /// talking to, and one of them adds the receiver itself.
+    pub fn check(&self, me: &DeviceId, giver: &DeviceId) -> Result<()> {
         if !self
             .records
             .iter()
-            .all(|r| r.verify() && r.record.added_by == *dialer)
+            .all(|r| r.verify() && r.record.added_by == *giver)
         {
             return Err(Error::BadSignature);
         }

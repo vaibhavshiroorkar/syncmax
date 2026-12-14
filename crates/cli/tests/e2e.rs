@@ -196,6 +196,67 @@ fn two_homes_pair_and_sync_on_loopback() {
     std::fs::remove_dir_all(&tmp).unwrap();
 }
 
+/// Pair in the other direction (`pair/2`): the device showing the code
+/// shares its folder, and the dialer receives it.
+#[test]
+fn a_code_that_shares_a_folder_pairs_and_syncs() {
+    let tmp = std::env::temp_dir().join(format!("syncmax-e2e-give-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let (home_pc, home_phone) = (tmp.join("home-pc"), tmp.join("home-phone"));
+    let (dir_pc, dir_phone) = (tmp.join("pc"), tmp.join("phone"));
+    std::fs::create_dir_all(&dir_pc).unwrap();
+    std::fs::write(dir_pc.join("from-pc.txt"), b"pc").unwrap();
+    for (home, name) in [(&home_pc, "pc"), (&home_phone, "phone")] {
+        let listen = format!("127.0.0.1:{}", free_port());
+        ok(home, &["init", "--name", name, "--listen", &listen]);
+    }
+    ok(&home_pc, &["folder", "add", dir_pc.to_str().unwrap()]);
+    let mut listener = cmd(&home_pc, &["pair", "listen"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut code = String::new();
+    BufReader::new(listener.stdout.as_mut().unwrap())
+        .read_line(&mut code)
+        .unwrap();
+    assert!(code.trim().ends_with("/give"), "code line: {code:?}");
+    let out = cmd(&home_phone, &["pair", "dial", code.trim()])
+        .output()
+        .unwrap();
+    assert!(!out.status.success(), "a code that shares needs --path");
+    // The listener's one attempt was not used up: the dialer stopped first.
+    ok(
+        &home_phone,
+        &[
+            "pair",
+            "dial",
+            code.trim(),
+            "--path",
+            dir_phone.to_str().unwrap(),
+        ],
+    );
+    let out = listener.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    let pc = Daemon::start(&home_pc);
+    let phone = Daemon::start(&home_phone);
+    wait_until("first sync to the phone", || {
+        files(&dir_phone) == files(&dir_pc)
+    });
+    std::fs::write(dir_phone.join("from-phone.txt"), b"phone").unwrap();
+    wait_until("phone file reaches the pc", || {
+        dir_pc.join("from-phone.txt").exists()
+    });
+    pc.stop();
+    phone.stop();
+    std::fs::remove_dir_all(&tmp).unwrap();
+}
+
 fn files_in(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(dir) else {

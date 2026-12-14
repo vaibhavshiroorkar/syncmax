@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use syncmax_crypto::pair::{Grant, PairSecret};
 use syncmax_crypto::{DeviceKey, DeviceRecord, FolderKey};
-use syncmax_net::pair::{self, PairCode};
+use syncmax_net::pair::{self, Mode, PairCode};
 use syncmax_net::{Error, MAX_FRAME, Node, PAIR_ALPN, SYNC_ALPN};
 use syncmax_types::FolderId;
 
@@ -40,15 +40,28 @@ fn grant(by: &DeviceKey, new: syncmax_types::DeviceId, name: &str) -> Grant {
     }
 }
 
-/// Run the listener side for one connection and return its result.
-async fn listen_once(node: Node, secret: PairSecret) -> syncmax_net::Result<pair::Paired> {
+/// Run the listener side for one connection and return its result. With
+/// `give_by`, the listener gives a folder signed by that key.
+async fn listen_once(
+    node: Node,
+    secret: PairSecret,
+    give_by: Option<DeviceKey>,
+) -> syncmax_net::Result<pair::Paired> {
     let mut link = node.accept().await.expect("open")?;
     assert_eq!(link.alpn, PAIR_ALPN);
-    pair::listen(&mut link, node.id(), &secret, "laptop").await
+    let dialer = link.remote;
+    let give = give_by.map(|k| Box::new(move |n: &str| grant(&k, dialer, n)) as pair::MakeGrant);
+    pair::listen(&mut link, node.id(), &secret, "laptop", give).await
+}
+
+fn check_grant(g: &Grant, receiver: syncmax_types::DeviceId) {
+    assert_eq!(g.folder_name, "Docs");
+    assert_eq!(g.folder_key, FolderKey([4; 32]));
+    assert!(g.records.iter().any(|r| r.record.device == receiver));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn devices_pair_with_the_right_code() {
+async fn listener_takes_a_folder_with_the_right_code() {
     let (_, new) = node().await;
     let (old_key, old) = node().await;
     let secret = PairSecret::generate();
@@ -56,44 +69,83 @@ async fn devices_pair_with_the_right_code() {
         device: new.id(),
         addr: addr(&new),
         secret: secret.clone(),
+        mode: Mode::Takes,
     };
-    let listener = tokio::spawn(listen_once(new.clone(), secret));
+    let listener = tokio::spawn(listen_once(new.clone(), secret, None));
     let code: PairCode = code.to_string().parse().unwrap();
     let old_addr = addr(&old);
-    let dial = pair::dial(&old, &code, Some(old_addr), |n| {
+    let dial = pair::dial(&old, &code, "desk", Some(old_addr), |n| {
         grant(&old_key, code.device, n)
     });
-    let name = tokio::time::timeout(LIMIT, dial)
+    let dialed = tokio::time::timeout(LIMIT, dial)
         .await
         .expect("in time")
         .unwrap();
-    assert_eq!(name, "laptop");
+    assert_eq!(dialed.peer_name, "laptop");
+    assert!(dialed.grant.is_none());
     let paired = tokio::time::timeout(LIMIT, listener)
         .await
         .expect("in time")
         .unwrap()
         .unwrap();
-    assert_eq!(paired.dialer, old.id());
-    assert_eq!(paired.dialer_addr, Some(old_addr));
-    let got = paired.grant;
-    assert_eq!(got.folder_name, "Docs");
-    assert_eq!(got.folder_key, FolderKey([4; 32]));
-    assert!(got.records.iter().any(|r| r.record.device == new.id()));
+    assert_eq!(paired.peer, old.id());
+    assert_eq!(paired.peer_name, "desk");
+    assert_eq!(paired.peer_addr, Some(old_addr));
+    check_grant(&paired.grant.expect("took a folder"), new.id());
     old.close().await;
     new.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn listener_gives_a_folder_to_a_dialer_without_an_address() {
+    let (pc_key, pc) = node().await;
+    let (_, phone) = node().await;
+    let secret = PairSecret::generate();
+    let code = PairCode {
+        device: pc.id(),
+        addr: addr(&pc),
+        secret: secret.clone(),
+        mode: Mode::Gives,
+    };
+    let listener = tokio::spawn(listen_once(pc.clone(), secret, Some(pc_key)));
+    let code: PairCode = code.to_string().parse().unwrap();
+    let dial = pair::dial(&phone, &code, "phone", None, |_| {
+        panic!("a dialer that takes must not make a grant")
+    });
+    let dialed = tokio::time::timeout(LIMIT, dial)
+        .await
+        .expect("in time")
+        .unwrap();
+    assert_eq!(dialed.peer, pc.id());
+    assert_eq!(dialed.peer_name, "laptop");
+    check_grant(&dialed.grant.expect("took a folder"), phone.id());
+    let paired = tokio::time::timeout(LIMIT, listener)
+        .await
+        .expect("in time")
+        .unwrap()
+        .unwrap();
+    assert_eq!(paired.peer, phone.id());
+    assert_eq!(paired.peer_name, "phone");
+    assert_eq!(paired.peer_addr, None);
+    assert!(paired.grant.is_none());
+    pc.close().await;
+    phone.close().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_wrong_code_fails_on_both_sides() {
     let (_, new) = node().await;
     let (old_key, old) = node().await;
-    let listener = tokio::spawn(listen_once(new.clone(), PairSecret::generate()));
+    let listener = tokio::spawn(listen_once(new.clone(), PairSecret::generate(), None));
     let code = PairCode {
         device: new.id(),
         addr: addr(&new),
         secret: PairSecret::generate(),
+        mode: Mode::Takes,
     };
-    let dial = pair::dial(&old, &code, None, |n| grant(&old_key, code.device, n));
+    let dial = pair::dial(&old, &code, "desk", None, |n| {
+        grant(&old_key, code.device, n)
+    });
     let dialed = tokio::time::timeout(LIMIT, dial).await.expect("in time");
     assert!(matches!(dialed, Err(Error::Crypto(_))), "{dialed:?}");
     let heard = tokio::time::timeout(LIMIT, listener)

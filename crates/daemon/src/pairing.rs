@@ -1,25 +1,44 @@
-//! Pairing a new device (`syncmax pair listen` and `syncmax pair dial`).
-//! Each binds its own node at the configured address, so the daemon must
-//! not be running.
+//! Pairing two devices and recording the result in the home's config.
+//!
+//! The device that shows a code listens; the other dials. The code says
+//! whether the listener gives one of its folders or takes one
+//! (`syncmax_net::pair`). [`answer`] runs the listener's side on a link, from
+//! the daemon's pairing inbox (the app) or from [`listen`]'s own node (the
+//! CLI, with the daemon stopped). [`dial`] runs the other side.
 
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use syncmax_crypto::pair::{Grant, PairSecret};
-use syncmax_crypto::{DeviceRecord, FolderKey};
-use syncmax_net::pair::{self, PairCode};
-use syncmax_net::{Node, PAIR_ALPN};
+use syncmax_crypto::{DeviceKey, DeviceRecord};
+use syncmax_net::pair::{self, Mode, PairCode, Paired};
+use syncmax_net::{Link, Node, PAIR_ALPN};
 use syncmax_types::DeviceId;
 
-use crate::config::{FolderConf, Home, PeerConf, hex};
+use crate::config::{Config, FolderConf, Home, PeerConf, hex};
 use crate::daemon;
 use crate::folder::{self, now};
 use crate::opener::Opener;
 use crate::{Error, Result};
 
-/// When both sides know each other's address, the smaller id dials.
-fn should_dial(me: &DeviceId, peer: &DeviceId, have_addr: bool) -> bool {
-    have_addr && me < peer
+/// What this device brings to a pairing.
+#[derive(Debug, Clone)]
+pub enum Offer {
+    /// Share this folder (by name; None if the device has only one).
+    Give(Option<String>),
+    /// Receive a folder and keep it here (a path, or a location the opener
+    /// understands).
+    Take(PathBuf),
+}
+
+impl Offer {
+    fn mode(&self) -> Mode {
+        match self {
+            Offer::Give(_) => Mode::Gives,
+            Offer::Take(_) => Mode::Takes,
+        }
+    }
 }
 
 /// What pairing set up: the other device's name and the folder's name.
@@ -29,17 +48,143 @@ pub struct Outcome {
     pub folder_name: String,
 }
 
-/// New device: show a code (through `show`), wait for one pairing attempt,
-/// and set up the granted folder at `path`.
+/// When both sides know each other's address, the smaller id dials.
+fn should_dial(me: &DeviceId, peer: &DeviceId, have_addr: bool) -> bool {
+    have_addr && me < peer
+}
+
+/// A fresh code for this device at `addr`. Show it once; it works once.
+pub fn new_code(me: DeviceId, addr: SocketAddr, offer: &Offer) -> PairCode {
+    PairCode {
+        device: me,
+        addr,
+        secret: PairSecret::generate(),
+        mode: offer.mode(),
+    }
+}
+
+fn find_folder<'a>(cfg: &'a Config, name: Option<&str>) -> Result<&'a FolderConf> {
+    match name {
+        Some(n) => cfg.folders.iter().find(|f| f.name == n),
+        None if cfg.folders.len() == 1 => cfg.folders.first(),
+        None => None,
+    }
+    .ok_or_else(|| Error::Config("name the folder to share".into()))
+}
+
+/// A grant of `fc` to `peer`, signed by this device.
+fn make_grant(
+    key: &DeviceKey,
+    my_name: &str,
+    fc: &FolderConf,
+    peer: DeviceId,
+    peer_name: &str,
+) -> Grant {
+    let record = |device, name: &str| {
+        DeviceRecord {
+            device,
+            name: name.to_string(),
+            added_by: key.id(),
+            added_at: now(),
+        }
+        .sign(key)
+    };
+    Grant {
+        folder: fc.folder_id().expect("checked when loaded"),
+        folder_key: fc.folder_key().expect("checked when loaded"),
+        folder_name: fc.name.clone(),
+        records: vec![record(peer, peer_name), record(key.id(), my_name)],
+    }
+}
+
+/// Save what pairing agreed: the peer, and the folder if this side took it.
+fn record(
+    home: &Home,
+    offer: &Offer,
+    p: Paired,
+    dial: bool,
+    opener: Arc<dyn Opener>,
+) -> Result<Outcome> {
+    let mut cfg = home.load()?;
+    let me = home.key()?.id();
+    let fc = match (offer, p.grant) {
+        (Offer::Give(name), None) => find_folder(&cfg, name.as_deref())?.clone(),
+        (Offer::Take(path), Some(g)) => {
+            let fc = FolderConf {
+                id: g.folder.to_string(),
+                key: hex(&g.folder_key.0),
+                name: g.folder_name.clone(),
+                path: path.clone(),
+            };
+            if cfg.folders.iter().any(|f| f.id == fc.id) {
+                return Err(Error::Config(format!("folder {} is already here", fc.name)));
+            }
+            cfg.folders.push(fc.clone());
+            let i = cfg.folders.len() - 1;
+            folder::create(&daemon::spec(home, &cfg, me, i, opener)?)?;
+            fc
+        }
+        _ => unreachable!("the protocol checks the mode on both sides"),
+    };
+    add_peer(
+        &mut cfg.peers,
+        PeerConf {
+            id: p.peer.to_string(),
+            name: p.peer_name.clone(),
+            addr: p.peer_addr,
+            dial,
+            folders: vec![fc.id.clone()],
+        },
+    );
+    home.save(&cfg)?;
+    Ok(Outcome {
+        peer_name: p.peer_name,
+        folder_name: fc.name,
+    })
+}
+
+/// The listener's side on a pairing link: confirm `secret`, give or take
+/// a folder as `offer` says, and save the result. One attempt per code: a
+/// wrong code ends it, so it cannot be guessed.
+pub async fn answer(
+    home: &Home,
+    link: &mut Link,
+    secret: &PairSecret,
+    offer: &Offer,
+    opener: Arc<dyn Opener>,
+) -> Result<Outcome> {
+    let cfg = home.load()?;
+    let key = home.key()?;
+    let me = key.id();
+    let give: Option<pair::MakeGrant> = match offer {
+        Offer::Give(name) => {
+            let fc = find_folder(&cfg, name.as_deref())?.clone();
+            let (my_name, peer) = (cfg.name.clone(), link.remote);
+            Some(Box::new(move |peer_name: &str| {
+                make_grant(&key, &my_name, &fc, peer, peer_name)
+            }))
+        }
+        Offer::Take(_) => None,
+    };
+    let p = pair::listen(link, me, secret, &cfg.name, give).await?;
+    let dial = should_dial(&me, &p.peer, p.peer_addr.is_some());
+    record(home, offer, p, dial, opener)
+}
+
+/// The listener's side with its own node at the configured address (the
+/// CLI; the daemon must be stopped): show a code through `show`, then
+/// answer the first pairing link.
 pub async fn listen(
     home: &Home,
-    path: PathBuf,
+    offer: Offer,
     opener: Arc<dyn Opener>,
     show: impl FnOnce(&PairCode),
 ) -> Result<Outcome> {
-    let mut cfg = home.load()?;
+    let cfg = home.load()?;
     let key = home.key()?;
-    let me = key.id();
+    if let Offer::Give(name) = &offer {
+        find_folder(&cfg, name.as_deref())?;
+    }
     let node = Node::bind(&key, cfg.listen).await?;
     let addr = *node
         .local_addrs()
@@ -50,12 +195,7 @@ pub async fn listen(
             "listen address {addr} is not one a peer can dial; set a concrete IP in config.json"
         )));
     }
-    let secret = PairSecret::generate();
-    let code = PairCode {
-        device: me,
-        addr,
-        secret: secret.clone(),
-    };
+    let code = new_code(key.id(), addr, &offer);
     show(&code);
     let result = loop {
         let Some(r) = node.accept().await else {
@@ -72,106 +212,46 @@ pub async fn listen(
                 continue;
             }
         };
-        break pair::listen(&mut link, me, &secret, &cfg.name).await;
+        break answer(home, &mut link, &code.secret, &offer, opener).await;
     };
     node.close().await;
-    // One attempt per code: a wrong code ends it, so it cannot be guessed.
-    let paired = result?;
-    let g = &paired.grant;
-    let dialer_name = g
-        .records
-        .iter()
-        .find(|r| r.record.device == paired.dialer)
-        .map_or_else(|| paired.dialer.short(), |r| r.record.name.clone());
-    let fc = FolderConf {
-        id: g.folder.to_string(),
-        key: hex(&g.folder_key.0),
-        name: g.folder_name.clone(),
-        path,
-    };
-    if cfg.folders.iter().any(|f| f.id == fc.id) {
-        return Err(Error::Config(format!("folder {} is already here", fc.name)));
-    }
-    cfg.folders.push(fc);
-    add_peer(
-        &mut cfg.peers,
-        PeerConf {
-            id: paired.dialer.to_string(),
-            name: dialer_name.clone(),
-            addr: paired.dialer_addr,
-            dial: should_dial(&me, &paired.dialer, paired.dialer_addr.is_some()),
-            folders: vec![g.folder.to_string()],
-        },
-    );
-    folder::create(&daemon::spec(
-        home,
-        &cfg,
-        me,
-        cfg.folders.len() - 1,
-        opener,
-    )?)?;
-    home.save(&cfg)?;
-    Ok(Outcome {
-        peer_name: dialer_name,
-        folder_name: g.folder_name.clone(),
-    })
+    result
 }
 
-/// Existing device: dial the code's device and grant it `folder_name`.
-pub async fn dial(home: &Home, code: &str, folder_name: Option<&str>) -> Result<Outcome> {
-    let mut cfg = home.load()?;
-    let key = home.key()?;
-    let me = key.id();
-    let code: PairCode = code.parse()?;
-    let fc = match folder_name {
-        Some(n) => cfg.folders.iter().find(|f| f.name == n),
-        None if cfg.folders.len() == 1 => cfg.folders.first(),
-        None => None,
-    }
-    .ok_or_else(|| Error::Config("name the folder to share with --folder".into()))?
-    .clone();
-    let node = Node::bind(&key, cfg.listen).await?;
-    let my_addr = node
-        .local_addrs()
-        .first()
-        .copied()
-        .filter(|a| !a.ip().is_unspecified());
-    let folder_key: FolderKey = fc.folder_key()?;
-    let record = |device, name: &str| {
-        DeviceRecord {
-            device,
-            name: name.to_string(),
-            added_by: me,
-            added_at: now(),
-        }
-        .sign(&key)
+/// The dialer's side: pair with the device that shows `code`, using
+/// `node`. `my_addr` is where this device can be dialed; None means the
+/// other device never dials it (a phone), so this device always dials.
+pub async fn dial(
+    home: &Home,
+    node: &Node,
+    my_addr: Option<SocketAddr>,
+    code: &PairCode,
+    offer: &Offer,
+    opener: Arc<dyn Opener>,
+) -> Result<Outcome> {
+    let wanted = match code.mode {
+        Mode::Gives => Mode::Takes,
+        Mode::Takes => Mode::Gives,
     };
-    let my_name = cfg.name.clone();
-    let name = pair::dial(&node, &code, my_addr, |name| Grant {
-        folder: fc.folder_id().expect("checked when loaded"),
-        folder_key: folder_key.clone(),
-        folder_name: fc.name.clone(),
-        records: vec![record(code.device, name), record(me, &my_name)],
-    })
-    .await;
-    node.close().await;
-    let name = name?;
-    add_peer(
-        &mut cfg.peers,
-        PeerConf {
-            id: code.device.to_string(),
-            name: name.clone(),
-            addr: Some(code.addr),
-            // The new device cannot dial us if we sent no address.
-            dial: my_addr.is_none() || should_dial(&me, &code.device, true),
-            folders: vec![fc.id.clone()],
-        },
-    );
-    home.save(&cfg)?;
-    Ok(Outcome {
-        peer_name: name,
-        folder_name: fc.name,
-    })
+    if offer.mode() != wanted {
+        return Err(Error::Config(match code.mode {
+            Mode::Gives => "that code shares a folder: choose where to keep it".into(),
+            Mode::Takes => "that code asks for a folder: choose one to share".into(),
+        }));
+    }
+    let cfg = home.load()?;
+    let key = home.key()?;
+    let fc = match offer {
+        Offer::Give(name) => Some(find_folder(&cfg, name.as_deref())?.clone()),
+        Offer::Take(_) => None,
+    };
+    let make = |peer_name: &str| {
+        let fc = fc.as_ref().expect("asked only when this side gives");
+        make_grant(&key, &cfg.name, fc, code.device, peer_name)
+    };
+    let p = pair::dial(node, code, &cfg.name, my_addr, make).await?;
+    let dial = my_addr.is_none() || should_dial(&key.id(), &code.device, true);
+    record(home, offer, p, dial, opener)
 }
 
 /// Add a peer, or add the folder to a peer already known.

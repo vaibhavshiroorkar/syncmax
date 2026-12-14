@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 3: pairing both ways (`syncmax/pair/2`). The code now says
+  whether the device showing it gives a folder (text ends in `/give`) or
+  takes one, as in M2. Both sides swap names; the giver sends the grant. A
+  dialer can send no address, so the other side never dials it (a phone).
+  CLI: `pair listen [--folder NAME]` shares a folder, `pair dial CODE
+  --path DIR` receives one. Loopback tests cover both directions; a second
+  CLI end-to-end test pairs with a sharing code and syncs both ways.
 - M4 step 2: `syncmax-daemon` (`crates/daemon`) holds the daemon, the home
   config, pairing and status files, moved out of `syncmax-cli`, which is now
   a thin command. The daemon takes a stop signal from its caller, a folder

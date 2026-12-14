@@ -105,7 +105,7 @@ PENDING.
 - [x] 2. `syncmax-daemon`: move daemon, config, pairing and status out of
       the CLI; a stop handle and a folder opener; the CLI end-to-end test
       still passes.
-- [ ] 3. Pairing both ways (`syncmax/pair/2`): the code carries the mode;
+- [x] 3. Pairing both ways (`syncmax/pair/2`): the code carries the mode;
       loopback tests for give and take.
 - [ ] 4. `syncmax-app`: the app API and a fixed listen port; loopback test:
       two app instances pair and sync a file each way.

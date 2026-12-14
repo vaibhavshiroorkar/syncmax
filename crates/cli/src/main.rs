@@ -15,8 +15,10 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
 
   init --name NAME [--listen ADDR]     make this device's key and config
   folder add PATH [--name NAME]        start syncing a folder
-  pair listen --path DIR               (new device) show a code and wait
-  pair dial CODE [--folder NAME]       (existing device) pair and share a folder
+  pair listen --path DIR               show a code; receive a folder into DIR
+  pair listen [--folder NAME]          show a code; share a folder
+  pair dial CODE [--folder NAME]       pair with a code that asks for a folder
+  pair dial CODE --path DIR            pair with a code that shares a folder
   run [--stop-on-stdin-close]          run the daemon until Ctrl-C
   status                               what the running daemon reports
   scan [--folder NAME]                 scan once (daemon stopped)
@@ -81,6 +83,34 @@ async fn wait_for_stop(on_stdin_close: bool) {
     }
 }
 
+/// `--path` receives a folder there; otherwise share `--folder` (or the
+/// only folder).
+fn offer(path: Option<String>, folder: Option<&str>) -> Result<pairing::Offer> {
+    Ok(match path {
+        Some(p) => pairing::Offer::Take(std::path::absolute(p)?),
+        None => pairing::Offer::Give(folder.map(str::to_string)),
+    })
+}
+
+/// Dial from a node at the configured address, so the other device can
+/// dial this one back there.
+async fn dial(
+    home: &Home,
+    code: &syncmax_daemon::PairCode,
+    offer: &pairing::Offer,
+) -> Result<pairing::Outcome> {
+    let cfg = home.load()?;
+    let node = syncmax_daemon::Node::bind(&home.key()?, cfg.listen).await?;
+    let my_addr = node
+        .local_addrs()
+        .first()
+        .copied()
+        .filter(|a| !a.ip().is_unspecified());
+    let r = pairing::dial(home, &node, my_addr, code, offer, opener()).await;
+    node.close().await;
+    r
+}
+
 fn print_status(home: &Home) -> Result<()> {
     let all = status::read_all(&home.status_dir())?;
     if all.is_empty() {
@@ -129,18 +159,19 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         }
         ["pair", "listen", rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
-            let path = take_opt(&mut rest, "--path")?
-                .ok_or_else(|| Error::Config("pair listen needs --path".into()))?;
-            let path = std::path::absolute(path)?;
-            let o = runtime()?.block_on(pairing::listen(&home, path, opener(), |code| {
+            let offer = offer(take_opt(&mut rest, "--path")?, folder)?;
+            let o = runtime()?.block_on(pairing::listen(&home, offer, opener(), |code| {
                 println!("{code}");
             }))?;
             println!("paired with {}; folder {}", o.peer_name, o.folder_name);
             Ok(())
         }
-        ["pair", "dial", code] => {
-            let o = runtime()?.block_on(pairing::dial(&home, code, folder))?;
-            println!("paired with {}; sharing {}", o.peer_name, o.folder_name);
+        ["pair", "dial", code, rest @ ..] => {
+            let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
+            let offer = offer(take_opt(&mut rest, "--path")?, folder)?;
+            let code = code.parse().map_err(Error::Net)?;
+            let o = runtime()?.block_on(dial(&home, &code, &offer))?;
+            println!("paired with {}; folder {}", o.peer_name, o.folder_name);
             Ok(())
         }
         ["run", rest @ ..] => {
