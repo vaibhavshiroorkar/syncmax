@@ -13,6 +13,7 @@
 //! [`StdFs`] is the real file system. [`MemFs`] is the simulator's, and it
 //! records any engine call that would break a rule.
 
+pub mod conformance;
 mod mem;
 pub mod names;
 mod std_fs;

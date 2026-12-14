@@ -274,6 +274,13 @@ mod tests {
     }
 
     #[test]
+    fn passes_the_conformance_suite() {
+        let (_d, fs) = setup();
+        let passed = crate::conformance::run(&fs).unwrap();
+        assert_eq!(passed.len(), crate::conformance::CHECKS.len());
+    }
+
+    #[test]
     fn mtime_round_trips_and_empty_dirs_prune() {
         let (_d, fs) = setup();
         write_user(&fs, "d1/d2/f", b"1");

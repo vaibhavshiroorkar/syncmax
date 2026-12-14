@@ -348,6 +348,18 @@ mod tests {
     use std::io::Read;
 
     #[test]
+    fn passes_the_conformance_suite_with_only_the_probed_violation() {
+        let fs = MemFs::new();
+        let passed = crate::conformance::run(&fs).unwrap();
+        assert_eq!(passed.len(), crate::conformance::CHECKS.len());
+        // The suite's one deliberate probe: removing a user file must fail.
+        assert_eq!(
+            fs.violations(),
+            [Violation::RemovedUserPath("keep.txt".into())]
+        );
+    }
+
+    #[test]
     fn crash_loses_unsynced_data_and_records_violations() {
         let fs = MemFs::new();
         let (tmp, mut f) = fs.create_temp().unwrap();
