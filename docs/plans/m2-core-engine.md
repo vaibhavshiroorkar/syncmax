@@ -150,7 +150,8 @@ result. Tick a box only when its check passed.
       track of chunk ids after a peer dropped or the folder went away
       (seeds 144, 228 and the crash test), and a simulator bug where a
       crash inside `disconnected` restarted a device later, mid-settle
-      (seeds 1382, 1717).
+      (seeds 1382, 1717). Seeds 2000 to 19999 then showed 5 of 18,000
+      failing convergence through stalled needs; open as PENDING M2 5b.
 - [ ] 6. `syncmax-crypto` and `syncmax-net`: device keys, signed device
       records, SPAKE2 pairing, iroh transport and framing. Check: two
       endpoints pair and exchange frames in a test.
