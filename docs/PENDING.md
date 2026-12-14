@@ -69,10 +69,12 @@ and (d) are done (D11, D13; see CHANGELOG); (c) has its local part done.
 
 ## Repo hygiene (suggestions, not started)
 
-- Add `.gitattributes` with `*.sh text eol=lf`: git warns it will check out
+- Add `.gitattributes` with `*.sh text eol=lf` and `.githooks/* text eol=lf`:
+  git warns it will check out `scripts/ci_local.sh`, `.githooks/pre-push`,
   `spikes/storage/run-local.sh` and cargokit's scripts in `spikes/frb_hello`
-  with CRLF endings on this machine, which breaks bash. Needs your OK, since
-  it changes how git treats files.
+  with CRLF endings on this machine (`core.autocrlf` is true), which breaks
+  bash. The pre-push hook fails on a fresh clone until this lands. Needs your
+  OK, since it changes how git treats files.
 
 ## Chunker follow-ups (suggestions, not started)
 
