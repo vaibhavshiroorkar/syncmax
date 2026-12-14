@@ -16,10 +16,11 @@ pub fn encode_vv(v: &VersionVector) -> Vec<u8> {
 }
 
 pub fn decode_vv(b: &[u8]) -> VersionVector {
-    VersionVector::from_pairs(b.chunks_exact(40).map(|p| {
+    VersionVector::from_pairs(b.as_chunks::<40>().0.iter().map(|p| {
+        let (device, counter) = p.split_at(32);
         (
-            DeviceId::from_slice(&p[..32]).expect("32 bytes"),
-            u64::from_le_bytes(p[32..].try_into().expect("8 bytes")),
+            DeviceId::from_slice(device).expect("32 bytes"),
+            u64::from_le_bytes(counter.try_into().expect("8 bytes")),
         )
     }))
 }
