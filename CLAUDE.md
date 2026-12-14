@@ -51,3 +51,6 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - The Actions billing API needs a `user` token scope that gh lacks here.
   Estimate usage from the jobs API instead, and treat macOS runs as costly:
   ask the user before starting one.
+- If `~/.cargo/bin` is empty (seen 2026-12-14, cause unknown), run
+  `winget upgrade --id Rustlang.Rustup --exact`, then reinstall the tools
+  listed in `~/.cargo/.crates.toml` with `cargo install --locked name@version`.
