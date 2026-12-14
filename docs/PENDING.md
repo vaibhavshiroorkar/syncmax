@@ -15,12 +15,21 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 
 ## M2: core engine, desktop to desktop (next)
 
-- [ ] Write the M2 build plan in `docs/plans/` (goal, non-goals, steps small
-      enough to verify one at a time), add its steps here, then build. Done
-      when: two instances on this PC sync over iroh, pass all six bench
-      scenarios with the ARCHITECTURE targets met, and the simulator runs
-      without breaking a never-lose-data rule. Windows only; Android joins
-      in M4 (D14).
+Plan: [plans/m2-core-engine.md](plans/m2-core-engine.md). Done when: two
+instances on this PC sync over iroh, pass all six bench scenarios with the
+ARCHITECTURE targets met (or the gaps recorded), and the simulator runs many
+seeds without breaking a never-lose-data rule. Windows only; Android joins
+in M4 (D14).
+
+- [ ] 1. Workspace, `syncmax-types`, `syncmax-chunker`.
+- [ ] 2. `syncmax-fs`: Fs trait, safe write, names, marker, MemFs with audit.
+- [ ] 3. `syncmax-index`: SQLite schema.
+- [ ] 4. `sim`: harness, faults, invariants I1 to I5, scripted rule tests.
+- [ ] 5. `syncmax-engine`: scan, exchange, resolve, executor, history, guard.
+- [ ] 6. `syncmax-crypto`, `syncmax-net`: keys, pairing, iroh transport.
+- [ ] 7. `syncmax-cli` and daemon, watcher, end-to-end test.
+- [ ] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
+- [ ] 9. Long simulator run; DECISIONS D15 and the other docs.
 
 ## M1: spikes
 

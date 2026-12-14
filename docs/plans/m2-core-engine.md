@@ -1,0 +1,146 @@
+# M2 build plan: core sync engine, desktop to desktop
+
+Milestone M2 of [syncmax-plan.md](syncmax-plan.md). Open items live in
+[../PENDING.md](../PENDING.md); this file holds the plan and its deviations.
+
+## Goal
+
+Two Syncmax instances on this Windows PC keep one folder the same over iroh.
+They pair, exchange indexes, move only the chunks the other side lacks,
+resolve conflicts and keep history, all by the rules in
+[../ARCHITECTURE.md](../ARCHITECTURE.md). A deterministic simulator checks the
+never-lose-data rules over many seeds.
+
+## Non-goals for M2
+
+- Cloud peer and OpenDAL (`syncmax-store`): M3. M2 has no cloud peer, so the
+  store crate starts in M3.
+- Android, macOS, Linux, the Flutter app and FFI: M4 and later (D14).
+- Chunk encryption at rest and folder-key wrapping with HPKE: they protect the
+  cloud peer (M3). Between devices, iroh's QUIC already encrypts end to end.
+- Relays and internet discovery. M2 dials static addresses with relays off,
+  because n0's public relays need the user's OK (PENDING, spike a).
+- Empty directories, symlinks, permissions and read-only bits: files only.
+- Private keys in the OS key store: M2 keeps them in a file in the device's
+  home folder. Recorded in [../SECURITY.md](../SECURITY.md).
+- Text diff and three-way merge in a Conflicts view (needs the UI, M4).
+
+## How success is measured
+
+| Check | Target | Source |
+|---|---|---|
+| Bench scenario 1, first sync | Within 1.5x of Unison's 6.9 s, so under 10.4 s | ARCHITECTURE targets |
+| Bench scenario 2, 4 KiB edit in 64 MiB | Under 200 KB on the wire | same |
+| Bench scenario 3, folder rename | Under 50 KB, no re-transfer | same |
+| Bench scenario 4, deletes | 100 of 100 recoverable | same |
+| Bench scenario 5, conflict | Both versions kept on both devices, converged | same |
+| Bench scenario 6, offline device returns | Converged within 5 s of reconnecting | same |
+| Simulator | Many seeds, zero invariant violations; seed count and time recorded | ARCHITECTURE Testing |
+| Memory | Chunking and transfer use fixed buffers; no buffer grows with file size | D14 |
+
+The milestone row in the main plan says 1 million seeds. M2 records how many
+ran and how long they took; if a million is out of reach on this PC, the gap
+goes into PENDING with the measured rate.
+
+## Design choices made here
+
+These fill gaps in ARCHITECTURE or depart from it. Each one is in
+[../DECISIONS.md](../DECISIONS.md) D15 once built.
+
+1. **Sans-IO engine.** `syncmax-engine` takes messages and returns messages;
+   it never touches sockets. File access goes through an `Fs` trait. The
+   real daemon plugs in std::fs and iroh; the simulator plugs in an
+   in-memory file system and message queues. The simulator runs the real
+   engine and the real SQLite index (in memory).
+2. **History keeps whole files.** A replaced or deleted file is renamed into
+   `.syncmax/history/` on the same volume: atomic, no copy, and restorable
+   with any file manager. ARCHITECTURE wants history in chunks, so that old
+   versions of a big file cost only the changed chunks. That needs a chunk
+   store, which M3 builds for the cloud peer anyway; moving history onto it
+   is a follow-up in PENDING.
+3. **Decide at apply time.** Remote entries wait in a `needs` table. The
+   executor compares each one with the local entry when it runs, not when
+   it arrived, so a local edit scanned in between turns into a conflict
+   instead of being overwritten.
+4. **Conflict results are deterministic.** A concurrent pair (L, R) resolves
+   to version `merge(L, R)` on every device, with the same content and the
+   same conflict-copy name, so devices that resolve the same pair agree
+   without another round. Equal content counts as no conflict.
+5. **Chunk lists as splices against a named base.** An entry carries
+   (base path, base list hash, start, removed, added entries). Base is the
+   previous version at that path, or, for a new path, any entry with the
+   same content (this is how renames and copies cost nothing). If the
+   receiver lacks the base, it asks for the full list in pages.
+6. **Wire format**: Protocol Buffers through prost's derive macros, no
+   `.proto` build step, length-prefixed frames on one QUIC stream per peer.
+7. **Mass-change guard floor.** The guard trips at more than 1,000 changes,
+   or more than 25% of the folder when that is at least 50 files, so that
+   small folders do not trip it on every few edits.
+8. **Bench byte counting**: iroh speaks QUIC over UDP, and the bench proxy
+   counts TCP. The lab gets a UDP counting proxy with the same interface.
+   The daemon also reports iroh's own byte counters, and the adapter fails
+   if they show traffic that bypassed the proxy.
+
+## Main risks
+
+| Risk | Effect | Mitigation |
+|---|---|---|
+| fsync per file on Windows is slow | First sync misses 10.4 s | Measure; batch index commits; fsync in parallel threads if needed |
+| The Python UDP proxy limits throughput or drops packets | Bench times reflect the proxy, not Syncmax | Large socket buffers; compare with an unproxied run and record both |
+| iroh opens a direct path that skips the proxy | Wire bytes undercounted | Cross-check with iroh's counters (choice 8) |
+| Engine bug loses data | Breaks the core promise | Simulator invariants before engine code; audit file system flags any destructive write |
+| Scope: L-sized milestone | Spans sessions | Steps below verify one at a time; state goes into PENDING at each break |
+
+## Simulator invariants
+
+Checked by `sim` after every seed (and the audit ones at every step):
+
+- **I1 converge**: after healing the network, all devices hold the same files
+  and the same index, with nothing pending.
+- **I2 never destroy** (audit, rules 1 and 2): the engine never writes into a
+  user path in place, and never removes or overwrites a file unless the same
+  content is kept elsewhere on that device (history or another path).
+- **I3 no lost edit** (rules 3 and 4): every version a scan recorded either
+  survives as a live file (at its path or as a conflict copy), or a later
+  user action that saw it replaced it.
+- **I4 only users delete**: a tombstone that wins over an edit must come from
+  a user delete that saw that edit.
+- **I5 verified content**: every live file holds bytes some user wrote; a
+  corrupted chunk or a crash before fsync never shows up in a user path.
+
+Faults the simulator injects: partitions and reconnects, message loss on a
+dropped connection, corrupted chunks, crashes at any file-system call (with
+unsynced data lost), clock skew, and user edits racing the engine.
+
+## Steps
+
+Each step ends with a check that runs in `scripts/ci_local.sh` or a recorded
+result. Tick a box only when its check passed.
+
+- [ ] 1. Workspace (`crates/`, `sim/`), `syncmax-types` (ids, version
+      vectors with property tests, file entries) and `syncmax-chunker`
+      (streaming FastCDC 8/32/128 KiB with keyed BLAKE3, splice maths, reused
+      from `spikes/chunker`). Check: tests, including flat memory on a large
+      stream.
+- [ ] 2. `syncmax-fs`: `Fs` trait, std implementation with safe write
+      (temp, fsync, verify, atomic rename), Windows name rules, folder marker,
+      and `MemFs` with the audit and crash model. Check: unit tests.
+- [ ] 3. `syncmax-index`: SQLite schema for entries, chunk rows, needs,
+      history, peers and devices. Check: unit tests.
+- [ ] 4. `sim`: device harness, network model, fault injection and the five
+      invariants, plus scripted tests for rules 1 to 6, written against the
+      engine API before the engine logic. Check: tests compile and fail for
+      the right reason.
+- [ ] 5. `syncmax-engine`: scan, index exchange, splices, decide and resolve,
+      executor, history, guard, marker, names. Check: scripted tests pass;
+      simulator passes a fixed seed set in CI.
+- [ ] 6. `syncmax-crypto` and `syncmax-net`: device keys, signed device
+      records, SPAKE2 pairing, iroh transport and framing. Check: two
+      endpoints pair and exchange frames in a test.
+- [ ] 7. `syncmax-cli` with the daemon: init, folder add, pair, status, scan,
+      history list and restore, a file watcher, reconnect with backoff.
+      Check: an end-to-end test syncs two homes on loopback.
+- [ ] 8. Bench: UDP counting proxy, Syncmax adapter, run all six scenarios,
+      results in `lab/results/`, compared with the targets. Check: the run.
+- [ ] 9. Long simulator run with the seed count and rate recorded; docs:
+      DECISIONS D15, ARCHITECTURE status, SECURITY, HANDBOOK, CHANGELOG.
