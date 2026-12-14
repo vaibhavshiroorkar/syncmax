@@ -24,6 +24,16 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   `lab/.work/full-run.log`.
 - adb, the NDK and the emulator live in `%LOCALAPPDATA%\Android\Sdk`; adb is
   not on PATH: `$LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe` in Git Bash.
+- Flutter lives in `C:\Users\vaibh\dev\flutter`, not on PATH (analytics off).
+  In Git Bash: `export PATH="/c/Users/vaibh/dev/flutter/bin:$PATH"`.
+- Run Flutter spike tests with `flutter drive --profile`: `flutter test` has
+  no profile mode, and in debug mode cargokit builds the Rust code unoptimized.
+- Gradle cannot install Flutter's pinned NDK here ("Package ndk not found"
+  from the Android CLI); pin `ndkVersion = "30.0.16248370"` in
+  `android/app/build.gradle.kts`.
+- `emulator-5554` (AVD Medium_Phone_API_37.0) is not ours; leave it alone.
+  For tests, start AVD `syncmax_spike_api34` headless on port 5560 and stop
+  it with `adb -s emulator-5560 emu kill`.
 - When a measurement samples offsets in a file, add seeded jitter. Even
   spacing in a power-of-two file lines up with block sizes and biases the
   result (chunker spike, 2026-12-14).

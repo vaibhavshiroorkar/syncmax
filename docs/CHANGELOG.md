@@ -14,6 +14,10 @@ Finished work, grouped by version, newest first.
   (`spikes/storage`, results in
   [lab/results/2026-12-14-storage-local.md](../lab/results/2026-12-14-storage-local.md)).
   Found that the WebDAV server ignores create-only writes (D12).
+- Spike M1 (d): Flutter 3.50.3 with flutter_rust_bridge 2.13.0 calls Rust on
+  Windows and on an Android emulator (`spikes/frb_hello`, results in
+  [lab/results/2026-12-14-frb.md](../lab/results/2026-12-14-frb.md)). D4
+  confirmed; bridge calls avoid `u64` on hot paths (D13).
 
 ## 0.1.0 (2026-12-14)
 

@@ -10,13 +10,13 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 2. **Remote repository**: none yet, so nothing is pushed. Create a private
    GitHub repo now, or a public one at Preview 1?
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
-4. **M1 spikes (a), (c), (d), (e)** each need something from you; the M1
-   section below says exactly what.
+4. **M1 spikes (a), (c), (e)** each need something from you; the M1 section
+   below says exactly what.
 
 ## M1: spikes (next)
 
-Each spike ends with a measured result written into DECISIONS.md. Spike (b)
-is done (D11, see CHANGELOG).
+Each spike ends with a measured result written into DECISIONS.md. Spikes (b)
+and (d) are done (D11, D13; see CHANGELOG); (c) has its local part done.
 
 - [ ] (a) iroh: direct-connection rate between home Wi-Fi and mobile data,
       20 attempts; relay fallback works.
@@ -35,14 +35,6 @@ is done (D11, see CHANGELOG).
       registrations) with a refresh token each. The local part is done (D12):
       `spikes/storage` passes against rclone's WebDAV and S3 servers, and runs
       against the real ones with only env vars changed (see its README).
-- [ ] (d) Install Flutter; flutter_rust_bridge hello app calling Rust on
-      Windows and Android.
-      **Waiting on the user** for approval to install the Flutter SDK (free,
-      about 2 GB, A). Already present (V, checked 2026-12-14): VS 2022 Build
-      Tools and VS 2026 with the C++ tools, Android SDK with NDK
-      30.0.16248370 and platforms 35 to 37, adb 37.0.1, JDK 17, Rust Android
-      targets. An Android emulator was running; a real phone needs USB
-      debugging on.
 - [ ] (e) iOS File Provider extension with the Rust core linked; peak memory,
       built on a GitHub macOS runner.
       **Waiting on the user** for: the GitHub repository (item 2 above). macOS
@@ -63,8 +55,9 @@ is done (D11, see CHANGELOG).
 ## Repo hygiene (suggestions, not started)
 
 - Add `.gitattributes` with `*.sh text eol=lf`: git warns it will check out
-  `spikes/storage/run-local.sh` with CRLF endings on this machine, which
-  breaks bash. Needs your OK, since it changes how git treats files.
+  `spikes/storage/run-local.sh` and cargokit's scripts in `spikes/frb_hello`
+  with CRLF endings on this machine, which breaks bash. Needs your OK, since
+  it changes how git treats files.
 
 ## Chunker follow-ups (suggestions, not started)
 
@@ -72,7 +65,15 @@ is done (D11, see CHANGELOG).
   try FastCDC normalization level 2 and max = 2 x avg in `spikes/chunker`.
 - Seed the FastCDC gear table from the folder key (`with_level_and_seed`), so
   chunk boundaries cannot fingerprint a known file. Measure the speed cost.
-- Measure chunk-and-hash speed on a real Android phone (with spike (d)).
+- Measure chunk-and-hash speed on a real Android phone: run the
+  `spikes/frb_hello` test on it (needs the phone from item 3, USB debugging
+  on). The emulator result (1,322 MiB/s) runs on the desktop CPU.
+
+## UI follow-ups (suggestions, not started)
+
+- Check what D4's "would change if" names and D13 did not cover: a system
+  tray icon on Windows (and macOS, Linux) and a long-running background
+  service on Android, both from a Flutter app with the Rust core.
 
 ## Bench follow-ups (suggestions, not started)
 

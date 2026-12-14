@@ -9,6 +9,41 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-14 D13: Flutter + flutter_rust_bridge confirmed (D4) on Windows and Android; keep u64 off hot bridge calls
+
+**What ran** (V, [lab/results/2026-12-14-frb.md](../lab/results/2026-12-14-frb.md),
+commit a878c3a): the flutter_rust_bridge 2.13.0 template on Flutter 3.50.3,
+built in profile mode, on Windows 11 and on an Android 14 x86_64 emulator.
+All tests passed on both.
+
+**Found** (V, same run):
+- A sync bridge call costs 0.33 us on Windows and 0.57 us on the emulator
+  with `u32` arguments. With `u64` it costs about 2.4 to 2.6 times as much (0.84 and
+  1.35 us), because Dart sees `u64` as a boxed `BigInt`.
+- Heavy Rust work stays off the UI thread: during a 34 to 48 ms async call
+  that chunks 64 MiB, a 5 ms Dart timer kept ticking (19 and 8 ticks). Inside
+  the app the D11 chunker ran at 1,895 MiB/s on Windows, matching spike (b).
+- Rust adds little to the app: 524 KB on Windows, 716 KB in the arm64 APK.
+  Flutter's engine dominates (21.3 MB DLL; 11.3 MB `libflutter.so`). The
+  arm64 release APK is 15.8 MB.
+- The toolchain needed one workaround: Gradle could not install Flutter's
+  pinned NDK 28.2 (the SDK's installer now hands off to the Android CLI,
+  which reported "Package ndk not found"), so the app pins the installed
+  NDK 30.0.16248370.
+
+**Decided**:
+- Keep D4: Flutter + flutter_rust_bridge.
+- Bridge API rule for the app: pass `u32` or `i64` (a plain Dart `int`) and
+  batch chatty calls; keep `u64` for values that need it and calls that are
+  not hot.
+
+**Not covered yet**: iOS (spike (e)); speed on a real ARM phone (U; the
+emulator runs on the desktop CPU); system tray on desktop and a background
+service on Android, which D4's "would change if" names (U, see
+[PENDING.md](PENDING.md)).
+
+---
+
 ## 2026-12-14 D12: OpenDAL stays (D6); never trust a backend's conditional writes without a probe
 
 **Status**: partial result of spike M1 (c). Local stand-ins only; R2, a real
@@ -225,8 +260,8 @@ team learning cost (medium); binary size (low).
 
 **Pick**: Flutter + flutter_rust_bridge. **Runner-up**: Compose Multiplatform.
 **Would change if**: the M1 spike shows FRB or Flutter desktop tray support
-blocking on iOS or Windows. Flutter is not installed on the dev machine yet
-(V); that is setup, not a blocker.
+blocking on iOS or Windows. Flutter was not installed on the dev machine at
+the time (V); that was setup, not a blocker. Installed and tested in D13.
 
 ---
 
