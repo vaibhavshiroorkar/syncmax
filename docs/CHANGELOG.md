@@ -4,6 +4,7 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Private GitHub repo created; `main` and tag `v0.1.0` pushed.
 - Spike M1 (b), chunking: FastCDC with keyed BLAKE3 measured on the bench
   dataset (`spikes/chunker`, results in
   [lab/results/2026-12-14-chunker.md](../lab/results/2026-12-14-chunker.md)).

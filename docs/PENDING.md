@@ -7,10 +7,10 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 ## Waiting on the user
 
 1. **Confirm the license** (MPL-2.0 proposed, D9 in DECISIONS.md).
-2. **Remote repository**: none yet, so nothing is pushed. Create a private
-   GitHub repo now, or a public one at Preview 1?
+2. **Public or private**: the repo is private for now. Make it public at
+   Preview 1?
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
-4. **M1 spikes (a), (c), (e)** each need something from you; the M1 section
+4. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
 
 ## M1: spikes (next)
@@ -37,9 +37,10 @@ and (d) are done (D11, D13; see CHANGELOG); (c) has its local part done.
       against the real ones with only env vars changed (see its README).
 - [ ] (e) iOS File Provider extension with the Rust core linked; peak memory,
       built on a GitHub macOS runner.
-      **Waiting on the user** for: the GitHub repository (item 2 above). macOS
-      runners are free on a public repo; a private repo draws on the free
-      monthly minutes, where macOS counts 10x (A). Or a Mac to run Xcode on.
+      Unblocked: the private repo exists. A private repo draws on the free
+      monthly Actions minutes, where macOS counts 10x (A); keep runs short
+      and say before any run would pass the free minutes. Next step: a
+      `workflow_dispatch` workflow that builds the extension on `macos-latest`.
       Memory measured in the simulator is a hint only; the real extension
       limit applies on a device (A).
 

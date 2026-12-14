@@ -82,7 +82,8 @@ The bench needs Syncthing, rclone and Unison on PATH. See
 Semantic versions; `0.x` until the first real delivery. To end a stage: rename
 the Unreleased section of [CHANGELOG.md](CHANGELOG.md) to the version and date,
 set the same version in `lab/pyproject.toml` (and in the Rust workspace once it
-exists), commit, and tag `vX.Y.Z`. There is no remote yet, so nothing is pushed.
+exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to the private repo
+[vaibhavshiroorkar/syncmax](https://github.com/vaibhavshiroorkar/syncmax).
 
 ## Mistakes log
 
