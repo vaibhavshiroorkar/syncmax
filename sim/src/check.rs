@@ -1,0 +1,173 @@
+//! The invariants (plan, "Simulator invariants"), checked once the world has
+//! settled. Each returns a list of problems; empty means it held.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use syncmax_chunker::{chunk_bytes, list_hash};
+use syncmax_types::{Order, VersionVector};
+
+use crate::world::{Row, World};
+
+fn vv(r: &Row) -> VersionVector {
+    VersionVector::from_pairs(r.version.iter().copied())
+}
+
+/// I2: the audit file systems saw no forbidden engine call.
+pub fn never_destroy(w: &World) -> Vec<String> {
+    w.devices
+        .iter()
+        .flat_map(|d| {
+            d.fs.violations()
+                .into_iter()
+                .map(move |v| format!("I2 {}: {v:?}", d.name))
+        })
+        .collect()
+}
+
+/// I1: same files and same index everywhere, nothing pending, and each
+/// index agrees with its disk.
+pub fn converged(w: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    let first = w.devices[0].fs.user_files();
+    let hash0 = w.engine(0).status().unwrap().state_hash;
+    for (i, d) in w.devices.iter().enumerate() {
+        let files = d.fs.user_files();
+        if files != first {
+            let a: BTreeSet<_> = first.keys().collect();
+            let b: BTreeSet<_> = files.keys().collect();
+            out.push(format!(
+                "I1 {} files differ from d0: only d0 {:?}, only {} {:?}, same names {}",
+                d.name,
+                a.difference(&b).collect::<Vec<_>>(),
+                d.name,
+                b.difference(&a).collect::<Vec<_>>(),
+                a == b
+            ));
+        }
+        let s = w.engine(i).status().unwrap();
+        if s.state_hash != hash0 {
+            out.push(format!("I1 {} index differs from d0", d.name));
+        }
+        if !s.idle || s.needs > 0 || s.in_flight > 0 || !s.held.is_empty() {
+            out.push(format!("I1 {} not settled: {s:?}", d.name));
+        }
+        if s.stopped.is_some() || s.guard_waiting.is_some() {
+            out.push(format!("I1 {} stopped or guarded: {s:?}", d.name));
+        }
+        out.extend(index_matches_disk(w, i));
+    }
+    out
+}
+
+fn index_matches_disk(w: &World, d: usize) -> Vec<String> {
+    let dev = &w.devices[d];
+    let mut out = Vec::new();
+    let mut disk: BTreeMap<String, [u8; 32]> = dev
+        .fs
+        .user_files()
+        .into_iter()
+        .map(|(p, data)| (p, list_hash(&chunk_bytes(&data, &w.key))))
+        .collect();
+    w.engine(d)
+        .index()
+        .for_each_file(|r| {
+            if r.entry.deleted {
+                return;
+            }
+            match disk.remove(&r.entry.path) {
+                Some(h) if h == r.entry.list_hash => {}
+                Some(_) => out.push(format!(
+                    "I1 {} {} content differs from index",
+                    dev.name, r.entry.path
+                )),
+                None => out.push(format!(
+                    "I1 {} {} in index but not on disk",
+                    dev.name, r.entry.path
+                )),
+            }
+        })
+        .unwrap();
+    for p in disk.keys() {
+        out.push(format!("I1 {} {p} on disk but not in index", dev.name));
+    }
+    out
+}
+
+/// I5: every live file holds bytes some user wrote.
+pub fn verified_content(w: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    for d in &w.devices {
+        for (p, data) in d.fs.user_files() {
+            if !w.obs.written.contains(blake3::hash(&data).as_bytes()) {
+                out.push(format!(
+                    "I5 {} {p}: {} bytes no user wrote",
+                    d.name,
+                    data.len()
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// I3 and I4: no content a scan recorded disappears unless a user action
+/// that saw it replaced it.
+///
+/// For each recorded live version R of content C, one of these must hold:
+/// C is live at the end; a scanned version at R's path dominates R (a user
+/// changed or deleted it knowingly); or R lost a conflict to different
+/// content and C was kept in a conflict copy.
+pub fn no_lost_edit(w: &World) -> Vec<String> {
+    let live: BTreeSet<[u8; 32]> = w.devices[0]
+        .fs
+        .user_files()
+        .values()
+        .map(|data| list_hash(&chunk_bytes(data, &w.key)))
+        .collect();
+    let copies: BTreeSet<[u8; 32]> = w
+        .obs
+        .rows
+        .iter()
+        .filter(|r| !r.deleted && r.path.contains(" (conflict, "))
+        .map(|r| r.list_hash)
+        .collect();
+    let mut by_path: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+    for r in &w.obs.rows {
+        by_path.entry(&r.path).or_default().push(r);
+    }
+    let mut scanned_by_path: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+    for r in &w.obs.scanned {
+        scanned_by_path.entry(&r.path).or_default().push(r);
+    }
+    let mut out = Vec::new();
+    for r in w.obs.rows.iter().filter(|r| !r.deleted) {
+        if live.contains(&r.list_hash) {
+            continue;
+        }
+        let v = vv(r);
+        let by_user = scanned_by_path
+            .get(r.path.as_str())
+            .is_some_and(|s| s.iter().any(|s| vv(s).compare(&v) == Order::Greater));
+        if by_user {
+            continue;
+        }
+        let lost_conflict = by_path[r.path.as_str()].iter().any(|m| {
+            vv(m).compare(&v) == Order::Greater && !m.deleted && m.list_hash != r.list_hash
+        }) && copies.contains(&r.list_hash);
+        if !lost_conflict {
+            out.push(format!(
+                "I3 content of {} at {:?} vanished without a user action",
+                r.path, r.version
+            ));
+        }
+    }
+    out
+}
+
+pub fn all(w: &World) -> Vec<String> {
+    let mut out = never_destroy(w);
+    out.extend(converged(w));
+    out.extend(verified_content(w));
+    out.extend(no_lost_edit(w));
+    out
+}

@@ -1,0 +1,273 @@
+//! Scripted tests, one or more per never-lose-data rule in ARCHITECTURE.
+//! They drive the real engine through the simulator, with clock skew off so
+//! names and tie-breaks are predictable.
+
+use syncmax_engine::ScanReport;
+use syncmax_sim::check;
+use syncmax_sim::world::{Call, World};
+
+const T0: i64 = 1_797_244_325_000_000_000; // 2026-12-14 10:32:05 UTC
+
+fn world(devices: usize) -> World {
+    let mut w = World::new(1, devices);
+    for d in &mut w.devices {
+        d.skew = 0;
+    }
+    w.now = T0;
+    w.advance(0);
+    w
+}
+
+fn noise(seed: u8, len: usize) -> Vec<u8> {
+    let mut x = 0x9e37_79b9_7f4a_7c15u64 ^ u64::from(seed);
+    (0..len)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x >> 24) as u8
+        })
+        .collect()
+}
+
+fn settle(w: &mut World) {
+    assert!(w.settle(false), "world did not settle");
+}
+
+fn files(w: &World, d: usize) -> std::collections::BTreeMap<String, Vec<u8>> {
+    w.devices[d].fs.user_files()
+}
+
+fn history_holds(w: &World, d: usize, data: &[u8]) -> bool {
+    w.devices[d]
+        .fs
+        .all_files()
+        .iter()
+        .any(|(p, v)| p.starts_with(".syncmax/history/") && v == data)
+}
+
+fn assert_clean(w: &World) {
+    let problems = check::all(w);
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+fn partition(w: &mut World) {
+    w.set_link(0, 1, false);
+}
+
+#[test]
+fn first_sync_copies_every_file() {
+    let mut w = world(2);
+    w.write(0, "a.txt", b"hello");
+    w.write(0, "dir/big.bin", &noise(1, 300_000));
+    settle(&mut w);
+    assert_eq!(files(&w, 0), files(&w, 1));
+    assert_eq!(files(&w, 1).len(), 2);
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_1_2_replaced_version_goes_to_history() {
+    let mut w = world(2);
+    w.write(0, "x", b"version one");
+    settle(&mut w);
+    w.advance(1_000_000_000);
+    w.write(0, "x", b"version two, longer");
+    settle(&mut w);
+    assert_eq!(files(&w, 1)["x"], b"version two, longer");
+    assert!(history_holds(&w, 1, b"version one"));
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_2_deleted_file_goes_to_history() {
+    let mut w = world(2);
+    w.write(0, "x", b"keep me");
+    settle(&mut w);
+    w.devices[0].fs.user_delete("x");
+    settle(&mut w);
+    assert!(!files(&w, 1).contains_key("x"));
+    assert!(history_holds(&w, 1, b"keep me"));
+    assert_eq!(w.engine(1).index().history(Some("x")).unwrap().len(), 1);
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_3_edit_beats_delete() {
+    for deleter in [0, 1] {
+        let mut w = world(2);
+        w.write(0, "x", b"base");
+        settle(&mut w);
+        partition(&mut w);
+        w.advance(1_000_000_000);
+        w.devices[deleter].fs.user_delete("x");
+        w.write(1 - deleter, "x", b"edited while the other side deleted");
+        w.scan(0);
+        w.scan(1);
+        settle(&mut w);
+        for d in 0..2 {
+            assert_eq!(files(&w, d)["x"], b"edited while the other side deleted");
+        }
+        assert_clean(&w);
+    }
+}
+
+#[test]
+fn rule_4_concurrent_edits_keep_both() {
+    let mut w = world(2);
+    w.write(0, "dir/x.txt", b"base");
+    settle(&mut w);
+    partition(&mut w);
+    w.write(0, "dir/x.txt", b"from d0, earlier");
+    w.advance(5_000_000_000);
+    w.write(1, "dir/x.txt", b"from d1, later");
+    w.scan(0);
+    w.scan(1);
+    settle(&mut w);
+    // The later mtime stays at the path; the other becomes a named copy.
+    let copy = "dir/x (conflict, d0, 2026-12-14 1032).txt";
+    for d in 0..2 {
+        let f = files(&w, d);
+        assert_eq!(
+            f["dir/x.txt"],
+            b"from d1, later",
+            "device {d}: {:?}",
+            f.keys()
+        );
+        assert_eq!(f[copy], b"from d0, earlier", "device {d}");
+    }
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_5_mass_change_guard_holds_big_deletes() {
+    let mut w = world(2);
+    for i in 0..100 {
+        w.write(0, &format!("f{i:03}"), &noise(i as u8, 100 + i));
+    }
+    settle(&mut w);
+    for i in 0..60 {
+        w.devices[0].fs.user_delete(&format!("f{i:03}"));
+    }
+    w.settle(false);
+    assert_eq!(files(&w, 1).len(), 100, "guard must hold the deletes");
+    assert_eq!(w.engine(1).status().unwrap().guard_waiting, Some(60));
+    w.engine_mut(1).approve_guard();
+    settle(&mut w);
+    assert_eq!(files(&w, 1).len(), 40);
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_6_missing_folder_is_not_everything_deleted() {
+    let mut w = world(2);
+    for i in 0..5 {
+        w.write(0, &format!("f{i}"), &noise(i, 500));
+    }
+    settle(&mut w);
+    // The user (or an unplugged drive) leaves an empty folder: marker gone too.
+    for p in w.devices[0].fs.all_files().into_keys() {
+        w.devices[0].fs.user_delete(&p);
+    }
+    let report = match w.call(0, |e, now| e.scan(now)) {
+        Call::Done(r) => r,
+        Call::Crashed => unreachable!(),
+    };
+    let ScanReport { changed, stopped } = report;
+    assert!(stopped && changed.is_empty());
+    w.settle(false);
+    assert_eq!(files(&w, 1).len(), 5, "nothing may be deleted on d1");
+    assert!(w.engine(0).status().unwrap().stopped.is_some());
+}
+
+#[test]
+fn rule_7_windows_names_are_held_back() {
+    let mut w = world(2);
+    w.set_windows_names(1, true);
+    w.write(0, "CON.txt", b"legal on Linux");
+    w.write(0, "fine.txt", b"ok");
+    w.settle(false);
+    assert_eq!(files(&w, 1).keys().collect::<Vec<_>>(), ["fine.txt"]);
+    let held = w.engine(1).status().unwrap().held;
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].0, "CON.txt");
+}
+
+#[test]
+fn corrupted_chunks_are_never_written() {
+    let mut w = world(2);
+    w.corrupt_rate = 0.3;
+    let data = noise(7, 400_000);
+    w.write(0, "big", &data);
+    settle(&mut w);
+    assert!(w.stats.corruptions > 0);
+    assert_eq!(files(&w, 1)["big"], data);
+    assert_clean(&w);
+}
+
+#[test]
+fn rename_moves_no_chunk_data() {
+    let mut w = world(2);
+    w.write(0, "dir/big", &noise(3, 500_000));
+    settle(&mut w);
+    let before = w.stats.chunk_bytes;
+    assert!(w.devices[0].fs.user_rename("dir/big", "moved/big"));
+    settle(&mut w);
+    assert!(files(&w, 1).contains_key("moved/big"));
+    assert_eq!(
+        w.stats.chunk_bytes, before,
+        "a rename must reuse local chunks"
+    );
+    assert_clean(&w);
+}
+
+#[test]
+fn small_edit_sends_only_nearby_chunks() {
+    let mut w = world(2);
+    let mut data = noise(4, 4 << 20);
+    w.write(0, "big", &data);
+    settle(&mut w);
+    let (chunks0, wire0) = (w.stats.chunk_bytes, w.stats.wire_bytes);
+    let mid = data.len() / 2;
+    data[mid..mid + 4096].copy_from_slice(&noise(5, 4096));
+    w.write(0, "big", &data);
+    settle(&mut w);
+    let (chunks, wire) = (w.stats.chunk_bytes - chunks0, w.stats.wire_bytes - wire0);
+    assert!(chunks <= 3 * 128 * 1024, "chunk bytes {chunks}");
+    assert!(
+        wire < chunks + 8_000,
+        "list and index overhead {}",
+        wire - chunks
+    );
+    assert_eq!(files(&w, 1)["big"], data);
+    assert_clean(&w);
+}
+
+#[test]
+fn crash_at_any_point_of_an_apply_recovers() {
+    for after in 1..60 {
+        let mut w = world(2);
+        w.write(0, "a", &noise(1, 200_000));
+        w.write(0, "b", b"small");
+        settle(&mut w);
+        w.write(0, "a", &noise(2, 210_000));
+        w.devices[0].fs.user_delete("b");
+        w.devices[1].fs.arm_crash(after);
+        w.settle(false);
+        settle(&mut w);
+        let problems = check::all(&w);
+        assert!(problems.is_empty(), "crash after {after}: {problems:#?}");
+    }
+}
+
+#[test]
+fn random_seeds_hold_the_invariants() {
+    let params = syncmax_sim::Params {
+        steps: 150,
+        ..Default::default()
+    };
+    for seed in 0..40 {
+        let r = syncmax_sim::run_seed(seed, &params);
+        assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
+    }
+}

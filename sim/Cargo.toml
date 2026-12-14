@@ -8,6 +8,13 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+syncmax-types.workspace = true
+syncmax-chunker.workspace = true
+syncmax-fs.workspace = true
+syncmax-index.workspace = true
+syncmax-engine.workspace = true
+blake3.workspace = true
+rand = { workspace = true, features = ["std_rng"] }
 
 [lints]
 workspace = true

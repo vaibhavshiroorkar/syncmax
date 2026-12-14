@@ -1,0 +1,93 @@
+//! Run many simulator seeds in parallel and report any broken invariant.
+//!
+//! `cargo run --release -p syncmax-sim -- [--seeds N] [--start S] [--threads T] [--steps K]`
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use syncmax_sim::{Params, run_seed};
+
+fn arg(args: &[String], name: &str, default: u64) -> u64 {
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .map(|v| {
+            v.parse()
+                .unwrap_or_else(|_| panic!("{name} needs a number"))
+        })
+        .unwrap_or(default)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let seeds = arg(&args, "--seeds", 1000);
+    let start = arg(&args, "--start", 0);
+    let threads = arg(
+        &args,
+        "--threads",
+        std::thread::available_parallelism().map_or(4, |n| n.get() as u64),
+    );
+    let params = Params {
+        steps: arg(&args, "--steps", Params::default().steps as u64) as usize,
+        devices: arg(&args, "--devices", Params::default().devices as u64) as usize,
+        ..Params::default()
+    };
+    let next = Arc::new(AtomicU64::new(start));
+    let failures = Arc::new(Mutex::new(Vec::new()));
+    let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64)));
+    let began = Instant::now();
+    let workers: Vec<_> = (0..threads)
+        .map(|_| {
+            let (next, failures, totals, params) = (
+                next.clone(),
+                failures.clone(),
+                totals.clone(),
+                params.clone(),
+            );
+            std::thread::spawn(move || {
+                loop {
+                    let seed = next.fetch_add(1, Ordering::Relaxed);
+                    if seed >= start + seeds {
+                        break;
+                    }
+                    let r = std::panic::catch_unwind(|| run_seed(seed, &params));
+                    match r {
+                        Ok(r) => {
+                            let mut t = totals.lock().unwrap();
+                            t.0 += 1;
+                            t.1 += r.stats.crashes;
+                            t.2 += r.stats.corruptions;
+                            if !r.problems.is_empty() {
+                                eprintln!("seed {seed}: {}", r.problems.join("; "));
+                                failures.lock().unwrap().push(seed);
+                            }
+                        }
+                        Err(_) => {
+                            eprintln!("seed {seed}: panicked");
+                            failures.lock().unwrap().push(seed);
+                        }
+                    }
+                }
+            })
+        })
+        .collect();
+    for w in workers {
+        w.join().expect("worker");
+    }
+    let secs = began.elapsed().as_secs_f64();
+    let (runs, crashes, corruptions) = *totals.lock().unwrap();
+    let failures = failures.lock().unwrap();
+    println!(
+        "seeds {start}..{}: {runs} ran, {} failed, {crashes} crashes and {corruptions} corrupted chunks injected, {secs:.1} s ({:.0} seeds/s, {threads} threads)",
+        start + seeds,
+        failures.len(),
+        runs as f64 / secs
+    );
+    if !failures.is_empty() {
+        let mut f = failures.clone();
+        f.sort_unstable();
+        println!("failed seeds: {f:?}");
+        std::process::exit(1);
+    }
+}

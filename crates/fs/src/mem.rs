@@ -83,6 +83,14 @@ impl MemFs {
         s.crash_at = Some(s.ops + n.max(1));
     }
 
+    pub fn disarm_crash(&self) {
+        self.0.borrow_mut().crash_at = None;
+    }
+
+    pub fn is_unplugged(&self) -> bool {
+        self.0.borrow().unplugged
+    }
+
     pub fn crashed(&self) -> bool {
         self.0.borrow().crashed
     }

@@ -127,7 +127,7 @@ result. Tick a box only when its check passed.
       and `MemFs` with the audit and crash model. Check: unit tests.
 - [x] 3. `syncmax-index`: SQLite schema for entries, chunk rows, needs,
       history, peers and devices. Check: unit tests.
-- [ ] 4. `sim`: device harness, network model, fault injection and the five
+- [x] 4. `sim`: device harness, network model, fault injection and the five
       invariants, plus scripted tests for rules 1 to 6, written against the
       engine API before the engine logic. Check: tests compile and fail for
       the right reason.
