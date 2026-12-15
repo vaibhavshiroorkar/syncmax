@@ -165,7 +165,10 @@ fn same_folder_rename(fs: &dyn Fs) -> Result<(), String> {
 fn mtime(fs: &dyn Fs) -> Result<(), String> {
     let t = 1_700_000_000_123_000_000; // whole milliseconds
     fs.set_mtime("keep.txt", t).map_err(io("set mtime"))?;
-    ensure(read(fs, "keep.txt")? == b"original", "set mtime changed content")?;
+    ensure(
+        read(fs, "keep.txt")? == b"original",
+        "set mtime changed content",
+    )?;
     match fs.set_mtime("nope.txt", t) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         other => return Err(format!("set mtime of a missing file: {other:?}")),
