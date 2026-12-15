@@ -19,6 +19,7 @@ pub mod names;
 pub mod saf;
 mod std_fs;
 
+use std::any::Any;
 use std::io::{self, Read, Seek};
 
 pub use mem::{MemFs, Violation};
@@ -44,11 +45,74 @@ pub struct FileMeta {
 pub trait ReadSeek: Read + Seek {}
 impl<T: Read + Seek> ReadSeek for T {}
 
-/// A temp file being filled. Dropping it closes it.
-pub trait TempFile {
+/// A temp file being filled. Dropping it closes it. `Any` lets a file
+/// system find its own kind of temp file again in [`Fs::place_temps`].
+pub trait TempFile: Any {
     fn write_at(&mut self, offset: u64, data: &[u8]) -> io::Result<()>;
     /// Make the written bytes durable (fsync).
     fn sync(&mut self) -> io::Result<()>;
+}
+
+/// A finished temp file and where it goes (see [`Fs::place_temps`]).
+pub struct Placement {
+    pub temp: String,
+    pub file: Box<dyn TempFile>,
+    pub to: String,
+    pub mtime: Mtime,
+}
+
+/// What became of one [`Placement`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placed {
+    /// The file is at its place, with its mtime set.
+    Done,
+    /// The check rejected the bytes. The temp file is still there.
+    BadData,
+    /// A file appeared at the place first. The temp file is still there.
+    Taken,
+}
+
+/// The engine's check of a temp file's bytes, by placement index.
+pub type PlaceCheck<'a> = dyn Fn(usize, Box<dyn ReadSeek>) -> io::Result<bool> + Sync + 'a;
+
+/// One placement by rule 1: fsync, read back through `check`, move without
+/// replacing, set the mtime.
+pub fn place_one(
+    fs: &(impl Fs + ?Sized),
+    i: usize,
+    p: Placement,
+    check: &PlaceCheck,
+) -> io::Result<Placed> {
+    let Placement {
+        temp,
+        mut file,
+        to,
+        mtime,
+    } = p;
+    file.sync()?;
+    drop(file);
+    place_synced(fs, i, &temp, &to, mtime, check)
+}
+
+/// The steps of [`place_one`] after the fsync.
+pub(crate) fn place_synced(
+    fs: &(impl Fs + ?Sized),
+    i: usize,
+    temp: &str,
+    to: &str,
+    mtime: Mtime,
+    check: &PlaceCheck,
+) -> io::Result<Placed> {
+    if !check(i, fs.open_read(temp)?)? {
+        return Ok(Placed::BadData);
+    }
+    match fs.rename_noreplace(temp, to) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => return Ok(Placed::Taken),
+        Err(e) => return Err(e),
+    }
+    fs.set_mtime(to, mtime)?;
+    Ok(Placed::Done)
 }
 
 /// The engine's whole view of one folder. Paths are folder-relative with `/`.
@@ -77,6 +141,17 @@ pub trait Fs {
     /// SAF: MediaProvider refuses it, V on the API 34 emulator, 2026-12-15).
     fn keeps_mtime(&self) -> bool {
         true
+    }
+    /// Place finished temp files, each by [`place_one`]. The places are
+    /// distinct and the files independent, so an implementation may handle
+    /// them at once. This default does them in turn, so the simulator sees
+    /// the same calls as for one file at a time.
+    fn place_temps(&self, items: Vec<Placement>, check: &PlaceCheck) -> Vec<io::Result<Placed>> {
+        items
+            .into_iter()
+            .enumerate()
+            .map(|(i, p)| place_one(self, i, p, check))
+            .collect()
     }
     /// Remove a temp or history file. Refuses any other path.
     fn remove_owned(&self, path: &str) -> io::Result<()>;
@@ -141,6 +216,9 @@ impl<T: Fs + ?Sized> Fs for Box<T> {
     }
     fn keeps_mtime(&self) -> bool {
         (**self).keeps_mtime()
+    }
+    fn place_temps(&self, items: Vec<Placement>, check: &PlaceCheck) -> Vec<io::Result<Placed>> {
+        (**self).place_temps(items, check)
     }
     fn remove_owned(&self, path: &str) -> io::Result<()> {
         (**self).remove_owned(path)

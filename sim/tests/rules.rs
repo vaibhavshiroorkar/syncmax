@@ -285,6 +285,9 @@ fn crash_at_any_point_of_a_first_sync_batch_recovers() {
         w.settle(false);
         settle(&mut w);
         assert_eq!(files(&w, 0), files(&w, 1), "crash after {after}");
+        // No conflict copies: a placed file the index missed is the same
+        // content, not a concurrent edit.
+        assert_eq!(files(&w, 1).len(), 8, "crash after {after}");
         let problems = check::all(&w);
         assert!(problems.is_empty(), "crash after {after}: {problems:#?}");
     }
