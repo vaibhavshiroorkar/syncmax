@@ -4,6 +4,15 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 5: the simulator gets a cloud. Each device runs a `CloudPeer`
+  on one shared `MemStore` that loses writes, lists stale objects, fails
+  calls and crashes mid-put. In `alone` mode no two devices are ever
+  online together; in `mixed` mode they also link directly. A separate
+  decoder checks the store after every step: I6 (every chunk in a
+  committed log state is in a pack that exists) and I7 (each device's log
+  chain is unbroken). Old seeds replay unchanged. 200 seeds each of
+  `--cloud alone` and `--cloud mixed` pass (V: seed runs, 2026-12-16). The
+  GC tests are written and marked ignored until step 6.
 - M3 step 4: the `CloudPeer`. Toward the engine it is one more peer that
   speaks the existing frames, so the engine is unchanged; it uploads what
   the engine announces (D18 W1 and W2: reuse only uncondemned chunks, read

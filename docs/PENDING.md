@@ -35,7 +35,9 @@ listed as waiting on the user; the docs say what is verified.
 - [x] 3. `syncmax-store` base: Store trait, MemStore with faults,
       OpenDalStore, crypto, pack and segment formats.
 - [x] 4. CloudPeer upload and download, SQLite cache.
-- [ ] 5. Simulator: cloud world, faults, I6, GC tests written first.
+- [x] 5. Simulator: cloud world, faults, I6, GC tests written first.
+      Run seeds with `cargo run --release -p syncmax-sim -- --cloud alone`
+      (or `mixed`; `--gc 2` once step 6 lands).
 - [ ] 6. GC and the advisory lease; long seed run.
 - [ ] 7. Log compaction (snapshots).
 - [ ] 8. Daemon and CLI; end-to-end on a local folder.

@@ -221,5 +221,6 @@ pub fn all(w: &World) -> Vec<String> {
     out.extend(converged(w));
     out.extend(verified_content(w));
     out.extend(no_lost_edit(w));
+    out.extend(w.obs.store.iter().cloned());
     out
 }

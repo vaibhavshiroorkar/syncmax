@@ -1,12 +1,14 @@
 //! Run many simulator seeds in parallel and report any broken invariant.
 //!
 //! `cargo run --release -p syncmax-sim -- [--seeds N] [--start S] [--threads T] [--steps K]`
+//! `[--cloud alone|mixed] [--gc G]`: sync through a faulty in-memory store,
+//! with GC running on the first G devices.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use syncmax_sim::{Params, run_seed};
+use syncmax_sim::{CloudMode, Params, run_seed};
 
 fn arg(args: &[String], name: &str, default: u64) -> u64 {
     args.iter()
@@ -17,6 +19,17 @@ fn arg(args: &[String], name: &str, default: u64) -> u64 {
                 .unwrap_or_else(|_| panic!("{name} needs a number"))
         })
         .unwrap_or(default)
+}
+
+fn cloud_mode(args: &[String]) -> CloudMode {
+    let Some(i) = args.iter().position(|a| a == "--cloud") else {
+        return CloudMode::Off;
+    };
+    match args.get(i + 1).map(String::as_str) {
+        Some("alone") => CloudMode::Alone,
+        Some("mixed") => CloudMode::Mixed,
+        other => panic!("--cloud needs alone or mixed, got {other:?}"),
+    }
 }
 
 fn main() {
@@ -31,6 +44,8 @@ fn main() {
     let params = Params {
         steps: arg(&args, "--steps", Params::default().steps as u64) as usize,
         devices: arg(&args, "--devices", Params::default().devices as u64) as usize,
+        cloud: cloud_mode(&args),
+        gc_devices: arg(&args, "--gc", 0) as usize,
         ..Params::default()
     };
     let next = Arc::new(AtomicU64::new(start));

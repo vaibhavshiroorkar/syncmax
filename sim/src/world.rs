@@ -7,10 +7,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use syncmax_chunker::ChunkKey;
+use syncmax_crypto::FolderKey;
 use syncmax_engine::{Config, Engine};
 use syncmax_fs::MemFs;
 use syncmax_index::Index;
+use syncmax_store::Timing;
 
+use crate::check_cloud::StoreCheck;
+use crate::cloud::{Cloud, device_key};
 use crate::links::Link;
 use syncmax_types::{DeviceId, FolderId, Mtime};
 
@@ -32,6 +36,8 @@ pub struct Observed {
     pub rows: BTreeSet<Row>,
     /// BLAKE3 of every content a user wrote.
     pub written: HashSet<[u8; 32]>,
+    /// The first broken store invariants (I6, I7) of a cloud run.
+    pub store: Vec<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -67,6 +73,9 @@ pub struct World {
     /// Chance that a delivered chunk payload gets one bit flipped.
     pub corrupt_rate: f64,
     pub key: ChunkKey,
+    /// The cloud store and each device's cloud peer, in cloud runs (M3).
+    pub cloud: Option<Cloud>,
+    pub(crate) store_check: StoreCheck,
 }
 
 static DB_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -77,12 +86,51 @@ pub enum Call<T> {
     Crashed,
 }
 
+impl Device {
+    pub fn db_name(&self) -> &str {
+        &self.db
+    }
+}
+
 impl World {
     pub fn new(seed: u64, devices: usize) -> Self {
+        Self::build(seed, devices, None)
+    }
+
+    /// A world with a cloud store: device ids are real keys (logs are
+    /// signed) and the chunk key comes from the folder key. `gc` says which
+    /// devices run GC. Timing that breaks D18 is let through for the
+    /// negative test.
+    pub fn with_cloud(seed: u64, devices: usize, gc: &[bool], timing: Timing) -> Self {
+        let mut w = Self::build(seed, devices, Some(seed));
+        let c = w.cloud.as_mut().expect("cloud");
+        c.gc = gc.to_vec();
+        c.unsafe_gc = !timing.safe();
+        c.timing = timing;
+        c.store.set_now(w.now);
+        w.add_cloud_peers(seed);
+        w
+    }
+
+    fn build(seed: u64, devices: usize, cloud: Option<u64>) -> Self {
         let mut rng = StdRng::seed_from_u64(seed);
-        let key = ChunkKey(rng.random());
+        // Drawn in every world, so worlds without a cloud replay as before.
+        let drawn = ChunkKey(rng.random());
         let folder = FolderId(rng.random());
-        let ids: Vec<DeviceId> = (0..devices).map(|i| DeviceId([i as u8 + 1; 32])).collect();
+        let (key, ids, cloud) = match cloud {
+            None => (
+                drawn,
+                (0..devices)
+                    .map(|i| DeviceId([i as u8 + 1; 32]))
+                    .collect::<Vec<_>>(),
+                None,
+            ),
+            Some(s) => {
+                let fk = FolderKey(StdRng::seed_from_u64(s ^ 0x00f0_1de4).random());
+                let ids = (0..devices).map(|i| device_key(i).id()).collect();
+                (fk.chunk_key(), ids, Some(Cloud::new(s, fk)))
+            }
+        };
         let names: BTreeMap<DeviceId, String> = ids
             .iter()
             .enumerate()
@@ -97,6 +145,8 @@ impl World {
             corrupt_rate: 0.0,
             key: key.clone(),
             rng,
+            cloud,
+            store_check: StoreCheck::default(),
         };
         for (i, id) in ids.iter().enumerate() {
             let db = format!(
@@ -149,6 +199,9 @@ impl World {
 
     pub fn advance(&mut self, ns: Mtime) {
         self.now += ns;
+        if let Some(c) = &self.cloud {
+            c.store.set_now(self.now);
+        }
         for d in 0..self.devices.len() {
             let c = self.clock(d);
             self.devices[d].fs.set_clock(c);
@@ -225,6 +278,15 @@ impl World {
         let dev = &mut self.devices[d];
         let ix = Index::open_memory(&dev.db).unwrap();
         dev.engine = Some(Engine::open(dev.cfg.clone(), dev.fs.clone(), ix).expect("reopen"));
+        self.restart_cloud(d);
+    }
+
+    /// I6 and I7 on the store as it is now (empty without a cloud).
+    pub fn check_store(&mut self) -> Vec<String> {
+        let mut sc = std::mem::take(&mut self.store_check);
+        let out = sc.check(self);
+        self.store_check = sc;
+        out
     }
 
     /// Poll a device and send what it produced.
@@ -252,6 +314,9 @@ impl World {
     /// Bring every device and link up and run until nothing moves.
     /// Returns false if it did not settle within the round limit.
     pub fn settle(&mut self, approve_guard: bool) -> bool {
+        if self.cloud.is_some() {
+            return self.settle_cloud(approve_guard);
+        }
         let n = self.devices.len();
         for dev in &mut self.devices {
             dev.fs.set_unplugged(false);

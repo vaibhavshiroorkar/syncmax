@@ -81,6 +81,9 @@ pub struct CloudConfig {
     pub timing: Timing,
     /// Run GC on this device (D18). Any number of devices may.
     pub gc: bool,
+    /// Tests only: accept timing that breaks D18, to show the simulator
+    /// catches the chunk that loses.
+    pub unsafe_gc: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -151,7 +154,7 @@ impl CloudPeer {
         cache: Cache,
         mut rng: StdRng,
     ) -> Result<Self> {
-        if !cfg.timing.safe() {
+        if !cfg.timing.safe() && !cfg.unsafe_gc {
             return Err(Error::Config(
                 "timing breaks D18: grace must exceed commit window + 2 x staleness".into(),
             ));

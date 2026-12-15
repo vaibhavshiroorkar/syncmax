@@ -47,6 +47,7 @@ fn device(n: u8, keys: &[DeviceKey], store: &MemStore, folder_key: &FolderKey) -
         members: keys.iter().map(DeviceKey::id).collect::<BTreeSet<_>>(),
         timing: Timing::default(),
         gc: false,
+        unsafe_gc: false,
     };
     let cache = Cache::open_memory(&format!("{db}-cloud")).unwrap();
     let peer = CloudPeer::new(

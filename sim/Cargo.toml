@@ -13,6 +13,8 @@ syncmax-chunker.workspace = true
 syncmax-fs.workspace = true
 syncmax-index.workspace = true
 syncmax-engine.workspace = true
+syncmax-crypto.workspace = true
+syncmax-store.workspace = true
 blake3.workspace = true
 rand = { workspace = true, features = ["std_rng"] }
 

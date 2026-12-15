@@ -29,6 +29,8 @@ pub struct Faults {
 struct Obj {
     data: Vec<u8>,
     written: i64,
+    /// Unique per put, so a checker can cache what it decoded.
+    version: u64,
 }
 
 struct Inner {
@@ -41,6 +43,7 @@ struct Inner {
     /// Per device handle: calls left before it crashes.
     crash: BTreeMap<usize, u32>,
     pub stats: MemStats,
+    versions: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -72,6 +75,7 @@ impl MemStore {
                 faults: Faults::default(),
                 crash: BTreeMap::new(),
                 stats: MemStats::default(),
+                versions: 0,
             })),
             tag: usize::MAX,
         }
@@ -120,6 +124,20 @@ impl MemStore {
             .iter()
             .map(|(p, o)| (p.clone(), o.data.clone()))
             .collect()
+    }
+
+    /// Every stored object's path and write version, no fault applied.
+    pub fn versions(&self) -> BTreeMap<String, u64> {
+        self.lock()
+            .objects
+            .iter()
+            .map(|(p, o)| (p.clone(), o.version))
+            .collect()
+    }
+
+    /// One object as really stored, no fault applied.
+    pub fn raw(&self, path: &str) -> Option<Vec<u8>> {
+        self.lock().objects.get(path).map(|o| o.data.clone())
     }
 
     /// Every stored byte, for the test that the store sees no plaintext.
@@ -232,11 +250,14 @@ impl Store for MemStore {
             inner.stats.put_bytes += data.len() as u64;
             inner.gone.remove(path);
             let now = inner.now;
+            inner.versions += 1;
+            let version = inner.versions;
             inner.objects.insert(
                 path.to_string(),
                 Obj {
                     data: data.to_vec(),
                     written: now,
+                    version,
                 },
             );
         }

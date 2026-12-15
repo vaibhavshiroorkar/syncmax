@@ -67,6 +67,14 @@ impl World {
     }
 
     pub(crate) fn enqueue(&mut self, from: usize, to_id: DeviceId, frame: &Frame) {
+        if let Some(c) = self.cloud.as_mut()
+            && to_id == c.vid
+        {
+            if c.devs[from].up {
+                c.devs[from].to_peer.push_back(frame.clone());
+            }
+            return;
+        }
         let to = self.device_index(to_id);
         let key = (from.min(to), from.max(to));
         let dir = usize::from(from > to);

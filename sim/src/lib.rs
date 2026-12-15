@@ -6,11 +6,24 @@
 //! invariants. The same seed always replays the same run.
 
 pub mod check;
+mod check_cloud;
+pub mod cloud;
 mod links;
 pub mod world;
 
 use rand::Rng;
 pub use world::{Stats, World};
+
+/// Whether and how devices use a cloud store (M3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudMode {
+    /// Direct links only, as in M2.
+    Off,
+    /// Cloud only, one device online at a time: never online together.
+    Alone,
+    /// Direct links and the cloud at once.
+    Mixed,
+}
 
 #[derive(Debug, Clone)]
 pub struct Params {
@@ -19,6 +32,11 @@ pub struct Params {
     pub crashes: bool,
     pub corrupt_rate: f64,
     pub unplug: bool,
+    pub cloud: CloudMode,
+    /// How many devices run GC (the first ones).
+    pub gc_devices: usize,
+    /// Lost writes, stale lists and transient errors in the store.
+    pub store_faults: bool,
 }
 
 impl Default for Params {
@@ -29,6 +47,9 @@ impl Default for Params {
             crashes: true,
             corrupt_rate: 0.02,
             unplug: true,
+            cloud: CloudMode::Off,
+            gc_devices: 0,
+            store_faults: true,
         }
     }
 }
@@ -153,6 +174,71 @@ fn random_step(w: &mut World, c: &Contents, p: &Params) {
     }
 }
 
+const MINUTE: i64 = 60_000_000_000;
+const DAY: i64 = 24 * 60 * MINUTE;
+
+/// A random step in a cloud world. Now and then the clock jumps by up to
+/// two days, so grace periods and commit windows run out mid-run.
+fn cloud_random_step(w: &mut World, c: &Contents, p: &Params) {
+    let n = w.devices.len();
+    let d = w.rng.random_range(0..n);
+    let step = w.rng.random_range(0..10_000);
+    let jump = if w.rng.random_bool(0.03) {
+        w.rng.random_range(MINUTE..2 * DAY)
+    } else {
+        w.rng.random_range(1..2_000_000_000)
+    };
+    w.advance(jump);
+    let alone = w.cloud().alone;
+    match step {
+        0..3000 => {
+            if !w.devices[d].fs.is_unplugged() {
+                user_op(w, c, d);
+            }
+        }
+        3000..4000 => w.scan(d),
+        4000..5000 => w.poll(d),
+        5000..6200 => w.cloud_work(d),
+        6200..8000 => {
+            let k = w.rng.random_range(1..8);
+            w.cloud_deliver(d, k);
+        }
+        8000..8600 => {
+            let up = !w.cloud_up(d);
+            if up && alone {
+                for e in (0..n).filter(|&e| e != d) {
+                    w.set_cloud_link(e, false);
+                }
+            }
+            w.set_cloud_link(d, up);
+        }
+        8600..9100 if !alone => {
+            let e = (d + w.rng.random_range(1..n)) % n;
+            for _ in 0..w.rng.random_range(1..8) {
+                w.deliver(d, e);
+            }
+        }
+        9100..9300 if !alone => {
+            let e = (d + w.rng.random_range(1..n)) % n;
+            let up = !w.link_up(d, e);
+            w.set_link(d, e, up);
+        }
+        9300..9500 if p.crashes => {
+            let after = w.rng.random_range(1..40);
+            w.devices[d].fs.arm_crash(after);
+        }
+        9500..9700 if p.crashes => {
+            let after = w.rng.random_range(1..30);
+            w.cloud().store.handle(d).arm_crash(after);
+        }
+        9700..9800 if p.unplug => {
+            let now = w.devices[d].fs.is_unplugged();
+            w.devices[d].fs.set_unplugged(!now);
+        }
+        _ => {}
+    }
+}
+
 /// Run one seed to the end and check the invariants.
 pub fn run_seed(seed: u64, p: &Params) -> Report {
     let (w, settled) = run_seed_world(seed, p);
@@ -182,11 +268,27 @@ pub fn run_seed(seed: u64, p: &Params) -> Report {
 /// Run one seed's random phase and settle; returns the world for a replay
 /// to inspect, and whether it settled.
 pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
-    let mut w = World::new(seed, p.devices);
+    let mut w = match p.cloud {
+        CloudMode::Off => World::new(seed, p.devices),
+        mode => {
+            let gc: Vec<bool> = (0..p.devices).map(|d| d < p.gc_devices).collect();
+            let mut w = World::with_cloud(seed, p.devices, &gc, cloud::sim_timing());
+            w.cloud_mut().alone = mode == CloudMode::Alone;
+            if p.store_faults {
+                w.cloud().store.set_faults(cloud::sim_faults());
+            }
+            w
+        }
+    };
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
-        random_step(&mut w, &c, p);
+        if p.cloud == CloudMode::Off {
+            random_step(&mut w, &c, p);
+        } else {
+            cloud_random_step(&mut w, &c, p);
+            note_store_problems(&mut w, &format!("step {step}"));
+        }
         let bad = w.link_mismatches();
         assert!(
             bad.is_empty(),
@@ -199,5 +301,18 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     }
     w.corrupt_rate = 0.0;
     let settled = w.settle(true);
+    note_store_problems(&mut w, "after settling");
     (w, settled)
+}
+
+/// Keep the first store invariant failures (I6, I7) for the report.
+fn note_store_problems(w: &mut World, when: &str) {
+    if w.cloud.is_none() || !w.obs.store.is_empty() {
+        return;
+    }
+    let problems = w.check_store();
+    w.obs.store = problems
+        .into_iter()
+        .map(|p| format!("{when}: {p}"))
+        .collect();
 }

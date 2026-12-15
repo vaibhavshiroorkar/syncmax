@@ -113,7 +113,7 @@ PENDING as they land.
 - [x] 4. `CloudPeer` upload and download (no GC yet): the SQLite cache,
       the frame state machine, read-back after every put. Unit tests with
       an engine on `MemFs` and a `MemStore`.
-- [ ] 5. Simulator: a cloud in the world, devices that are never online
+- [x] 5. Simulator: a cloud in the world, devices that are never online
       together, store faults, crash points. Invariant I6 and the GC
       scenario tests, written to fail until step 6.
 - [ ] 6. GC: mark from every device's log, condemn, withdraw, delete

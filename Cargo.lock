@@ -4208,9 +4208,11 @@ dependencies = [
  "blake3",
  "rand 0.9.5",
  "syncmax-chunker",
+ "syncmax-crypto",
  "syncmax-engine",
  "syncmax-fs",
  "syncmax-index",
+ "syncmax-store",
  "syncmax-types",
 ]
 
