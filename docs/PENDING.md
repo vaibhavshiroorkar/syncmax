@@ -44,6 +44,40 @@ listed as waiting on the user; the docs say what is verified.
 - [ ] 9. rclone WebDAV and S3 stand-ins; bench scenario if it fits.
 - [ ] 10. Real providers ready; docs.
 
+Handoff (2026-12-16, after step 6): steps 1 to 6 are pushed. Design for
+what is left, settled while building:
+
+- Step 7 (compaction): the reader side exists (`refresh.rs` jumps to the
+  latest snapshot when the next segment is gone). Writer: after a commit,
+  if `snap_every` segments (a new `Timing` field; 64, the simulator 4)
+  passed since the last snapshot, write `logs/<me>/<n>.snap` with
+  `prev` = the chain hash of segment n, every entry of this device
+  (deleted ones too, inline lists), and every pack this device's log ever
+  recorded: another device may reuse a chunk in any of them (W1) without
+  recording the pack, and a pack in no log is garbage (G2). C1: delete the
+  covered segments and older snapshots once the snapshot has been
+  readable for S. The simulator's checker should also compare a snapshot
+  with the segments it covers while they exist.
+- Step 8 (daemon): `syncmax-daemon` gets a cargo feature `cloud` that
+  turns on OpenDAL; only the CLI enables it, so the app's Android and iOS
+  builds carry no OpenDAL until the app has cloud UI. Config
+  `clouds: [{name, scheme, options, folders, gc}]`; an option value `$NAME`
+  is read from that environment variable at start, so secrets stay in
+  `.env`. One plain thread per (store, folder) owns the `CloudPeer` and
+  talks to the folder thread through its event channel
+  (`Ev::Up { closer: None }`; the folder thread's `closer` becomes an
+  `Option`). Cache `<home>/cloud/<store>-<folder>.db`; status
+  `<home>/status/cloud/<folder>-<store>.json`, shown by `syncmax status`.
+  CLI: `syncmax cloud add NAME SCHEME [--folder NAME] [--opt K=V]... [--gc]`.
+  End-to-end test: pair two homes, add an `fs` store to both, run only one
+  daemon at a time.
+- Step 9: rclone stand-ins as in `spikes/storage/run-local.sh`
+  (`rclone serve webdav` with user and pass, `rclone serve s3` with
+  `--auth-key` and a bucket directory made first).
+- Uncompiled drafts of steps 7 and 8 sit in the session notes folder
+  (`m3-drafts/` under `%APPDATA%/Claude/side-session-notes/`), A: written
+  against the code at commit b8ae750; check before use.
+
 ## M4: Windows tray app and Android app (done 2026-12-15)
 
 Plan and outcome: [plans/m4-apps.md](plans/m4-apps.md); finished steps are
