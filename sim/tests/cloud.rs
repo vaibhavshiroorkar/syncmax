@@ -1,7 +1,8 @@
-//! M3 step 5: the cloud peer in the simulator (plan, "How success is
-//! measured"). Written before the GC code, as the repo rule asks for any
-//! change near the never-lose-data rules: `gc_frees_garbage` and
-//! `gc_with_no_grace_loses_a_chunk` fail until GC exists (M3 step 6).
+//! The cloud peer in the simulator (M3 plan, "How success is measured").
+//! The GC tests were written before the GC code (step 5), as the repo rule
+//! asks for any change near the never-lose-data rules, and passed once GC
+//! existed (step 6). `gc_with_no_grace_loses_a_chunk` shows the checker
+//! catches the loss D18's grace period prevents.
 
 use syncmax_sim::cloud::sim_timing;
 use syncmax_sim::{CloudMode, Params, World, run_seed};
@@ -67,7 +68,6 @@ fn gc_run(w: &mut World, d: usize) {
 }
 
 #[test]
-#[ignore = "GC arrives in M3 step 6"]
 fn gc_frees_garbage() {
     let mut w = world(&[true, false], sim_timing().grace);
     w.write(0, "x.bin", &content(1, 300));
@@ -131,7 +131,6 @@ fn gc_keeps_a_chunk_a_writer_reuses() {
 }
 
 #[test]
-#[ignore = "GC arrives in M3 step 6"]
 fn gc_with_no_grace_loses_a_chunk() {
     let mut w = race(0);
     let problems = w.check_store();
@@ -139,4 +138,101 @@ fn gc_with_no_grace_loses_a_chunk() {
         problems.iter().any(|p| p.starts_with("I6")),
         "the checker must catch the lost chunk: {problems:?}"
     );
+}
+
+/// The engine answers "missing" for a chunk it cannot read, here because
+/// the disk is unplugged. The entry must wait and go up later, not be
+/// skipped for good (found by seed 58 of `--cloud alone --gc 2`).
+#[test]
+fn an_entry_the_engine_could_not_read_goes_up_later() {
+    let mut w = world(&[false, false], sim_timing().grace);
+    w.write(0, "u.bin", &content(5, 100));
+    w.scan(0);
+    w.devices[0].fs.set_unplugged(true);
+    w.cloud_burst(0, 3);
+    w.set_cloud_link(0, false);
+    w.devices[0].fs.set_unplugged(false);
+    w.cloud_session(0);
+    w.cloud_session(1);
+    let got = w.devices[1].fs.user_files() == w.devices[0].fs.user_files();
+    assert!(got, "d1 gets u.bin");
+}
+
+/// GC deletes a pack, and a stale list still shows it. Its condemnation
+/// must stay on record while lists can show the pack, or a writer reuses
+/// chunks that are gone (W1). Found by seed 768 of `--cloud alone --gc 2
+/// --steps 1000`.
+#[test]
+fn a_deleted_pack_stays_condemned_while_lists_can_show_it() {
+    let mut w = world(&[true, false], sim_timing().grace);
+    let a = content(6, 300);
+    w.write(0, "x.bin", &a);
+    w.cloud_session(0);
+    w.cloud_session(1);
+    w.devices[0].fs.user_delete("x.bin");
+    w.cloud_session(0);
+    w.cloud_session(1);
+    gc_run(&mut w, 0);
+    w.advance(sim_timing().grace);
+    // Every list now shows deleted objects for up to S.
+    w.cloud().store.set_faults(syncmax_store::Faults {
+        stale_ns: sim_timing().staleness,
+        stale_rate: 1.0,
+        ..Default::default()
+    });
+    gc_run(&mut w, 0);
+    assert_eq!(packs(&w), 0, "the garbage pack is deleted");
+    // d1 writes the same bytes; its list still shows the deleted pack.
+    w.write(1, "y.bin", &a);
+    w.cloud_session(1);
+    assert!(w.check_store().is_empty(), "{:?}", w.check_store());
+}
+
+/// A crash at any store call while an upload leaves an entry out (its
+/// disk unplugged) must not lose that entry.
+#[test]
+fn a_crash_while_an_entry_waits_loses_nothing() {
+    for seed in 0..4 {
+        for k in 1..30 {
+            let mut w = World::with_cloud(seed, 2, &[false, false], sim_timing());
+            w.write(0, "x.txt", b"soon deleted");
+            w.cloud_session(0);
+            w.devices[0].fs.user_delete("x.txt");
+            w.write(0, "y.bin", &content(7, 40));
+            w.scan(0);
+            w.devices[0].fs.set_unplugged(true);
+            w.cloud().store.handle(0).arm_crash(k);
+            w.cloud_burst(0, 3);
+            w.set_cloud_link(0, false);
+            w.cloud().store.handle(0).disarm_crash();
+            // Offline, the restarted peer reads the store first: a segment
+            // that landed before the crash moves its batch counter on.
+            w.cloud_work(0);
+            w.devices[0].fs.set_unplugged(false);
+            w.cloud_session(0);
+            w.cloud_session(1);
+            let same = w.devices[1].fs.user_files() == w.devices[0].fs.user_files();
+            assert!(same, "seed {seed}, crash at call {k}: d1 differs");
+            assert!(w.check_store().is_empty(), "{:?}", w.check_store());
+        }
+    }
+}
+
+/// Long random runs that once failed, at the parameters that found them:
+/// a waiting entry noted only after its segment was written, lost when
+/// the segment landed just before a crash and the restarted peer read
+/// the store before reconnecting. They replay exactly only while the
+/// simulator's random stream is unchanged.
+#[test]
+fn long_seeds_that_once_failed() {
+    let p = Params {
+        cloud: CloudMode::Alone,
+        gc_devices: 2,
+        steps: 1000,
+        ..Params::default()
+    };
+    for seed in [28, 156, 1333, 1917, 2474, 2672, 2838] {
+        let r = run_seed(seed, &p);
+        assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
+    }
 }

@@ -235,6 +235,10 @@ fn cloud_random_step(w: &mut World, c: &Contents, p: &Params) {
             let now = w.devices[d].fs.is_unplugged();
             w.devices[d].fs.set_unplugged(!now);
         }
+        9800..10_000 => {
+            let rounds = w.rng.random_range(1..6);
+            w.cloud_burst(d, rounds);
+        }
         _ => {}
     }
 }
@@ -302,6 +306,10 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = 0.0;
     let settled = w.settle(true);
     note_store_problems(&mut w, "after settling");
+    if let Some(c) = &w.cloud {
+        let live: u64 = c.devs.iter().map(|d| d.peer.status().packs_deleted).sum();
+        w.stats.packs_deleted += live;
+    }
     (w, settled)
 }
 

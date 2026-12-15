@@ -207,7 +207,10 @@ no server code. That is what lets it run on Google Drive or a USB stick.
   period, so a device that was offline for a week never finds its chunks
   gone. The rules are safe for any number of devices running GC at once,
   so no object is shared and no conditional write is needed (some servers
-  ignore them, V, D12); a per-device lease only saves work (D18).
+  ignore them, V, D12); a per-device lease only saves work (D18). A
+  deleted pack stays on its runner's record while a stale list could still
+  show it (D18 G6). The simulator checks after every step that each chunk
+  a committed log names sits in a pack that exists (I6).
 - **Providers**: through OpenDAL (V): S3-compatible (R2, B2, MinIO), WebDAV
   (Nextcloud, most NAS boxes), Google Drive, OneDrive, Dropbox, SFTP, plus a
   local or USB folder. Per-provider rate limits and quirks get their own tests

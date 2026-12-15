@@ -65,6 +65,12 @@ own condemnation record `gc/<device>.cond` and its own lease file.
 - G5. R takes its own condemnation times from its local state, never from
   reading its record back: a stale read could bring back a condemnation R
   had withdrawn.
+- G6. After deleting P, R keeps P in its record for 2S, and never reuses
+  or relies on P itself. A list up to S stale can still show P; without
+  the record entry a writer would see P listed, logged and condemned by
+  nobody, and reuse chunks that are gone (W1). Added 2026-12-16 after the
+  simulator lost a chunk this way (seed 768 of `--cloud alone --gc 2
+  --steps 1000`; test `a_deleted_pack_stays_condemned_while_lists_can_show_it`).
 - C1 (log compaction, M3 step 7): a device deletes its log segments that a
   snapshot covers only once the snapshot has been readable for S.
 
@@ -83,11 +89,17 @@ deletes P at time t, and chunk c in P is named by a committed entry.
   again (W1). The same argument then covers that pack.
 - Two runners cannot each delete the pack the other relied on: each victim
   was condemned at least G before its deletion, which every runner sees.
+- After a deletion, a stale list may show P for up to S more; P stays
+  condemned on record for 2S (G6), so no writer or runner counts on it.
+- The argument assumes a stale list hides only newly created keys, not a
+  path it showed before and that was overwritten (A; the simulator's store
+  models exactly this; checked per provider in the real-provider runs).
 
 **Lease, advisory**: a runner lists `leases/`; if another device's lease is
 unexpired, it skips this run. Otherwise it writes its own, waits, lists
-again, and backs off if an unexpired lease with an earlier server time (ties:
-smaller device id) is there. It deletes its lease after the run. A slip in
+again, and backs off if an unexpired lease that started earlier is there
+(start: its expiry minus the lease length, by the writer's clock; ties:
+smaller device id). It deletes its lease after the run. A slip in
 any of this only means two runners at once, which the rules above make
 safe. No call depends on a conditional write, so the D12 probe is not
 needed for GC.

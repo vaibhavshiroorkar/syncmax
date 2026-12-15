@@ -50,7 +50,7 @@ fn main() {
     };
     let next = Arc::new(AtomicU64::new(start));
     let failures = Arc::new(Mutex::new(Vec::new()));
-    let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64)));
+    let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64, 0u64)));
     let began = Instant::now();
     let workers: Vec<_> = (0..threads)
         .map(|_| {
@@ -73,6 +73,7 @@ fn main() {
                             t.0 += 1;
                             t.1 += r.stats.crashes;
                             t.2 += r.stats.corruptions;
+                            t.3 += r.stats.packs_deleted;
                             if !r.problems.is_empty() {
                                 eprintln!("seed {seed}: {}", r.problems.join("; "));
                                 failures.lock().unwrap().push(seed);
@@ -91,10 +92,10 @@ fn main() {
         w.join().expect("worker");
     }
     let secs = began.elapsed().as_secs_f64();
-    let (runs, crashes, corruptions) = *totals.lock().unwrap();
+    let (runs, crashes, corruptions, gc_deleted) = *totals.lock().unwrap();
     let failures = failures.lock().unwrap();
     println!(
-        "seeds {start}..{}: {runs} ran, {} failed, {crashes} crashes and {corruptions} corrupted chunks injected, {secs:.1} s ({:.0} seeds/s, {threads} threads)",
+        "seeds {start}..{}: {runs} ran, {} failed, {crashes} crashes and {corruptions} corrupted chunks injected, {gc_deleted} packs deleted by GC, {secs:.1} s ({:.0} seeds/s, {threads} threads)",
         start + seeds,
         failures.len(),
         runs as f64 / secs

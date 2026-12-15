@@ -4,6 +4,37 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 6: cloud GC (D18). A run reads every device's log, condemns
+  packs whose live chunks all sit in other uncondemned packs, withdraws
+  condemnations that no longer hold, and deletes a pack once it has been
+  condemned for the grace period and is still removable. An advisory
+  lease (one file per device) keeps two devices from doing the same work.
+  The simulator's random cloud runs now include stretches of a device
+  online for a while, so whole uploads and GC runs happen in them. They
+  found four bugs, each now with a test that failed first:
+  - a pack write that failed with a transient error lost its chunks, and
+    the segment then named chunks in no pack (I6;
+    `a_failed_pack_write_does_not_lose_its_chunks`);
+  - an entry whose chunk the engine could not read (an unplugged disk) was
+    skipped for good; it now waits in the cache and is tried again each
+    refresh round (`an_entry_the_engine_could_not_read_goes_up_later`);
+  - that waiting entry was noted only after its segment was written; when
+    the segment landed just before a crash and the restarted peer read the
+    store before reconnecting, the entry was lost. It is now noted before
+    the write and cleared when the device's own segment naming its path
+    is read in (`long_seeds_that_once_failed`);
+  - a gap in D18: right after a deletion, a stale list could still show
+    the pack while the record no longer condemned it, and a writer reused
+    chunks that were gone. New rule G6 keeps a deleted pack on record for
+    2S (`a_deleted_pack_stays_condemned_while_lists_can_show_it`).
+  The in-memory store now hides only newly created objects from stale
+  lists, not overwritten ones (A, to check per provider).
+  With every store fault, crashes and GC on, 6,000 seeds pass: 3,000
+  cloud-only runs of 1,000 steps (GC on 2 of 3 devices; 16,183 packs
+  deleted), 1,000 mixed runs of 600 steps (GC on all 3; 5,229 deleted) and
+  2,000 cloud-only runs of 300 steps (GC on all 3; 1,189 deleted); 1,000
+  seeds without a cloud still pass (V: `syncmax-sim` seed runs,
+  2026-12-16).
 - M3 step 5: the simulator gets a cloud. Each device runs a `CloudPeer`
   on one shared `MemStore` that loses writes, lists stale objects, fails
   calls and crashes mid-put. In `alone` mode no two devices are ever

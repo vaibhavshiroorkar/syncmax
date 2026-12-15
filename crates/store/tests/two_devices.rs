@@ -2,6 +2,7 @@
 //! and the store never holds a file name or content in the clear.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rand::SeedableRng;
 use rand::rngs::StdRng;
@@ -38,7 +39,10 @@ fn device(n: u8, keys: &[DeviceKey], store: &MemStore, folder_key: &FolderKey) -
     };
     let fs = MemFs::new();
     fs.set_clock(1_800_000_000 * SEC);
-    let db = format!("two-devices-{}-{n}", std::process::id());
+    // Each device gets its own in-memory databases, across tests too.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let k = NEXT.fetch_add(1, Ordering::Relaxed);
+    let db = format!("two-devices-{}-{k}", std::process::id());
     let engine = Engine::create(cfg, fs.clone(), Index::open_memory(&db).unwrap()).unwrap();
     let cc = CloudConfig {
         folder,
@@ -63,6 +67,17 @@ fn device(n: u8, keys: &[DeviceKey], store: &MemStore, folder_key: &FolderKey) -
 
 /// Run one device against the store until nothing moves.
 fn session(d: &mut Dev, now: &mut i64) {
+    assert!(
+        try_session(d, now),
+        "session did not settle: {:?} {:?}",
+        d.engine.status().unwrap(),
+        d.peer.status()
+    );
+}
+
+/// Run one device against the store for at most 500 rounds. Returns
+/// whether it settled.
+fn try_session(d: &mut Dev, now: &mut i64) -> bool {
     let vid = d.peer.peer_id();
     let mut to_engine = vec![d.peer.connected().unwrap()];
     let mut to_peer: Vec<Frame> = d.engine.connected(vid).unwrap();
@@ -90,16 +105,12 @@ fn session(d: &mut Dev, now: &mut i64) {
             0
         };
         if quiet >= 3 {
-            d.engine.disconnected(vid);
-            d.peer.disconnected();
-            return;
+            break;
         }
     }
-    panic!(
-        "session did not settle: {:?} {:?}",
-        d.engine.status().unwrap(),
-        d.peer.status()
-    );
+    d.engine.disconnected(vid);
+    d.peer.disconnected();
+    quiet >= 3
 }
 
 fn digest(fs: &MemFs) -> BTreeMap<String, String> {
@@ -183,4 +194,36 @@ fn devices_never_online_together_converge_through_the_store() {
     let total = store.total_bytes();
     assert!(total > 900_000, "{total}");
     let _ = store.list("").unwrap();
+}
+
+/// A pack write that fails (a transient store error) must not leave its
+/// chunks marked as uploaded: the segment would name chunks in no pack.
+/// Found by the simulator (I6, seed 61 of `--cloud alone --gc 2`).
+#[test]
+fn a_failed_pack_write_does_not_lose_its_chunks() {
+    for seed in 0..12 {
+        let keys: Vec<DeviceKey> = (1..=2u8).map(|i| DeviceKey::from_bytes(&[i; 32])).collect();
+        let folder_key = FolderKey([43; 32]);
+        let store = MemStore::new(seed);
+        let mut a = device(0, &keys, &store, &folder_key);
+        let mut b = device(1, &keys, &store, &folder_key);
+        let mut now = 1_800_000_000 * SEC;
+        for i in 0..6 {
+            a.fs.user_write(&format!("f{i}.bin"), &noise(10 + i, 200_000));
+        }
+        store.set_faults(syncmax_store::Faults {
+            error_rate: 0.3,
+            ..Default::default()
+        });
+        try_session(&mut a, &mut now);
+        store.set_faults(syncmax_store::Faults::default());
+        now += 600 * SEC; // past the longest backoff
+        session(&mut a, &mut now);
+        session(&mut b, &mut now);
+        assert_eq!(
+            digest(&b.fs),
+            digest(&a.fs),
+            "seed {seed}: b got every file"
+        );
+    }
 }

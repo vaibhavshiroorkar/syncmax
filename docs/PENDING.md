@@ -37,8 +37,8 @@ listed as waiting on the user; the docs say what is verified.
 - [x] 4. CloudPeer upload and download, SQLite cache.
 - [x] 5. Simulator: cloud world, faults, I6, GC tests written first.
       Run seeds with `cargo run --release -p syncmax-sim -- --cloud alone`
-      (or `mixed`; `--gc 2` once step 6 lands).
-- [ ] 6. GC and the advisory lease; long seed run.
+      (or `mixed`), `--gc N` for GC on the first N devices, `--steps K`.
+- [x] 6. GC and the advisory lease; long seed run. D18 gained rule G6.
 - [ ] 7. Log compaction (snapshots).
 - [ ] 8. Daemon and CLI; end-to-end on a local folder.
 - [ ] 9. rclone WebDAV and S3 stand-ins; bench scenario if it fits.

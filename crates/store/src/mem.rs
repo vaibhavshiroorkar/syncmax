@@ -17,10 +17,13 @@ use crate::store::{ObjMeta, Store, StoreError, StoreResult};
 pub struct Faults {
     /// A put returns Ok but stores nothing.
     pub lost_write: f64,
-    /// How long a write or delete may go unseen by a list, in ns (D18's S).
+    /// How long a new object or a delete may go unseen by a list, in ns
+    /// (D18's S).
     pub stale_ns: i64,
-    /// Chance that a list hides one object written (or shows one deleted)
-    /// within `stale_ns`.
+    /// Chance that a list hides one object created (or shows one deleted)
+    /// within `stale_ns`. An overwrite does not hide a path a list already
+    /// showed (A: list lag is about new keys; checked for each provider in
+    /// the real-provider runs).
     pub stale_rate: f64,
     /// A call fails with a transient error.
     pub error_rate: f64,
@@ -28,7 +31,8 @@ pub struct Faults {
 
 struct Obj {
     data: Vec<u8>,
-    written: i64,
+    /// When the path last went from absent to present.
+    created: i64,
     /// Unique per put, so a checker can cache what it decoded.
     version: u64,
 }
@@ -184,7 +188,7 @@ impl Store for MemStore {
             if !p.starts_with(prefix) {
                 break;
             }
-            if now - o.written < stale && rate > 0.0 && inner.rng.random_bool(rate) {
+            if now - o.created < stale && rate > 0.0 && inner.rng.random_bool(rate) {
                 continue;
             }
             out.push(ObjMeta {
@@ -249,14 +253,14 @@ impl Store for MemStore {
             inner.stats.puts += 1;
             inner.stats.put_bytes += data.len() as u64;
             inner.gone.remove(path);
-            let now = inner.now;
+            let created = inner.objects.get(path).map_or(inner.now, |o| o.created);
             inner.versions += 1;
             let version = inner.versions;
             inner.objects.insert(
                 path.to_string(),
                 Obj {
                     data: data.to_vec(),
-                    written: now,
+                    created,
                     version,
                 },
             );
@@ -323,6 +327,8 @@ mod tests {
         s.put("y", b"2").unwrap();
         s.set_now(1301);
         assert_eq!(s.list("").unwrap().len(), 1, "visible after the window");
+        s.put("y", b"3").unwrap();
+        assert_eq!(s.list("").unwrap().len(), 1, "an overwrite stays listed");
     }
 
     #[test]

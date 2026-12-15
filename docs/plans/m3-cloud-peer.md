@@ -116,7 +116,7 @@ PENDING as they land.
 - [x] 5. Simulator: a cloud in the world, devices that are never online
       together, store faults, crash points. Invariant I6 and the GC
       scenario tests, written to fail until step 6.
-- [ ] 6. GC: mark from every device's log, condemn, withdraw, delete
+- [x] 6. GC: mark from every device's log, condemn, withdraw, delete
       after G; the advisory lease. The step-5 tests pass; the negative
       test fails as it should; a long seed run.
 - [ ] 7. Log compaction: snapshot after many segments, old segments

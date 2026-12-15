@@ -18,6 +18,7 @@ pub mod layout;
 pub mod mem;
 pub mod pack;
 pub mod peer;
+mod pending;
 mod refresh;
 pub mod seal;
 pub mod segment;

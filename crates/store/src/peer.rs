@@ -144,6 +144,7 @@ pub struct CloudPeer {
     backoff_until: i64,
     backoff: i64,
     pub(crate) status: CloudStatus,
+    pub(crate) gc: crate::gc::GcState,
 }
 
 impl CloudPeer {
@@ -169,6 +170,7 @@ impl CloudPeer {
         let mut members = cfg.members.clone();
         members.insert(me);
         let cfg = CloudConfig { members, ..cfg };
+        let pending = cache.has_pending()?;
         Ok(Self {
             key: DataKey::from_folder(&cfg.folder_key),
             chunk_key: cfg.folder_key.chunk_key(),
@@ -179,7 +181,7 @@ impl CloudPeer {
             cache,
             rng,
             engine: None,
-            up: Upload::default(),
+            up: Upload::with_pending(pending),
             reads: VecDeque::new(),
             last_refresh: None,
             force_refresh: true,
@@ -189,6 +191,7 @@ impl CloudPeer {
             backoff_until: i64::MIN,
             backoff: BACKOFF_MIN,
             status: CloudStatus::default(),
+            gc: Default::default(),
             cfg,
         })
     }

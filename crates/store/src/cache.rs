@@ -7,6 +7,8 @@
 //! - `packs`, `pack_chunks`: which chunks each logged pack holds.
 //! - `listed`: packs the last list showed. `conds`: other devices' GC
 //!   condemnations as last read; `mycond`: this device's (D18 G5).
+//! - `pending`: this device's entries waiting for another upload try.
+//! - `gone`: packs this device's GC deleted, kept on its record (D18 G6).
 
 use rusqlite::{Connection, OptionalExtension, params};
 use syncmax_types::{ChunkId, DeviceId};
@@ -37,6 +39,8 @@ CREATE TABLE IF NOT EXISTS conds (
     runner BLOB NOT NULL, pack BLOB NOT NULL, since INTEGER NOT NULL,
     PRIMARY KEY (runner, pack));
 CREATE TABLE IF NOT EXISTS mycond (pack BLOB PRIMARY KEY, since INTEGER);
+CREATE TABLE IF NOT EXISTS pending (path TEXT PRIMARY KEY, wire BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS gone (pack BLOB PRIMARY KEY, at INTEGER NOT NULL);
 ";
 
 /// Where a chunk can be read: pack, offset and sealed length.
@@ -287,6 +291,56 @@ impl Cache {
         rows.collect()
     }
 
+    pub fn add_gone(&self, id: &PackId, at: i64) -> DbResult<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO gone (pack, at) VALUES (?1, ?2)",
+            params![id.as_slice(), at],
+        )?;
+        Ok(())
+    }
+
+    pub fn gone(&self) -> DbResult<Vec<(PackId, i64)>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT pack, at FROM gone ORDER BY pack")?;
+        let rows = st.query_map([], |r| Ok((pack_id(r.get(0)?), r.get(1)?)))?;
+        rows.collect()
+    }
+
+    /// Forget packs deleted before `before`.
+    pub fn prune_gone(&self, before: i64) -> DbResult<()> {
+        self.conn
+            .execute("DELETE FROM gone WHERE at < ?1", [before])?;
+        Ok(())
+    }
+
+    pub fn set_pending(&self, path: &str, wire: &[u8]) -> DbResult<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO pending (path, wire) VALUES (?1, ?2)",
+            params![path, wire],
+        )?;
+        Ok(())
+    }
+
+    pub fn clear_pending(&self, path: &str) -> DbResult<()> {
+        self.conn
+            .execute("DELETE FROM pending WHERE path = ?1", [path])?;
+        Ok(())
+    }
+
+    pub fn pending(&self) -> DbResult<Vec<Vec<u8>>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT wire FROM pending ORDER BY path")?;
+        let rows = st.query_map([], |r| r.get(0))?;
+        rows.collect()
+    }
+
+    pub fn has_pending(&self) -> DbResult<bool> {
+        self.conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM pending)", [], |r| r.get(0))
+    }
+
     /// Where a chunk sits, in packs the last list showed.
     pub fn locations(&self, id: &ChunkId) -> DbResult<Vec<Loc>> {
         let mut st = self.conn.prepare_cached(
@@ -312,7 +366,8 @@ impl Cache {
                JOIN packs p ON p.id = pc.pack
                WHERE pc.chunk = ?1
                  AND pc.pack NOT IN (SELECT pack FROM conds)
-                 AND pc.pack NOT IN (SELECT pack FROM mycond))",
+                 AND pc.pack NOT IN (SELECT pack FROM mycond)
+                 AND pc.pack NOT IN (SELECT pack FROM gone))",
             [id.as_bytes().as_slice()],
             |r| r.get(0),
         )

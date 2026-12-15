@@ -9,9 +9,8 @@
 //!   written only within the commit window of the refresh W1 relied on.
 //!   A job that misses the window is dropped and redone.
 //!
-//! A chunk the engine reports missing means its file changed since the
-//! batch; entries that need it are left out, and the newer version follows
-//! in a later batch.
+//! An entry with a chunk the engine reports missing is left out of the
+//! segment and waits for another try (`pending.rs`).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -26,6 +25,7 @@ use crate::format::{PackRec, Segment};
 use crate::layout::LogKind;
 use crate::pack::{PACK_TARGET, PackBuilder};
 use crate::peer::{CloudPeer, Error, Result};
+use crate::pending::{is_dropped, last_entries, record_pending};
 use crate::refresh::ingest;
 use crate::segment::{chain_hash, encode};
 use crate::store::StoreError;
@@ -42,11 +42,21 @@ pub(crate) struct Upload {
     pub engine_index_id: u64,
     pub batches: VecDeque<IndexBatch>,
     job: Option<Job>,
+    /// Entries wait in the cache for another try (`pending.rs`).
+    pub pending: bool,
+    pub retry_at: i64,
 }
 
 impl Upload {
+    pub fn with_pending(pending: bool) -> Self {
+        Self {
+            pending,
+            ..Self::default()
+        }
+    }
+
     pub fn busy(&self) -> bool {
-        self.job.is_some() || !self.batches.is_empty()
+        self.job.is_some() || !self.batches.is_empty() || self.pending
     }
 
     pub fn reset(&mut self) {
@@ -80,10 +90,11 @@ struct Job {
 impl CloudPeer {
     pub(crate) fn upload_step(&mut self, now: i64, out: &mut Vec<Frame>) -> Result<()> {
         if self.up.job.is_none() {
-            if self.up.batches.is_empty() || self.engine.is_none() {
+            let due = !self.up.batches.is_empty() || self.pending_due(now);
+            if !due || self.engine.is_none() {
                 return Ok(());
             }
-            self.start_job(out)?;
+            self.start_job(now, out)?;
         }
         let w = self.cfg.timing.commit_window;
         let job = self.up.job.as_ref().expect("job");
@@ -110,9 +121,17 @@ impl CloudPeer {
         Ok(())
     }
 
-    fn start_job(&mut self, out: &mut Vec<Frame>) -> Result<()> {
+    fn start_job(&mut self, now: i64, out: &mut Vec<Frame>) -> Result<()> {
         let batches: Vec<IndexBatch> = self.up.batches.drain(..).collect();
-        let entries: Vec<WireEntry> = batches.iter().flat_map(|b| b.entries.clone()).collect();
+        let fresh: Vec<WireEntry> = batches.iter().flat_map(|b| b.entries.clone()).collect();
+        // Waiting entries go first, so a newer version in a batch wins.
+        let mut entries: Vec<WireEntry> = self
+            .take_pending(now)?
+            .into_iter()
+            .filter(|p| !fresh.iter().any(|f| f.path == p.path))
+            .collect();
+        entries.extend(fresh);
+        let committed = self.cache.meta("up_upto")?.unwrap_or(0) as u64;
         let mut lists = Vec::with_capacity(entries.len());
         for w in &entries {
             let list = self.known_list(w)?;
@@ -125,7 +144,7 @@ impl CloudPeer {
             lists.push(list);
         }
         self.up.job = Some(Job {
-            upto: batches.iter().map(|b| b.upto).max().unwrap_or(0),
+            upto: batches.iter().map(|b| b.upto).max().unwrap_or(committed),
             index_id: self.up.engine_index_id,
             batches,
             entries,
@@ -299,7 +318,18 @@ impl CloudPeer {
     }
 
     /// Write a pack and read its tail back (a lost write shows there).
+    /// The builder is gone after this, so a failure drops the whole job:
+    /// its chunks would otherwise count as packed, and a segment could
+    /// name chunks in no pack.
     fn put_pack(&mut self, p: PackBuilder, now: i64) -> Result<()> {
+        let r = self.try_put_pack(p, now);
+        if r.is_err() {
+            self.drop_job("a pack write failed");
+        }
+        r
+    }
+
+    fn try_put_pack(&mut self, p: PackBuilder, now: i64) -> Result<()> {
         let path = self.layout.pack(&p.id);
         let (bytes, rec) = p.finish(&self.key, &mut self.rng);
         let tail = bytes.len() as u64 - 4;
@@ -351,6 +381,7 @@ impl CloudPeer {
         let entries = self.log_entries(job)?;
         let (index_id, upto) = (job.index_id, job.upto);
         if entries.is_empty() && job.packs.is_empty() {
+            self.up.pending = record_pending(&self.cache, &job.entries, &job.lists, &job.dropped)?;
             self.cache.set_meta("up_index_id", index_id as i64)?;
             self.cache.set_meta("up_upto", upto as i64)?;
             self.up.job = None;
@@ -380,11 +411,15 @@ impl CloudPeer {
             entries,
             snapshot: false,
         };
+        let job = self.up.job.as_ref().expect("job");
+        // Recorded first: the segment may land and the device crash.
+        self.up.pending = record_pending(&self.cache, &job.entries, &job.lists, &job.dropped)?;
         let bytes = encode(&self.key, &self.dev, &mut self.rng, &self.layout, &seg);
         self.put_verified(&path, &bytes)?;
         let h = chain_hash(&bytes);
         let me = self.me;
         self.cache.tx(|c| ingest(c, &me, &seg, &h, false, true))?;
+        self.up.pending = self.cache.has_pending()?;
         self.status.segments_written += 1;
         self.up.job = None;
         Ok(())
@@ -406,15 +441,15 @@ impl CloudPeer {
         .into())
     }
 
-    /// The job's entries as the log holds them: those whose chunks all
-    /// arrived, each list as a splice against this device's earlier
-    /// state for the same path when that is shorter.
+    /// The job's entries as the log holds them: the last for each path,
+    /// if its chunks all arrived, its list as a splice against this
+    /// device's logged state for the path when that is shorter.
     fn log_entries(&self, job: &Job) -> Result<Vec<WireEntry>> {
-        let mut state: BTreeMap<String, Option<Vec<ChunkRef>>> = BTreeMap::new();
         let mut out = Vec::new();
-        for (w, list) in job.entries.iter().zip(&job.lists) {
-            let list = list.as_ref().expect("lists known before commit");
-            if list.iter().any(|c| job.dropped.contains(&c.id)) {
+        for i in last_entries(&job.entries) {
+            let w = &job.entries[i];
+            let list = job.lists[i].as_ref().expect("lists known before commit");
+            if is_dropped(list, &job.dropped) {
                 continue;
             }
             let mut e = w.clone();
@@ -425,10 +460,7 @@ impl CloudPeer {
             e.chunks = Vec::new();
             e.list_inline = !w.deleted;
             if !w.deleted {
-                let base = match state.get(&w.path) {
-                    Some(b) => b.clone(),
-                    None => self.my_list(&w.path)?,
-                };
+                let base = self.my_list(&w.path)?;
                 e.chunks = chunks_to_wire(list);
                 if let Some(base) = base.filter(|_| list.len() > SMALL_LIST) {
                     let s = splice_between(&base, list);
@@ -442,7 +474,6 @@ impl CloudPeer {
                     }
                 }
             }
-            state.insert(w.path.clone(), (!w.deleted).then(|| list.clone()));
             out.push(e);
         }
         Ok(out)

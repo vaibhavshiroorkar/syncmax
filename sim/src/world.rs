@@ -48,6 +48,8 @@ pub struct Stats {
     pub chunk_bytes: u64,
     pub crashes: u64,
     pub corruptions: u64,
+    /// Packs the cloud GC deleted (D18), across restarts.
+    pub packs_deleted: u64,
 }
 
 pub struct Device {

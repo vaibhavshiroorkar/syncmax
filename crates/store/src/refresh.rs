@@ -235,6 +235,10 @@ pub(crate) fn ingest(
         full.sp_removed = 0;
         let lh = h32(&w.list_hash, "list hash")?;
         c.put_entry(dev, &w.path, &lh, w.deleted, &full.encode_to_vec())?;
+        if mine && !snapshot {
+            // A version of this path is committed: nothing waits for it.
+            c.clear_pending(&w.path)?;
+        }
     }
     if mine {
         // This device's own log says how far its uploads got.

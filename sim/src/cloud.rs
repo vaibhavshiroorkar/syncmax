@@ -141,6 +141,7 @@ impl World {
             return;
         }
         let name = self.cloud().devs[d].cache_name.clone();
+        self.stats.packs_deleted += self.cloud().devs[d].peer.status().packs_deleted;
         let peer = self.new_peer(d, Cache::open_memory(&name).expect("cloud cache"));
         let c = &mut self.cloud_mut().devs[d];
         c.peer = peer;
@@ -308,6 +309,22 @@ impl World {
             }
         }
         any
+    }
+
+    /// `d` online with the cloud for a few refresh rounds, faults and all:
+    /// a stretch of real use, so random runs commit whole uploads.
+    pub fn cloud_burst(&mut self, d: usize, rounds: usize) {
+        if self.cloud().alone {
+            for e in (0..self.devices.len()).filter(|&e| e != d) {
+                self.set_cloud_link(e, false);
+            }
+        }
+        for _ in 0..rounds {
+            self.advance(self.cloud().timing.refresh_every);
+            self.set_cloud_link(d, true);
+            self.scan(d);
+            self.cloud_exchange(d);
+        }
     }
 
     /// `d` alone online with the cloud, until nothing moves; then offline.
