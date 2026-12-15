@@ -59,6 +59,9 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   day's results for every tool (`lab/results/<date>.md`).
 - Syncmax bench bytes: compare the proxy's count with "the tool itself
   counted". iroh can skip the proxy after a reconnect (D16).
+- In a worktree under `.claude/worktrees/`, cargo looks past an excluded
+  crate to the main checkout's `Cargo.toml`. Each spike crate has its own
+  `[workspace]` table for that; a new standalone crate needs one too.
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.

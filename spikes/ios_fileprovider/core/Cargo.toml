@@ -21,3 +21,8 @@ fastcdc = "5.0.0"
 panic = "abort"
 lto = true
 codegen-units = 1
+
+# Its own workspace root, so cargo stops here even in a worktree nested
+# inside the main checkout (.claude/worktrees/...), whose root
+# Cargo.toml would otherwise claim it.
+[workspace]
