@@ -236,3 +236,33 @@ fn long_seeds_that_once_failed() {
         assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
     }
 }
+
+/// Log compaction: snapshots replace old segments once lists have had S
+/// to show them, and a device that never read the log starts from the
+/// snapshot and converges (M3 step 7, D18 C1).
+#[test]
+fn compaction_keeps_the_log_readable() {
+    let mut w = world(&[false, false], sim_timing().grace);
+    for i in 0..10u8 {
+        w.write(0, &format!("f{i}.txt"), &content(20 + i, 2));
+        w.cloud_session(0);
+    }
+    let logs = |w: &World, ext: &str| {
+        w.cloud()
+            .store
+            .snapshot()
+            .keys()
+            .filter(|p| p.ends_with(ext))
+            .count()
+    };
+    assert!(logs(&w, ".snap") >= 1, "snapshots written");
+    assert!(w.check_store().is_empty(), "{:?}", w.check_store());
+    let before = logs(&w, ".seg");
+    w.advance(sim_timing().staleness + HOUR);
+    w.cloud_session(0);
+    assert!(logs(&w, ".seg") < before, "covered segments deleted");
+    assert!(w.check_store().is_empty(), "{:?}", w.check_store());
+    w.cloud_session(1);
+    let same = w.devices[1].fs.user_files() == w.devices[0].fs.user_files();
+    assert!(same, "d1 starts from the snapshot and converges");
+}

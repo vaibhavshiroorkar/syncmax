@@ -119,7 +119,7 @@ PENDING as they land.
 - [x] 6. GC: mark from every device's log, condemn, withdraw, delete
       after G; the advisory lease. The step-5 tests pass; the negative
       test fails as it should; a long seed run.
-- [ ] 7. Log compaction: snapshot after many segments, old segments
+- [x] 7. Log compaction: snapshot after many segments, old segments
       deleted only once the snapshot is visible.
 - [ ] 8. Daemon and CLI: config, `syncmax cloud add`, a cloud thread per
       folder and store, status. End-to-end test on a local folder, two

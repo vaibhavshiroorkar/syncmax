@@ -141,27 +141,88 @@ impl StoreCheck {
         segs: &BTreeMap<u64, String>,
         snaps: &BTreeMap<u64, String>,
     ) -> Result<State, String> {
+        // Start from the oldest point the segments still lead on from: an
+        // older snapshot (or nothing) the latest snapshot can be checked
+        // against, entries and packs; else from the latest snapshot.
+        let latest = snaps.keys().next_back().copied();
+        let base = latest.and_then(|s| {
+            std::iter::once(0)
+                .chain(snaps.keys().copied().filter(|&k| k < s))
+                .find(|&b| (b + 1..=s).all(|k| segs.contains_key(&k)))
+        });
+        let start = match base.or(latest) {
+            Some(b) if b > 0 => Some(
+                self.open(key, layout, folder, cloud, &snaps[&b], objects[&snaps[&b]])?
+                    .1,
+            ),
+            _ => None,
+        };
         let mut state = State::new();
+        let mut packs: HashSet<Vec<u8>> = HashSet::new();
         let (mut n, mut prev) = (0u64, [0u8; 32]);
-        if let Some((&s, path)) = snaps.iter().next_back() {
-            let (_, seg) = self.open(key, layout, folder, cloud, path, objects[path])?;
-            apply(&mut state, &seg)?;
-            n = s;
+        if let Some(seg) = &start {
+            apply(&mut state, seg)?;
+            packs.extend(seg.packs.iter().map(|p| p.id.clone()));
+            n = seg.n;
             prev = seg.prev.clone().try_into().map_err(|_| "snapshot hash")?;
         }
+        let check = match (base, latest) {
+            (Some(_), Some(s)) => Some((
+                s,
+                self.open(key, layout, folder, cloud, &snaps[&s], objects[&snaps[&s]])?
+                    .1,
+            )),
+            _ => None,
+        };
         while let Some(path) = segs.get(&(n + 1)) {
             let (h, seg) = self.open(key, layout, folder, cloud, path, objects[path])?;
             if seg.prev != prev {
                 return Err(format!("segment {} does not follow {n}", n + 1));
             }
             apply(&mut state, &seg)?;
+            packs.extend(seg.packs.iter().map(|p| p.id.clone()));
             (n, prev) = (n + 1, h);
+            if let Some((s, snap)) = &check
+                && n == *s
+            {
+                packs.retain(|p| {
+                    <[u8; 16]>::try_from(p.as_slice())
+                        .is_ok_and(|id| objects.contains_key(&layout.pack(&id)))
+                });
+                check_snapshot(snap, &state, &packs, &prev)?;
+            }
         }
         if let Some((m, _)) = segs.range(n + 1..).next() {
             return Err(format!("gap: segment {m} exists but chain ends at {n}"));
         }
         Ok(state)
     }
+}
+
+/// A snapshot must hold the state its segments built, stand for the last
+/// of them, and keep every pack they recorded that the store still holds
+/// (`packs`): another device may rely on one of them (D18 W1), and a pack
+/// in no log is garbage (G2). Packs GC deleted may drop out.
+fn check_snapshot(
+    snap: &Segment,
+    state: &State,
+    packs: &HashSet<Vec<u8>>,
+    hash: &[u8; 32],
+) -> Result<(), String> {
+    let mut own = State::new();
+    apply(&mut own, snap)?;
+    if &own != state || snap.prev.as_slice() != hash {
+        return Err(format!("snapshot {} differs from its segments", snap.n));
+    }
+    let kept: HashSet<&Vec<u8>> = snap.packs.iter().map(|p| &p.id).collect();
+    if let Some(p) = packs.iter().find(|p| !kept.contains(p)) {
+        return Err(format!(
+            "snapshot {} drops pack {}",
+            snap.n,
+            syncmax_store::layout::hex(p)
+        ));
+    }
+    Ok(())
 }
 
 fn apply(state: &mut State, seg: &Segment) -> Result<(), String> {

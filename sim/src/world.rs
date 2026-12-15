@@ -50,6 +50,8 @@ pub struct Stats {
     pub corruptions: u64,
     /// Packs the cloud GC deleted (D18), across restarts.
     pub packs_deleted: u64,
+    /// Log snapshots written (compaction), across restarts.
+    pub snapshots: u64,
 }
 
 pub struct Device {

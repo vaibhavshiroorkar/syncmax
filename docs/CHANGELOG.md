@@ -4,6 +4,21 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 7: log compaction (D18 C1). Every 64 segments (the simulator:
+  4) a device writes a snapshot of its log state: every entry, deleted
+  ones too, with full chunk lists, and every pack its log recorded except
+  those its own GC deleted. Once the snapshot has been readable for the
+  list staleness S, the device deletes the segments and older snapshots
+  it covers. A reader whose next segment is gone starts from the
+  snapshot. The simulator's store checker compares each snapshot with
+  the segments it covers while they exist, entries and packs; a build
+  whose snapshots dropped a pack failed it at once (V: tried by hand,
+  then reverted). New test `compaction_keeps_the_log_readable`. With
+  compaction on, the step-6 seed sets pass again: 3,000 cloud-only runs
+  of 1,000 steps (14,496 snapshots, 16,286 packs deleted), 1,000 mixed
+  runs of 600 steps (4,829; 5,261), 2,000 cloud-only runs of 300 steps
+  (3,072; 1,184) and 1,000 runs without a cloud, 0 failed (V:
+  `syncmax-sim` seed runs, 2026-12-16).
 - M3 step 6: cloud GC (D18). A run reads every device's log, condemns
   packs whose live chunks all sit in other uncondemned packs, withdraws
   condemnations that no longer hold, and deletes a pack once it has been

@@ -59,6 +59,7 @@ syncmax/
     index/           per-folder SQLite index
     engine/          sans-IO sync engine: frames in, frames out
     crypto/          device and folder keys, signed device records, SPAKE2 pairing
+    store/           cloud peer: Store trait, MemStore, OpenDAL; packs, logs, GC, snapshots
     net/             iroh endpoint (relays off), framed links, pairing over a link
     daemon/          the daemon, home config, pairing, status files; used by the CLI and the app
     cli/             the `syncmax` command over `daemon`; end-to-end test in tests/

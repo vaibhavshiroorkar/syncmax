@@ -240,6 +240,15 @@ pub(crate) fn ingest(
             c.clear_pending(&w.path)?;
         }
     }
+    if mine && snapshot {
+        // Read back after a lost cache: do not write the same one again.
+        // When it became readable is unknown, so it starts no compaction
+        // (C1); the next snapshot does.
+        if c.meta("snap_n")?.is_none_or(|k| k < seg.n as i64) {
+            c.set_meta("snap_n", seg.n as i64)?;
+            c.set_meta("snap_at", i64::MAX)?;
+        }
+    }
     if mine {
         // This device's own log says how far its uploads got.
         c.set_meta("up_index_id", seg.index_id as i64)?;

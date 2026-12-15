@@ -10,6 +10,7 @@
 //!   uploads in `upload`, reading the store in `refresh`, GC in `gc`.
 
 pub mod cache;
+mod compact;
 #[cfg(feature = "opendal")]
 pub mod dal;
 pub mod format;
@@ -23,6 +24,7 @@ mod refresh;
 pub mod seal;
 pub mod segment;
 pub mod store;
+mod timing;
 mod upload;
 
 pub use cache::Cache;

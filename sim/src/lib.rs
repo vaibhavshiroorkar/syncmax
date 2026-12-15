@@ -307,8 +307,11 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     let settled = w.settle(true);
     note_store_problems(&mut w, "after settling");
     if let Some(c) = &w.cloud {
-        let live: u64 = c.devs.iter().map(|d| d.peer.status().packs_deleted).sum();
-        w.stats.packs_deleted += live;
+        for d in &c.devs {
+            let s = d.peer.status();
+            w.stats.packs_deleted += s.packs_deleted;
+            w.stats.snapshots += s.snapshots_written;
+        }
     }
     (w, settled)
 }
