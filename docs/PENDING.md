@@ -12,6 +12,10 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
 4. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
+5. **Tray menu check (M4 step 6), about 30 seconds**: run
+   `app\build\windows\x64\runner\Release\syncmax.exe`, right-click the
+   Syncmax tray icon (it may sit under the ^ overflow), check the two
+   items, click Quit, and check the icon goes away.
 
 ## M4: Windows tray app and Android app (in progress)
 
@@ -25,10 +29,15 @@ M4.
 - [x] 3. Pairing both ways (`syncmax/pair/2`).
 - [x] 4. `syncmax-app` API; loopback test of two app instances.
 - [x] 5. Flutter app in `app/` with the bridge; Windows build; checks.
-- [ ] 6. Windows tray app. Code is in `app/lib/src/tray.dart`; the
-      release build passes (V: `flutter build windows --release`,
-      2026-12-15). Left: launch it with a temp `SYNCMAX_HOME` and check the
-      tray icon, menu and close-to-tray by hand, then tick.
+- [x] 6. Windows tray app (`app/lib/src/tray.dart`). V, 2026-12-15, the
+      release build run with a temp `SYNCMAX_HOME`: the tray icon shows
+      with the tooltip "Syncmax: not syncing" (UI Automation lists it);
+      the close button hides the window and the process keeps running
+      (no window handle, still responding); a left click on the icon
+      brings the window back (screenshots). **Waiting on the user**: the
+      right-click menu ("Open Syncmax", "Quit Syncmax (stops syncing)")
+      and that Quit ends the process. Claude's desktop access to Explorer
+      allows left clicks only, so it cannot open the menu.
 - [ ] 7. SafFs and the Fs conformance suite, on the emulator. Done: the
       suite (`crates/fs/src/conformance.rs`) passes on StdFs and MemFs (V:
       `cargo test -p syncmax-fs`). Written, never compiled: the Kotlin side,

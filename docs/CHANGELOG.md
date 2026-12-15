@@ -4,6 +4,11 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 6: the Windows tray app. The release build shows a tray icon
+  whose tooltip says how syncing stands; closing the window hides it and
+  the daemon keeps running; a click on the icon brings the window back
+  (V: by hand with a temp home, 2026-12-15). The right-click menu and Quit
+  wait on a hand check by the user (PENDING).
 - M4 step 5: the Flutter app in `app/` (Windows and Android targets),
   calling `syncmax-app` through flutter_rust_bridge 2.13.0; the bridge
   crate `app/rust` is a workspace member, so it shares the lockfile and

@@ -111,7 +111,7 @@ PENDING.
       two app instances pair and sync a file each way.
 - [x] 5. Flutter app in `app/` with the bridge; builds on Windows; Dart
       unit tests; `ci_local.sh` covers the new crates and `flutter analyze`.
-- [ ] 6. Windows tray app: tray icon and menu, close to tray, folder
+- [x] 6. Windows tray app: tray icon and menu, close to tray, folder
       picker, status list, pairing screen with the QR.
 - [ ] 7. SafFs: the Fs conformance suite in `syncmax-fs`; Kotlin
       `SafBridge` and the Rust JNI `Fs`; the suite passes on the emulator.
