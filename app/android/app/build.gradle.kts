@@ -49,3 +49,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Background sync jobs (M4 plan, choice 4).
+    implementation("androidx.work:work-runtime:2.12.0")
+}

@@ -1,10 +1,11 @@
 //! Native methods Kotlin calls directly, with no Flutter engine running
 //! (a WorkManager job, or the debug self-test).
 
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::path::Path;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use jni::objects::{JClass, JString};
-use jni::sys::jstring;
+use jni::sys::{jint, jstring};
 use jni::JNIEnv;
 use syncmax_fs::conformance;
 use syncmax_fs::saf::{SafFs, SafOps};
@@ -56,6 +57,56 @@ pub extern "system" fn Java_dev_syncmax_syncmax_Native_selftest<'a>(
         Ok(s) => s.into_raw(),
         Err(e) => {
             log(&format!("selftest: cannot return the report: {e}"));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// One background sync of the home at `home`: the WorkManager job's work.
+/// Never panics or throws across JNI; failures come back as "error: ...".
+fn sync_once(home: &str, budget_secs: u32, connect_secs: u32) -> String {
+    let run = || -> Result<String, String> {
+        let app = crate::shared::app(Path::new(home)).map_err(|e| e.to_string())?;
+        let r = app
+            .sync_once(
+                Duration::from_secs(budget_secs.into()),
+                Duration::from_secs(connect_secs.into()),
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(format!(
+            "synced={} after {:.1} s: {}",
+            r.synced, r.seconds, r.reason
+        ))
+    };
+    match std::panic::catch_unwind(run) {
+        Ok(Ok(report)) => report,
+        Ok(Err(e)) => format!("error: {e}"),
+        Err(_) => "error: the sync panicked (see logcat)".to_string(),
+    }
+}
+
+/// `Native.syncOnce(home: String, budgetSecs: Int, connectSecs: Int): String`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_syncmax_syncmax_Native_syncOnce<'a>(
+    mut env: JNIEnv<'a>,
+    _class: JClass<'a>,
+    home: JString<'a>,
+    budget_secs: jint,
+    connect_secs: jint,
+) -> jstring {
+    let report = match env.get_string(&home) {
+        Ok(h) => sync_once(
+            &String::from(h),
+            budget_secs.max(1) as u32,
+            connect_secs.max(1) as u32,
+        ),
+        Err(e) => format!("error: bad home argument: {e}"),
+    };
+    log(&format!("sync job: {report}"));
+    match env.new_string(report) {
+        Ok(s) => s.into_raw(),
+        Err(e) => {
+            log(&format!("sync job: cannot return the report: {e}"));
             std::ptr::null_mut()
         }
     }

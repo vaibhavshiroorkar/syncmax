@@ -115,9 +115,9 @@ PENDING.
       picker, status list, pairing screen with the QR.
 - [x] 7. SafFs: the Fs conformance suite in `syncmax-fs`; Kotlin
       `SafBridge` and the Rust JNI `Fs`; the suite passes on the emulator.
-- [ ] 8. Android app: SAF folder picker, QR scan (camera, image, paste),
+- [x] 8. Android app: SAF folder picker, QR scan (camera, image, paste),
       daemon while on screen, WorkManager jobs through JNI.
-- [ ] 9. End to end: the Windows app and the emulator pair by QR and sync
+- [x] 9. End to end: the Windows app and the emulator pair by QR and sync
       a file each way, once through a WorkManager job; script in
       `app/e2e/`.
 - [ ] 10. Docs: DECISIONS D17, ARCHITECTURE, SECURITY, HANDBOOK, CHANGELOG;

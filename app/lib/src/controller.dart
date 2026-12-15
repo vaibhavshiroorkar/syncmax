@@ -26,6 +26,8 @@ class AppController extends ChangeNotifier {
   Future<void> load() async {
     if (!isSetUp) return;
     device = await app.device();
+    // Idempotent: keeps an already scheduled job (Android).
+    await host.scheduleBackgroundSync();
     await start();
   }
 

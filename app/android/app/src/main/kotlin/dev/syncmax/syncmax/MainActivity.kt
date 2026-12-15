@@ -2,30 +2,71 @@ package dev.syncmax.syncmax
 
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
+import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    /** The Dart call waiting for the folder picker. */
+    private var pendingPick: MethodChannel.Result? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Native.load(this)
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && intent?.getBooleanExtra(SELFTEST_EXTRA, false) == true) {
-            pickSelftestFolder(intent.getStringExtra(SELFTEST_START))
+            pickTree(SELFTEST_REQUEST, intent.getStringExtra(SELFTEST_START))
         }
     }
 
-    /**
-     * Debug builds only: pick a folder, then run the Fs conformance suite
-     * on it through SAF. Start with
-     * `adb shell am start -n dev.syncmax.syncmax/.MainActivity --ez syncmax.selftest true
-     *  --es syncmax.selftest.start primary:SyncmaxTest`; the result goes to
-     * logcat under the tag "syncmax".
-     */
+    /** What `AndroidHost` in `lib/src/host.dart` calls. */
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        Native.load(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "homeDir" -> result.success(SyncJobs.home(this))
+                "deviceName" -> result.success(deviceName())
+                "pickTree" -> {
+                    if (pendingPick != null) {
+                        result.error("busy", "a folder picker is already open", null)
+                    } else {
+                        pendingPick = result
+                        pickTree(PICK_REQUEST, null)
+                    }
+                }
+                "grantedTrees" -> result.success(
+                    contentResolver.persistedUriPermissions
+                        .filter { it.isReadPermission && it.isWritePermission }
+                        .map { it.uri.toString() },
+                )
+                "schedulePeriodic" -> {
+                    SyncJobs.schedulePeriodic(this)
+                    result.success(null)
+                }
+                "syncNow" -> {
+                    SyncJobs.syncNow(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun deviceName(): String =
+        Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
+            ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    /** The system folder picker; `start` is a document id such as
+     *  "primary:Documents". */
     @Suppress("DEPRECATION")
-    private fun pickSelftestFolder(start: String?) {
+    private fun pickTree(request: Int, start: String?) {
         val pick = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
         if (start != null) {
             pick.putExtra(
@@ -33,23 +74,59 @@ class MainActivity : FlutterActivity() {
                 DocumentsContract.buildDocumentUri(SafBridge.PROVIDER, start),
             )
         }
-        startActivityForResult(pick, SELFTEST_REQUEST)
+        startActivityForResult(pick, request)
     }
 
     @Deprecated("FlutterActivity still routes results through this")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != SELFTEST_REQUEST) {
-            @Suppress("DEPRECATION")
-            super.onActivityResult(requestCode, resultCode, data)
-            return
+        when (requestCode) {
+            PICK_REQUEST -> finishPick(resultCode, data?.data)
+            SELFTEST_REQUEST -> runSelftest(resultCode, data?.data)
+            else -> {
+                @Suppress("DEPRECATION")
+                super.onActivityResult(requestCode, resultCode, data)
+            }
         }
-        val tree = data?.data
+    }
+
+    /** Keep the folder's permission across restarts, and refuse providers
+     *  Syncmax does not support (M4 plan). */
+    private fun finishPick(resultCode: Int, tree: Uri?) {
+        val result = pendingPick ?: return
+        pendingPick = null
+        when {
+            resultCode != RESULT_OK || tree == null -> result.success(null)
+            !SafBridge.supported(tree.toString()) -> result.error(
+                "unsupported",
+                "Pick a folder on this phone's own storage. Folders on SD cards " +
+                    "and in cloud apps cannot sync yet.",
+                null,
+            )
+            else -> {
+                keep(tree)
+                result.success(tree.toString())
+            }
+        }
+    }
+
+    private fun keep(tree: Uri) {
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        contentResolver.takePersistableUriPermission(tree, flags)
+    }
+
+    /**
+     * Debug builds only: run the Fs conformance suite on a picked folder
+     * through SAF. Start with
+     * `adb shell am start -n dev.syncmax.syncmax/.MainActivity --ez syncmax.selftest true
+     *  --es syncmax.selftest.start primary:SyncmaxTest`; the result goes to
+     * logcat under the tag "syncmax".
+     */
+    private fun runSelftest(resultCode: Int, tree: Uri?) {
         if (resultCode != RESULT_OK || tree == null) {
             Log.w(TAG, "selftest: no folder picked")
             return
         }
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        contentResolver.takePersistableUriPermission(tree, flags)
+        keep(tree)
         Thread {
             // Rust logs the report too; this line says the call returned.
             Log.i(TAG, "selftest returned: " + Native.selftest(tree.toString()))
@@ -58,8 +135,10 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         const val TAG = "syncmax"
+        const val CHANNEL = "dev.syncmax/host"
         const val SELFTEST_EXTRA = "syncmax.selftest"
         const val SELFTEST_START = "syncmax.selftest.start"
+        const val PICK_REQUEST = 7300
         const val SELFTEST_REQUEST = 7301
     }
 }

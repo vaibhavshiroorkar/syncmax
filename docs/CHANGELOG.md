@@ -4,6 +4,15 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 9: an end-to-end test, `app/e2e/run.sh`. The Windows app and
+  the Android emulator pair by the QR image and sync a file each way, the
+  last one through a WorkManager job with the phone's UI closed (V:
+  passed 2026-12-15). `sync_once` now tells "no device answered" apart
+  from "the device went away".
+- M4 step 8: the Android app. Folders come from the system folder picker
+  and stay granted; the daemon runs while the app is open; WorkManager
+  jobs sync in the background through Rust over JNI, every 15 minutes
+  and on "sync now". The UI and a job share one daemon per home.
 - M4 step 7: Android folders through the Storage Access Framework.
   `SafFs` (`crates/fs/src/saf/`) builds the never-lose-data file rules
   from single SAF calls, so they are tested in `cargo test` against a fake

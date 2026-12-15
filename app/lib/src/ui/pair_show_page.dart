@@ -92,13 +92,17 @@ class _PairShowPageState extends State<PairShowPage> {
               if (code != null) ...[
                 Semantics(
                   label: 'Pairing QR code',
-                  child: Container(
-                    color: Colors.white,
-                    padding: const EdgeInsets.all(12),
-                    child: QrImageView(
-                      key: const Key('pair-qr'),
-                      data: code!,
-                      size: 280,
+                  // A boundary so tests can save the QR exactly as shown.
+                  child: RepaintBoundary(
+                    key: const Key('pair-qr-image'),
+                    child: Container(
+                      color: Colors.white,
+                      padding: const EdgeInsets.all(12),
+                      child: QrImageView(
+                        key: const Key('pair-qr'),
+                        data: code!,
+                        size: 280,
+                      ),
                     ),
                   ),
                 ),

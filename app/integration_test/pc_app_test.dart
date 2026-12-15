@@ -12,7 +12,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:qr_flutter/qr_flutter.dart';
+import 'package:flutter/rendering.dart';
 import 'package:syncmax/main.dart';
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/host.dart';
@@ -52,10 +52,13 @@ Future<void> pumpUntil(
   }
 }
 
-/// The QR as a PNG file, the way a phone camera or screenshot sees it.
-Future<File> qrPng(String code, String path) async {
-  final painter = QrPainter(data: code, version: QrVersions.auto);
-  final bytes = await painter.toImageData(600, format: ui.ImageByteFormat.png);
+/// The QR as the pairing page shows it, saved as a PNG: what a phone's
+/// camera or a screenshot sees.
+Future<File> qrPng(WidgetTester tester, String path) async {
+  final box = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(const Key('pair-qr-image')));
+  final image = await box.toImage(pixelRatio: 2);
+  final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
   return File(path)..writeAsBytesSync(bytes!.buffer.asUint8List());
 }
 
@@ -96,7 +99,7 @@ void main() {
         .data!;
     expect(code, startsWith('syncmax:'));
     expect(code, endsWith('/give'));
-    final png = await qrPng(code, '${tmp.path}${Platform.pathSeparator}pair.png');
+    final png = await qrPng(tester, '${tmp.path}${Platform.pathSeparator}pair.png');
     expect(png.lengthSync(), greaterThan(1000));
 
     // The "phone": its own home, dial-only, keeps the folder at phoneDir.

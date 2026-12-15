@@ -22,4 +22,10 @@ object Native {
     /** The Fs conformance suite on SAF, in a new folder inside `tree`. */
     @JvmStatic
     external fun selftest(tree: String): String
+
+    /** One background sync of the home at `home`; a one-line report, or
+     *  "error: ..." (Rust never throws across JNI). Blocks: call it off the
+     *  main thread. */
+    @JvmStatic
+    external fun syncOnce(home: String, budgetSecs: Int, connectSecs: Int): String
 }

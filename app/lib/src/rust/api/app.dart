@@ -20,7 +20,8 @@ String defaultHome() => RustLib.instance.api.crateApiAppDefaultHome();
 bool codeGives({required String code}) =>
     RustLib.instance.api.crateApiAppCodeGives(code: code);
 
-/// Open (and lock) the home at `home`.
+/// Open (and lock) the home at `home`, or share the one already open in
+/// this process.
 Future<SyncmaxApp> openApp({required String home}) =>
     RustLib.instance.api.crateApiAppOpenApp(home: home);
 

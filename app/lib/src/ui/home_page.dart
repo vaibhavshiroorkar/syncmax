@@ -108,9 +108,13 @@ class _Actions extends StatelessWidget {
               icon: const Icon(Icons.create_new_folder),
               label: const Text('Add folder'),
               onPressed: () async {
-                final name = await c.addFolder();
-                if (name != null && context.mounted) {
-                  _say(context, 'Syncing $name');
+                try {
+                  final name = await c.addFolder();
+                  if (name != null && context.mounted) {
+                    _say(context, 'Syncing $name');
+                  }
+                } catch (e) {
+                  if (context.mounted) _say(context, '$e');
                 }
               },
             ),

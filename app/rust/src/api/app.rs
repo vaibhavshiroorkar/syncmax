@@ -70,16 +70,19 @@ pub struct SyncResult {
     pub seconds: f64,
 }
 
-/// One open home. Dart holds it for the app's lifetime.
+/// One open home. Dart holds it for the app's lifetime; on Android a
+/// background job may use the same one (`crate::shared`).
 #[frb(opaque)]
-pub struct SyncmaxApp(App);
+pub struct SyncmaxApp(Arc<App>);
 
-/// Open (and lock) the home at `home`.
+/// Open (and lock) the home at `home`, or share the one already open in
+/// this process.
 pub fn open_app(home: String) -> Result<SyncmaxApp> {
-    Ok(SyncmaxApp(App::open(PathBuf::from(home), opener())?))
+    Ok(SyncmaxApp(crate::shared::app(&PathBuf::from(home))?))
 }
 
-fn opener() -> Arc<dyn syncmax_app::Opener> {
+#[frb(ignore)]
+pub(crate) fn opener() -> Arc<dyn syncmax_app::Opener> {
     #[cfg(target_os = "android")]
     return Arc::new(crate::android::opener::AndroidOpener);
     #[cfg(not(target_os = "android"))]

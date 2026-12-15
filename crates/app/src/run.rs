@@ -141,6 +141,8 @@ impl App {
         self.start_daemon()?;
         let since = syncmax_daemon::folder::now();
         let mut calm_from: Option<Instant> = None;
+        // A peer that answered and then left is not "no answer".
+        let mut seen_link = false;
         let reason = loop {
             std::thread::sleep(POLL);
             let folders = self.folders()?;
@@ -158,8 +160,13 @@ impl App {
                 break Err("time budget ran out");
             }
             let any_link = folders.iter().any(|f| f.peers.iter().any(|p| p.connected));
+            seen_link |= any_link;
             if !any_link && started.elapsed() >= connect_wait {
-                break Err("no paired device answered");
+                break Err(if seen_link {
+                    "the paired devices went away before the sync was confirmed"
+                } else {
+                    "no paired device answered"
+                });
             }
         };
         Ok(SyncReport {

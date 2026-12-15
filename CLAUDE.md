@@ -73,3 +73,11 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   says "no upgrade" and does nothing), then reinstall the tools listed in
   `~/.cargo/.crates.toml` with `cargo install --locked name@version`.
   Git Bash here does not have `~/.cargo/bin` on PATH: export it first.
+- Two `flutter test` runs at once in `app/` share the generated test entry
+  point in `build/`: start the second only once the first prints its test
+  name (`app/e2e/run.sh` does this).
+- `adb shell` joins its arguments and the device shell splits them again:
+  send a command with its own quotes as one string,
+  `adb shell "run-as PKG sh -c 'a && b'"`.
+- WorkManager jobs survive `adb install -r`; uninstall first when a test
+  needs no job of an earlier install to fire.

@@ -13,7 +13,13 @@ lib/src/controller.dart app state for the UI; folder status wording
 lib/src/tray.dart       Windows notification-area icon and menu
 lib/src/ui/             setup, home (folders), pair a phone (QR), join with a code
 rust/src/api/app.rs     everything Dart may call
-integration_test/       pc_app_test.dart: the PC app end to end on Windows
+integration_test/       pc_app_test.dart: the PC app end to end on Windows;
+                        e2e_pc_test.dart, e2e_phone_test.dart: the halves of e2e/run.sh
+android/app/src/main/kotlin/  SafBridge (SAF calls), Native (JNI), SyncJobs
+                        (WorkManager), MainActivity (the host channel, debug self-test)
+rust/src/android/       JNI: JNI_OnLoad, SafOps over SafBridge, the folder opener,
+                        exports Kotlin calls (selftest, syncOnce)
+e2e/                    run.sh (PC and emulator end to end), grant.sh (SAF grant + self-test)
 ```
 
 Flutter is in `C:\Users\vaibh\dev\flutter`, not on PATH. In Git Bash:
@@ -41,3 +47,17 @@ After changing `rust/src/api/`, regenerate the bindings. FRB runs
 ```bash
 RUSTC_BOOTSTRAP=1 flutter_rust_bridge_codegen generate
 ```
+
+End to end with the Android emulator (M4 step 9): start the AVD
+`syncmax_spike_api34` on port 5560 (see `../CLAUDE.md`), quit any running
+Syncmax, then run in the background (10 to 20 minutes, logs in
+`../lab/.work/e2e/`):
+
+```bash
+bash e2e/run.sh
+```
+
+It builds both apps, grants the phone app `/sdcard/SyncmaxTest` through
+the real folder picker (and runs the SAF self-test there), pairs the two
+by the QR image, and checks a file each way, the last one through a
+WorkManager job with the phone's UI daemon stopped.

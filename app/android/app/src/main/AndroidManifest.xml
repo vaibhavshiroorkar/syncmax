@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sync talks to the PC over the network (debug builds add it anyway). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="syncmax"
         android:name="${applicationName}"

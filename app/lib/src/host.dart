@@ -9,6 +9,16 @@ import 'package:flutter/services.dart';
 
 import 'rust/api/app.dart' as rust;
 
+/// A failure the OS side explained in words meant for the user.
+class HostError implements Exception {
+  HostError(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 abstract class Host {
   /// The home folder for the Rust side.
   Future<String> homeDir();
@@ -67,7 +77,14 @@ class AndroidHost implements Host {
       (await _channel.invokeMethod<String>('homeDir'))!;
 
   @override
-  Future<String?> pickFolder() => _channel.invokeMethod<String>('pickTree');
+  Future<String?> pickFolder() async {
+    try {
+      return await _channel.invokeMethod<String>('pickTree');
+    } on PlatformException catch (e) {
+      // MainActivity explains a refused folder in words for the user.
+      throw HostError(e.message ?? e.code);
+    }
+  }
 
   @override
   Future<String> deviceName() async =>

@@ -16,6 +16,11 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    `app\build\windows\x64\runner\Release\syncmax.exe`, right-click the
    Syncmax tray icon (it may sit under the ^ overflow), check the two
    items, click Quit, and check the icon goes away.
+6. **M4 setup-time check**: a non-technical tester sets up phone and PC
+   sync in under 3 minutes (the M4 goal in plans/syncmax-plan.md). Needs a
+   tester, a real Android phone and your OK to install a debug build on
+   it. Also the first check of the camera QR scan and of a real phone's
+   SAF provider.
 
 ## M4: Windows tray app and Android app (in progress)
 
@@ -52,14 +57,41 @@ M4.
       once by the next scan (A: cost not measured).
       Left for step 8: a shared App per home, so the WorkManager job and
       the UI use one daemon.
-- [ ] 8. Android app: SAF picker, QR scan, WorkManager jobs.
-- [ ] 9. End to end: Windows app and emulator, both ways.
-- [ ] 10. Docs, D17; the 3-minute tester check listed as waiting.
+- [x] 8. Android app (`app/android/`, `app/rust/src/android/`): folders
+      from the SAF picker, kept as persistable grants; pairing by QR
+      (camera, image or paste); the daemon runs while the app is open;
+      WorkManager jobs call Rust over JNI with no Flutter engine (every
+      15 minutes with a network, and "sync now", expedited on Android 12+;
+      budget 8 minutes). One `App` per home per process
+      (`app/rust/src/shared.rs`), so the UI and a job share the daemon.
+      V: by the step 9 run. A: the camera scan (no real camera on the
+      emulator).
+- [x] 9. End to end, `app/e2e/run.sh` (V, passed 2026-12-15 14:35, log in
+      `lab/.work/e2e-run.log`): the Windows debug app and the API 34
+      emulator pair by the QR image in 2 s; a file goes PC to phone at
+      once and phone to PC in 30 s (the rescan; SAF has no watcher); with
+      the UI's daemon stopped a phone file stays put for 40 s, then a
+      WorkManager job syncs it in 2.1 s and logs "synced". Runs 1 to 5
+      failed on the script (adb quoting, a shared build entry point, the
+      PC half leaving before the job confirmed, a periodic job left from
+      an earlier install); fixed in run.sh. App fix found here:
+      `sync_once` now says "went away" instead of "no paired device
+      answered" when a peer answered and left.
+- [ ] 10. Docs. Done: D17 with the end-to-end facts; ARCHITECTURE
+      (Android row); SECURITY (rows 16 to 18); HANDBOOK (where it stands,
+      layout); app/README (e2e); the tester check is waiting (item 6
+      above). Left: read the M4 docs over once as a whole, then close M4
+      in the plan and here.
 
-State at the 2026-12-15 handoff: steps 1 to 5 committed, step 7 in part
-(above). The app crate's `sync_once` leaves a daemon the UI started
-running (`App::start`/`stop` record what the UI wants). Test AVD:
-`syncmax_spike_api34` on port 5560, stopped after the session.
+State at the 2026-12-15 handoff (after steps 8 and 9): everything above is
+committed and pushed. The test AVD `syncmax_spike_api34` (port 5560) is
+stopped. Follow-ups found in M4:
+- `.syncmax/stage` leftovers after a crash are never moved back or
+  wiped (A: rare; a crash between the two SAF calls of a move).
+- Measure the one extra hash per received file on SAF (D17 why 5).
+- A file made on the phone waits up to 30 s for the rescan while the app
+  is open; a SAF content observer could cut that (U: whether
+  externalstorage notifies on tree changes).
 
 ## M2: core engine, desktop to desktop (done, gaps below)
 
