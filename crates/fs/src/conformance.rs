@@ -19,7 +19,7 @@ pub const CHECKS: &[(&str, Check)] = &[
     ("walk sees user files only", walk_user_only),
     ("move to history and back", history_round_trip),
     ("rename in the same folder", same_folder_rename),
-    ("mtime round trips to the millisecond", mtime),
+    ("mtime round trips to the millisecond, where kept", mtime),
     ("only temp and history files can be removed", removals),
     ("clearing temp keeps history", clear_tmp),
     ("empty folders prune upwards", prune),
@@ -165,6 +165,14 @@ fn same_folder_rename(fs: &dyn Fs) -> Result<(), String> {
 fn mtime(fs: &dyn Fs) -> Result<(), String> {
     let t = 1_700_000_000_123_000_000; // whole milliseconds
     fs.set_mtime("keep.txt", t).map_err(io("set mtime"))?;
+    ensure(read(fs, "keep.txt")? == b"original", "set mtime changed content")?;
+    match fs.set_mtime("nope.txt", t) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        other => return Err(format!("set mtime of a missing file: {other:?}")),
+    }
+    if !fs.keeps_mtime() {
+        return Ok(());
+    }
     let got = fs.stat("keep.txt").map_err(io("stat"))?.map(|m| m.mtime);
     ensure(got == Some(t), &format!("mtime {got:?}, want {t}"))
 }

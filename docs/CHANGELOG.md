@@ -4,6 +4,16 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 step 7: Android folders through the Storage Access Framework.
+  `SafFs` (`crates/fs/src/saf/`) builds the never-lose-data file rules
+  from single SAF calls, so they are tested in `cargo test` against a fake
+  provider modelled on Android's; the Kotlin `SafBridge` and the JNI glue
+  in `app/rust/src/android/` make the real calls. The Fs conformance
+  suite passes 12 of 12 on the emulator through real SAF (V: 2026-12-15).
+  Fixed: a file whose last move failed stayed in `.syncmax/stage`; it now
+  goes back where it was. New: `Fs::keeps_mtime()`, false on SAF, where
+  MediaProvider refuses to set file times. `ci_local.sh` now clippies the
+  bridge crate for Android.
 - M4 step 6: the Windows tray app. The release build shows a tray icon
   whose tooltip says how syncing stands; closing the window hides it and
   the daemon keeps running; a click on the icon brings the window back

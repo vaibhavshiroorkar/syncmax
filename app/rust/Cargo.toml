@@ -17,6 +17,11 @@ syncmax-app.workspace = true
 flutter_rust_bridge = "=2.13.0"
 anyhow = "1"
 
+[target.'cfg(target_os = "android")'.dependencies]
+# 0.21: already in the lockfile through iroh's dependencies.
+jni = "0.21.1"
+syncmax-fs.workspace = true
+
 [lints.rust]
 # Generated bridge code and JNI exports need `no_mangle` and raw pointers;
 # the workspace's `unsafe_code = "deny"` cannot hold here.

@@ -1,0 +1,25 @@
+package dev.syncmax.syncmax
+
+import android.content.Context
+
+/**
+ * The Rust library, as Kotlin sees it. Dart loads the same library for the
+ * UI, but only `System.loadLibrary` runs its JNI_OnLoad, which Rust needs
+ * to call back into [SafBridge]. So [load] runs before anything touches a
+ * SAF folder: in the activity, and in background jobs.
+ */
+object Native {
+    @Volatile private var loaded = false
+
+    @Synchronized
+    fun load(ctx: Context) {
+        if (loaded) return
+        SafBridge.init(ctx)
+        System.loadLibrary("syncmax_bridge")
+        loaded = true
+    }
+
+    /** The Fs conformance suite on SAF, in a new folder inside `tree`. */
+    @JvmStatic
+    external fun selftest(tree: String): String
+}

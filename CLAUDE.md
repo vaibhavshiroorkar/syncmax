@@ -38,6 +38,15 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - Gradle cannot install Flutter's pinned NDK here ("Package ndk not found"
   from the Android CLI); pin `ndkVersion = "30.0.16248370"` in
   `android/app/build.gradle.kts`.
+- Git Bash rewrites Unix paths in `adb shell` arguments (`/sdcard` becomes
+  `C:/Program Files/Git/sdcard`). Run `export MSYS_NO_PATHCONV=1` first.
+- SAF self-test on the AVD (debug APK only): `adb shell am start -n
+  dev.syncmax.syncmax/.MainActivity --ez syncmax.selftest true --es
+  syncmax.selftest.start primary:SyncmaxTest` (make `/sdcard/SyncmaxTest`
+  first), tap "Use this folder" and "Allow" (`adb shell input tap`; find
+  them with `uiautomator dump`), then `adb logcat -s syncmax`.
+- `flutter build apk --debug` takes about 10 minutes from cold here
+  (cargokit builds the Rust core per ABI); run it in the background.
 - `emulator-5554` (AVD Medium_Phone_API_37.0) is not ours; leave it alone.
   For tests, start AVD `syncmax_spike_api34` headless on port 5560 and stop
   it with `adb -s emulator-5560 emu kill`.

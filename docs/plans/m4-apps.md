@@ -113,7 +113,7 @@ PENDING.
       unit tests; `ci_local.sh` covers the new crates and `flutter analyze`.
 - [x] 6. Windows tray app: tray icon and menu, close to tray, folder
       picker, status list, pairing screen with the QR.
-- [ ] 7. SafFs: the Fs conformance suite in `syncmax-fs`; Kotlin
+- [x] 7. SafFs: the Fs conformance suite in `syncmax-fs`; Kotlin
       `SafBridge` and the Rust JNI `Fs`; the suite passes on the emulator.
 - [ ] 8. Android app: SAF folder picker, QR scan (camera, image, paste),
       daemon while on screen, WorkManager jobs through JNI.

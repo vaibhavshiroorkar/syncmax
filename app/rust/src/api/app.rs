@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
-use syncmax_app::{App, Offer, StdOpener};
+use syncmax_app::{App, Offer};
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 #[frb(sync)]
@@ -80,7 +80,10 @@ pub fn open_app(home: String) -> Result<SyncmaxApp> {
 }
 
 fn opener() -> Arc<dyn syncmax_app::Opener> {
-    Arc::new(StdOpener)
+    #[cfg(target_os = "android")]
+    return Arc::new(crate::android::opener::AndroidOpener);
+    #[cfg(not(target_os = "android"))]
+    Arc::new(syncmax_app::StdOpener)
 }
 
 impl SyncmaxApp {

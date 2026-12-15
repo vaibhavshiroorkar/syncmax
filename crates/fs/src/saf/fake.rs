@@ -6,7 +6,7 @@
 //!   ("name (1).ext"), and swap characters FAT refuses for `_`;
 //! - a move keeps the name and fails if the target folder has it;
 //! - deleting a folder deletes everything in it;
-//! - mtimes are whole milliseconds.
+//! - mtimes are whole milliseconds, and cannot be set (MediaProvider).
 //!
 //! `before_move` runs just before each move, to play a race: another app
 //! writing a file at the worst moment.
@@ -14,8 +14,6 @@
 use std::collections::BTreeMap;
 use std::io::{self, Cursor};
 use std::sync::{Arc, Mutex};
-
-use syncmax_types::Mtime;
 
 use super::{Node, SafOps, join, split};
 use crate::{ReadSeek, TempFile};
@@ -220,13 +218,6 @@ impl SafOps for FakeSaf {
             })),
             _ => Err(missing(path)),
         }
-    }
-
-    fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()> {
-        let mut t = self.t();
-        let n = t.nodes.get_mut(path).ok_or_else(|| missing(path))?;
-        n.2 = mtime.div_euclid(1_000_000);
-        Ok(())
     }
 }
 

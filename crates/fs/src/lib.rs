@@ -68,7 +68,16 @@ pub trait Fs {
     /// Move a file. Fails with `AlreadyExists` if `to` exists; never replaces.
     /// Creates missing parent directories of `to`.
     fn rename_noreplace(&self, from: &str, to: &str) -> io::Result<()>;
+    /// Set a file's modification time. Where [`Fs::keeps_mtime`] is false
+    /// this only checks the file exists: the file keeps the time it was
+    /// written, and the next scan re-reads it once and records that time
+    /// locally (engine scan, `set_file_mtime`), with no new version.
     fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()>;
+    /// False where the platform will not let Syncmax set mtimes (Android
+    /// SAF: MediaProvider refuses it, V on the API 34 emulator, 2026-12-15).
+    fn keeps_mtime(&self) -> bool {
+        true
+    }
     /// Remove a temp or history file. Refuses any other path.
     fn remove_owned(&self, path: &str) -> io::Result<()>;
     /// Remove every temp file (start-up clean-up after a crash).
@@ -129,6 +138,9 @@ impl<T: Fs + ?Sized> Fs for Box<T> {
     }
     fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()> {
         (**self).set_mtime(path, mtime)
+    }
+    fn keeps_mtime(&self) -> bool {
+        (**self).keeps_mtime()
     }
     fn remove_owned(&self, path: &str) -> io::Result<()> {
         (**self).remove_owned(path)

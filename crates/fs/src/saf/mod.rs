@@ -72,7 +72,6 @@ pub trait SafOps: Send + Sync {
     fn open_read(&self, path: &str) -> io::Result<Box<dyn ReadSeek>>;
     /// Open an existing file to write at offsets; does not truncate.
     fn open_write(&self, path: &str) -> io::Result<Box<dyn TempFile>>;
-    fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()>;
 }
 
 pub struct SafFs<O> {
@@ -195,9 +194,17 @@ impl<O: SafOps> Fs for SafFs<O> {
         self.move_noreplace(from, to)
     }
 
-    fn set_mtime(&self, path: &str, mtime: Mtime) -> io::Result<()> {
-        check_rel(path)?;
-        self.ops.set_mtime(path, mtime)
+    fn set_mtime(&self, path: &str, _mtime: Mtime) -> io::Result<()> {
+        // MediaProvider refuses to set times on a file the storage provider
+        // made (keeps_mtime). Still fail for a missing file, as elsewhere.
+        match self.stat(path)? {
+            Some(_) => Ok(()),
+            None => Err(not_found(path)),
+        }
+    }
+
+    fn keeps_mtime(&self) -> bool {
+        false
     }
 
     fn remove_owned(&self, path: &str) -> io::Result<()> {

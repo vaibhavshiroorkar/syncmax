@@ -38,15 +38,20 @@ M4.
       right-click menu ("Open Syncmax", "Quit Syncmax (stops syncing)")
       and that Quit ends the process. Claude's desktop access to Explorer
       allows left clicks only, so it cannot open the menu.
-- [ ] 7. SafFs and the Fs conformance suite, on the emulator. Done: the
-      suite (`crates/fs/src/conformance.rs`) passes on StdFs and MemFs (V:
-      `cargo test -p syncmax-fs`). Written, never compiled: the Kotlin side,
-      `app/android/.../SafBridge.kt`; its staging rename leaves the file in
-      `.syncmax/stage` if the final move fails (fix: move it back). Left:
-      Rust SafFs over JNI in `app/rust/src/android/` (jni crate, android
-      target only), a shared App per home so the WorkManager job and the
-      UI use one daemon, FRB `fs_selftest(location)` running the suite, run
-      it on the AVD.
+- [x] 7. SafFs on Android. The rules (no replace, undo a changed name,
+      stage and put back, safe prune) are in Rust, `crates/fs/src/saf/`,
+      over single provider calls (`SafOps`); the Kotlin `SafBridge` makes
+      those calls, and `app/rust/src/android/` joins the two over JNI.
+      V: the conformance suite passes 12 of 12 on the AVD
+      `syncmax_spike_api34` through real SAF (5.4 s, debug build,
+      2026-12-15, logcat), and on a fake provider in `cargo test`. The
+      staging gap is fixed: a failed last move puts the file back
+      (regression tests failed first on the draft logic). Found on the
+      emulator: MediaProvider refuses to set mtimes on SAF files, so
+      `Fs::keeps_mtime()` is false there and a received file is re-hashed
+      once by the next scan (A: cost not measured).
+      Left for step 8: a shared App per home, so the WorkManager job and
+      the UI use one daemon.
 - [ ] 8. Android app: SAF picker, QR scan, WorkManager jobs.
 - [ ] 9. End to end: Windows app and emulator, both ways.
 - [ ] 10. Docs, D17; the 3-minute tester check listed as waiting.

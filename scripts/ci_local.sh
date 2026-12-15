@@ -28,6 +28,18 @@ if [ -z "$FLUTTER" ]; then
 fi
 (cd app && "$FLUTTER" analyze && "$FLUTTER" test)
 
+step "app/rust: clippy for Android (the JNI code is Android-only)"
+# The C code in rusqlite, ring and blake3 needs the NDK's clang for this
+# target. Fail loudly if the NDK is not where CLAUDE.md says.
+NDK_BIN="${LOCALAPPDATA:-}/Android/Sdk/ndk/30.0.16248370/toolchains/llvm/prebuilt/windows-x86_64/bin"
+if [ ! -d "$NDK_BIN" ]; then
+  echo "Android NDK 30.0.16248370 not found at $NDK_BIN" >&2
+  exit 1
+fi
+CC_x86_64_linux_android="$NDK_BIN/x86_64-linux-android24-clang.cmd" \
+AR_x86_64_linux_android="$NDK_BIN/llvm-ar.exe" \
+  cargo clippy -p syncmax_bridge --locked --target x86_64-linux-android -- -D warnings
+
 for crate in spikes/chunker spikes/storage spikes/frb_hello/rust spikes/ios_fileprovider/core; do
   step "$crate: fmt, clippy, test"
   cargo fmt --manifest-path "$crate/Cargo.toml" --check
