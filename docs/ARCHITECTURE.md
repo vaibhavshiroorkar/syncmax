@@ -193,7 +193,8 @@ no server code. That is what lets it run on Google Drive or a USB stick.
     logs/<device-id>/<first>-<last>.log   change log segments, encrypted and signed
     snapshots/<device-id>/<seq>.snap      compacted state, written now and then
     packs/<xx>/<random-id>.pack           many encrypted chunks plus an encrypted index
-    leases/gc.lease                       who may garbage-collect, with an expiry
+    gc/<device-id>.cond                   packs this device's GC condemned, and since when
+    leases/<device-id>.lease              advisory GC lease, one per device
 ```
 
 - **Each device writes only its own files.** Two devices never write the same
@@ -202,11 +203,11 @@ no server code. That is what lets it run on Google Drive or a USB stick.
   bench showed per-file overhead dominates cloud sync of many small files
   (see [research/hands-on.md](research/hands-on.md)); packs cut requests by
   roughly the pack size divided by the average file size.
-- **Garbage collection**: mark and sweep with a lease and a 7-day grace period,
-  so a device that was offline for a week never finds its chunks gone. The
-  lease is the one object several devices write, and some servers ignore
-  create-only writes (V, D12); how it stays safe there is open for M3
-  ([PENDING.md](PENDING.md)).
+- **Garbage collection**: mark, condemn, and delete after a 7-day grace
+  period, so a device that was offline for a week never finds its chunks
+  gone. The rules are safe for any number of devices running GC at once,
+  so no object is shared and no conditional write is needed (some servers
+  ignore them, V, D12); a per-device lease only saves work (D18).
 - **Providers**: through OpenDAL (V): S3-compatible (R2, B2, MinIO), WebDAV
   (Nextcloud, most NAS boxes), Google Drive, OneDrive, Dropbox, SFTP, plus a
   local or USB folder. Per-provider rate limits and quirks get their own tests

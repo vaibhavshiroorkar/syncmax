@@ -104,7 +104,7 @@ Each step ends with tests passing and a commit. Ticked here and in
 PENDING as they land.
 
 - [x] 1. This plan; steps in PENDING.
-- [ ] 2. GC design settled: D18 written (rules, lease, bounds, the
+- [x] 2. GC design settled: D18 written (rules, lease, bounds, the
       proof sketch), before any GC code.
 - [ ] 3. `syncmax-store` base: `Store` trait, `MemStore` with faults,
       `OpenDalStore`; crypto (sealed chunks, sealed and signed segments);

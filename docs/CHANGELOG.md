@@ -4,6 +4,10 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 2: D18 settles the GC lease question from D12. GC follows rules
+  that are safe for any number of devices running it at once, under
+  stated bounds (grace G > commit window W + 2 x list staleness S); the
+  lease only saves work. No GC code yet: the simulator test comes first.
 - M3 step 1: the cloud peer build plan,
   [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md), with its steps in
   PENDING.

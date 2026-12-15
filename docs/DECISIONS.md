@@ -9,6 +9,97 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-16 D18: Cloud GC is safe without a lock; the lease only saves work
+
+**Question** (PENDING, from D12): the cloud peer's GC needs a lease, the
+one object several devices write, and rclone's WebDAV server ignores
+create-only writes (V, D12). How does GC stay safe on such storage?
+
+**Criteria (weight)**: never deletes a chunk that a committed log entry
+references, on any storage that offers only list, get, put and delete
+(must); safety does not rest on device clocks agreeing beyond a stated
+bound (must); two devices running GC at once waste little (medium);
+the simulator can check it with every fault it injects (must).
+
+| Option | Safe on dumb storage | Needs | Cost |
+|---|---|---|---|
+| (a) One `gc.lease` written create-only, GC only where a probe shows the server refuses a second create (D12) | Only where the probe passes; not on rclone's WebDAV (V, D12) | A conditional write the server enforces | No GC at all on some targets: space grows forever there |
+| (b) Per-device lease files, write, wait, list again, the earliest wins (restic's lock files (A)) | Only if lists are fresh within the wait and the earliest-wins rule holds; a stale list or a long pause lets two hold it | Bounded list staleness and pauses | Exclusion is a guess; any slip is data loss |
+| **(c) GC rules that are safe for any number of runners, plus (b) as an advisory lease** | Yes, under the bounds below; exclusion is not needed for safety | Bounded list staleness S, commit window W, grace G > W + 2S | Two runners at once may both condemn and then both withdraw: wasted work, never loss |
+
+**Decided**: (c).
+
+**Bounds** (settings; defaults in brackets): G, the grace period [7 days];
+W, a writer's commit window [1 day]; S, list staleness plus clock skew
+between devices [1 hour]. G > W + 2S must hold; the store refuses to run
+GC otherwise. S for Google Drive and OneDrive is U until the real runs.
+
+**Objects**: packs are immutable and get a random id, so a new upload is
+always a new object. Each device writes only its own log segments, its
+own condemnation record `gc/<device>.cond` and its own lease file.
+
+**Writer rules**:
+- W1. Reuse a chunk already in the store only if it sits in a pack that is
+  listed, recorded in some log, and condemned in no condemnation record
+  read in the writer's last refresh. Otherwise upload it again.
+- W2. Write the packs, read each back, then write the log segment that
+  records them and the entries, and read it back. The segment counts as
+  committed once read back. If it cannot be committed within W of the
+  refresh that W1 used (or of its packs' writes), drop the batch and redo
+  it from a new refresh.
+
+**GC rules** (one run by runner R):
+- G1. Mark: read every device's log. If any chain has a gap or a segment
+  that fails its signature or decryption, delete nothing in this run.
+- G2. Removable: pack P is removable if every live chunk in P (live: named
+  by a non-deleted entry in some device's latest log state) is also in
+  another listed pack Q that is recorded in a log and condemned by nobody,
+  counting R's own decisions made so far in this run. Packs are taken in
+  a fixed order. Orphan packs (in no log) hold no known live chunk, so
+  they are removable.
+- G3. Condemn removable packs not yet condemned; withdraw packs that are no
+  longer removable. Write R's record, read it back; a new condemnation's
+  time is the moment of that read-back.
+- G4. Delete P only if P has been in R's record for at least G and is
+  removable in this run's fresh mark.
+- G5. R takes its own condemnation times from its local state, never from
+  reading its record back: a stale read could bring back a condemnation R
+  had withdrawn.
+- C1 (log compaction, M3 step 7): a device deletes its log segments that a
+  snapshot covers only once the snapshot has been readable for S.
+
+**Why it is safe** (sketch; the simulator checks it, M3 step 5): say R
+deletes P at time t, and chunk c in P is named by a committed entry.
+- If the entry was committed before t - S, R's mark sees it (G1), so c is
+  live and has a copy in a pack Q that R saw condemned by nobody (G2).
+  Another runner can delete Q only after its condemnation of Q has
+  existed for G. Had that condemnation existed before t - S, R would have
+  seen it. So Q lives until after t - S + G > t + S, and whoever deletes Q
+  then must in turn find c in another uncondemned pack.
+- If the entry was committed after t - S, its writer refreshed after
+  t - S - W (W2). R condemned P before t - G, so the condemnation was
+  visible from t - G + S, which is before that refresh because G > W + 2S.
+  The writer saw P condemned and relied on another pack, or uploaded c
+  again (W1). The same argument then covers that pack.
+- Two runners cannot each delete the pack the other relied on: each victim
+  was condemned at least G before its deletion, which every runner sees.
+
+**Lease, advisory**: a runner lists `leases/`; if another device's lease is
+unexpired, it skips this run. Otherwise it writes its own, waits, lists
+again, and backs off if an unexpired lease with an earlier server time (ties:
+smaller device id) is there. It deletes its lease after the run. A slip in
+any of this only means two runners at once, which the rules above make
+safe. No call depends on a conditional write, so the D12 probe is not
+needed for GC.
+
+**Cost**: a chunk that GC has condemned is uploaded again rather than
+reused (W1), and space comes back G after it became garbage.
+
+**Would change if**: a provider's lists are stale for longer than S can
+cover (then S grows, and with it G), or a simulator seed finds I6 broken.
+
+---
+
 ## 2026-12-15 D17: M4 apps: daemon in the app, SAF rules in Rust, WorkManager over JNI
 
 **Decided** (plan and labels in [plans/m4-apps.md](plans/m4-apps.md)):

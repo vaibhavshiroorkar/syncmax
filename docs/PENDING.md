@@ -31,7 +31,7 @@ chunk a device still needs, across many seeds; the real-provider check is
 listed as waiting on the user; the docs say what is verified.
 
 - [x] 1. Plan; steps here.
-- [ ] 2. GC design settled (D18) before any GC code.
+- [x] 2. GC design settled (D18) before any GC code.
 - [ ] 3. `syncmax-store` base: Store trait, MemStore with faults,
       OpenDalStore, crypto, pack and segment formats.
 - [ ] 4. CloudPeer upload and download, SQLite cache.
@@ -160,12 +160,9 @@ instances on one machine, and (c) matters from M3.
 
 ## Open design questions
 
-- **GC lease without create-only writes** (for M3, from D12): rclone's WebDAV
-  server let a second create-only write replace the first, so two devices
-  could both hold `leases/gc.lease`. Options to weigh: per-device lease files
-  plus a read-back check after a wait, as restic does with lock files (A);
-  or probe the target at setup and allow GC only on targets that pass. Needs
-  a simulator test before it touches the GC rules (never-lose-data).
+- None open. The GC lease question (from D12) is settled by D18: GC is
+  safe without a lock, and the lease only saves work. The simulator test
+  comes before the GC code (M3 steps 5 and 6).
 
 ## Chunker follow-ups (suggestions, not started)
 
