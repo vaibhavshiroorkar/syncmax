@@ -22,6 +22,26 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    it. Also the first check of the camera QR scan and of a real phone's
    SAF provider.
 
+## M3: cloud peer (in progress, started 2026-12-16)
+
+Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two
+devices that are never online together converge through the local WebDAV
+and S3 stand-ins and a local folder; the simulator shows GC never deletes a
+chunk a device still needs, across many seeds; the real-provider check is
+listed as waiting on the user; the docs say what is verified.
+
+- [x] 1. Plan; steps here.
+- [ ] 2. GC design settled (D18) before any GC code.
+- [ ] 3. `syncmax-store` base: Store trait, MemStore with faults,
+      OpenDalStore, crypto, pack and segment formats.
+- [ ] 4. CloudPeer upload and download, SQLite cache.
+- [ ] 5. Simulator: cloud world, faults, I6, GC tests written first.
+- [ ] 6. GC and the advisory lease; long seed run.
+- [ ] 7. Log compaction (snapshots).
+- [ ] 8. Daemon and CLI; end-to-end on a local folder.
+- [ ] 9. rclone WebDAV and S3 stand-ins; bench scenario if it fits.
+- [ ] 10. Real providers ready; docs.
+
 ## M4: Windows tray app and Android app (done 2026-12-15)
 
 Plan and outcome: [plans/m4-apps.md](plans/m4-apps.md); finished steps are

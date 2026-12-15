@@ -4,6 +4,9 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 1: the cloud peer build plan,
+  [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md), with its steps in
+  PENDING.
 - Shell scripts and git hooks now check out with LF endings
   (`.gitattributes`), so `ci_local.sh` and the pre-push hook work on a
   fresh Windows clone (V: a clone before the fix had CRLF scripts, after
