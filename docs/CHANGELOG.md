@@ -24,6 +24,11 @@ Finished work, grouped by version, newest first.
 - The spike crates have their own `[workspace]` table, so
   `scripts/ci_local.sh` also passes in a worktree under
   `.claude/worktrees/`.
+- `scripts/ci_local.sh` unsets git's repo variables first. Under the
+  pre-push hook in a worktree, Flutter read this repo as its SDK, failed
+  with "0.0.0-unknown" and overwrote the SDK's version file (repaired
+  2026-12-16). CLAUDE.md says how to repair it, and how to push over
+  HTTPS, since GitHub closed an SSH push during the 10-minute hook.
 
 ## 0.2.0 (2026-12-15)
 
