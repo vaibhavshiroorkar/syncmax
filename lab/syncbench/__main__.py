@@ -42,12 +42,24 @@ def run_tool(cls: type[SyncTool], spec: DatasetSpec) -> dict:
         tool.start(proxy.port)
         outcomes: list[dict] = []
         for step in Run(tool, proxy, spec).all():
-            log.info("%s | %s | %.1fs | %d bytes (tool counted %s) | converged=%s correct=%s %s",
-                     cls.name, step.scenario, step.seconds, step.wire_bytes, step.tool_bytes,
-                     step.converged, step.correct, step.error)
+            log.info(
+                "%s | %s | %.1fs | %d bytes (tool counted %s) | converged=%s correct=%s %s",
+                cls.name,
+                step.scenario,
+                step.seconds,
+                step.wire_bytes,
+                step.tool_bytes,
+                step.converged,
+                step.correct,
+                step.error,
+            )
             outcomes.append(step.to_dict())
-        result = {"tool": cls.name, "version": tool.version(), "setup": cls.setup_note,
-                  "outcomes": outcomes}
+        result = {
+            "tool": cls.name,
+            "version": tool.version(),
+            "setup": cls.setup_note,
+            "outcomes": outcomes,
+        }
         if isinstance(proxy, UdpCountingProxy):
             result["proxy_dropped_datagrams"] = proxy.dropped
         return result
@@ -57,22 +69,35 @@ def run_tool(cls: type[SyncTool], spec: DatasetSpec) -> dict:
 
 
 def to_markdown(report: dict) -> str:
-    lines = [f"# Sync bench results, {report['date']}", "",
-             f"Machine: {report['machine']}. Dataset: {report['spec']}.", ""]
+    lines = [
+        f"# Sync bench results, {report['date']}",
+        "",
+        f"Machine: {report['machine']}. Dataset: {report['spec']}.",
+        "",
+    ]
     for result in report["results"]:
-        lines += [f"## {result['tool']} ({result['version']})", "", result["setup"], "",
-                  "| Scenario | Seconds | Wire bytes | Converged | Correct | Detail |",
-                  "|---|---|---|---|---|---|"]
+        lines += [
+            f"## {result['tool']} ({result['version']})",
+            "",
+            result["setup"],
+            "",
+            "| Scenario | Seconds | Wire bytes | Converged | Correct | Detail |",
+            "|---|---|---|---|---|---|",
+        ]
         for o in result["outcomes"]:
             detail = o["detail"] + (f". Error: {o['error']}" if o["error"] else "")
             if o.get("tool_bytes") is not None and o["tool_bytes"] != o["wire_bytes"]:
                 detail += f". The tool itself counted {o['tool_bytes']:,} bytes"
             if o.get("lead_seconds"):
-                detail += (f". Window opened before the change; {o['lead_seconds']} s of it was "
-                           "harness work, during which the tool already ran")
-            lines.append(f"| {o['scenario']} | {o['seconds']} | {o['wire_bytes']:,} | "
-                         f"{'yes' if o['converged'] else 'no'} | "
-                         f"{'yes' if o['correct'] else 'no'} | {detail} |")
+                detail += (
+                    f". Window opened before the change; {o['lead_seconds']} s of it was "
+                    "harness work, during which the tool already ran"
+                )
+            lines.append(
+                f"| {o['scenario']} | {o['seconds']} | {o['wire_bytes']:,} | "
+                f"{'yes' if o['converged'] else 'no'} | "
+                f"{'yes' if o['correct'] else 'no'} | {detail} |"
+            )
         lines.append("")
     return "\n".join(lines)
 
@@ -81,8 +106,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--quick", action="store_true", help="small dataset for a smoke run")
     parser.add_argument("--tools", default=",".join(TOOLS), help="comma-separated tool names")
-    parser.add_argument("--label", default="",
-                        help="file name suffix, so a one-tool run keeps the day's full run")
+    parser.add_argument(
+        "--label", default="", help="file name suffix, so a one-tool run keeps the day's full run"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 

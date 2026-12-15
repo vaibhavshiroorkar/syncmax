@@ -97,17 +97,33 @@ class Run:
         seconds = time.perf_counter() - window.start
         after = self.tool.counted_bytes()
         counted = None if window.counted is None or after is None else after - window.counted
-        return Timing(seconds, self.proxy.take(), error, counted,
-                      round(lead, 2) if self.tool.live else None)
+        return Timing(
+            seconds, self.proxy.take(), error, counted, round(lead, 2) if self.tool.live else None
+        )
 
-    def _finish(self, name: str, expected: dict[str, str] | None, detail: str,
-                timing: Timing, correct: bool | None = None) -> Outcome:
+    def _finish(
+        self,
+        name: str,
+        expected: dict[str, str] | None,
+        detail: str,
+        timing: Timing,
+        correct: bool | None = None,
+    ) -> Outcome:
         sa, sb = snapshot(self.tool.a), snapshot(self.tool.b)
         converged = sa == sb
         if correct is None:
             correct = converged and sa == expected
-        return Outcome(name, round(timing.seconds, 2), timing.wire, converged, correct, detail,
-                       timing.error, timing.counted, timing.lead)
+        return Outcome(
+            name,
+            round(timing.seconds, 2),
+            timing.wire,
+            converged,
+            correct,
+            detail,
+            timing.error,
+            timing.counted,
+            timing.lead,
+        )
 
     def _docs(self) -> list[str]:
         return sorted(p for p in snapshot(self.tool.a) if p.startswith("docs/"))
@@ -125,8 +141,12 @@ class Run:
             os.rename(top, self.tool.a / top.name)
         stage.rmdir()
         timing = self._sync(window)
-        return self._finish("1 first sync", expected,
-                            f"{len(expected)} files, {total / MiB:.1f} MiB of data", timing)
+        return self._finish(
+            "1 first sync",
+            expected,
+            f"{len(expected)} files, {total / MiB:.1f} MiB of data",
+            timing,
+        )
 
     def small_edit(self) -> Outcome:
         big = self.tool.a / "big" / "video.bin"
@@ -142,8 +162,12 @@ class Run:
         os.rename(self.tool.a / "big", self.tool.a / "big-renamed")
         expected = snapshot(self.tool.a)
         timing = self._sync(window)
-        return self._finish("3 rename folder", expected,
-                            f"folder holding the {self.spec.big_file_mib} MiB file renamed", timing)
+        return self._finish(
+            "3 rename folder",
+            expected,
+            f"folder holding the {self.spec.big_file_mib} MiB file renamed",
+            timing,
+        )
 
     def delete(self) -> Outcome:
         victims = self._docs()[::10][:100]
@@ -156,9 +180,13 @@ class Run:
         expected = snapshot(self.tool.a)
         timing = self._sync(window)
         recoverable = find_contents([self.tool.work], wanted)
-        return self._finish("4 delete files", expected,
-                            f"{len(recoverable)}/{len(victims)} deleted files still recoverable "
-                            "with default settings", timing)
+        return self._finish(
+            "4 delete files",
+            expected,
+            f"{len(recoverable)}/{len(victims)} deleted files still recoverable "
+            "with default settings",
+            timing,
+        )
 
     def conflict(self) -> Outcome:
         rel = self._docs()[1]
@@ -177,12 +205,15 @@ class Run:
         stem = Path(rel).stem
         names = sorted(Path(p).name for p in sa if stem in p)
         lost = [s for s in versions if s not in kept_a and s not in kept_b]
-        detail = (f"both devices edited {Path(rel).name} while apart. Versions on a: {kept_a}, "
-                  f"on b: {kept_b}. Files on a: {names}")
+        detail = (
+            f"both devices edited {Path(rel).name} while apart. Versions on a: {kept_a}, "
+            f"on b: {kept_b}. Files on a: {names}"
+        )
         if getattr(self.tool, "skipped_last_run", False):
             detail += ". Tool skipped the conflict and left it for the user"
-        outcome = self._finish("5 conflicting edits", None, detail, timing,
-                               correct=not lost and sa == sb)
+        outcome = self._finish(
+            "5 conflicting edits", None, detail, timing, correct=not lost and sa == sb
+        )
         if sa != sb:
             self._resolve_by_hand(sa, sb)
         return outcome
@@ -214,14 +245,23 @@ class Run:
             expected.pop(rel)
         self.tool.go_online()
         timing = self._sync()
-        return self._finish("6 offline device returns", expected,
-                            "a added 100 and edited 10 files, b edited 5 and deleted 5 "
-                            "while apart", timing)
+        return self._finish(
+            "6 offline device returns",
+            expected,
+            "a added 100 and edited 10 files, b edited 5 and deleted 5 while apart",
+            timing,
+        )
 
     def all(self) -> Iterator[Outcome]:
         """Yield each outcome as soon as its scenario ends, so progress shows live."""
-        steps = [self.initial, self.small_edit, self.rename, self.delete, self.conflict,
-                 self.offline]
+        steps = [
+            self.initial,
+            self.small_edit,
+            self.rename,
+            self.delete,
+            self.conflict,
+            self.offline,
+        ]
         for step in steps:
             yield step()
 

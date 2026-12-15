@@ -147,15 +147,6 @@ instances on one machine, and (c) matters from M3.
   or probe the target at setup and allow GC only on targets that pass. Needs
   a simulator test before it touches the GC rules (never-lose-data).
 
-## Repo hygiene (suggestions, not started)
-
-- Add `.gitattributes` with `*.sh text eol=lf` and `.githooks/* text eol=lf`:
-  git warns it will check out `scripts/ci_local.sh`, `.githooks/pre-push`,
-  `spikes/storage/run-local.sh` and cargokit's scripts in `spikes/frb_hello`
-  with CRLF endings on this machine (`core.autocrlf` is true), which breaks
-  bash. The pre-push hook fails on a fresh clone until this lands. Needs your
-  OK, since it changes how git treats files.
-
 ## Chunker follow-ups (suggestions, not started)
 
 - Trim the worst-case edit cost at 32 KiB (196 KB, near the 200 KB target):

@@ -53,13 +53,19 @@ class Syncmax(SyncTool):
 
     def start(self, proxy_port: int) -> None:
         for side in "ab":
-            out = run_checked(self._cmd(side, "init", "--name", side, "--listen",
-                                        f"127.0.0.1:{self.listen[side]}"))
+            out = run_checked(
+                self._cmd(
+                    side, "init", "--name", side, "--listen", f"127.0.0.1:{self.listen[side]}"
+                )
+            )
             self.ids[side] = out.split()[1]
         run_checked(self._cmd("a", "folder", "add", str(self.a), "--name", "bench"))
         listener = subprocess.Popen(
             self._cmd("b", "pair", "listen", "--path", str(self.b)),
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
         )
         code = listener.stdout.readline().strip()
         if not code.startswith("syncmax:"):
@@ -88,7 +94,9 @@ class Syncmax(SyncTool):
         log = (self.work / f"syncmax-{side}.log").open("a", encoding="utf-8")
         self.procs[side] = subprocess.Popen(
             self._cmd(side, "run", "--stop-on-stdin-close"),
-            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+            stdin=subprocess.PIPE,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
 
     def _status(self, side: str) -> dict | None:
@@ -103,8 +111,9 @@ class Syncmax(SyncTool):
     def _linked(self) -> bool:
         for side, other in (("a", "b"), ("b", "a")):
             s = self._status(side)
-            if s is None or not any(p["device"] == self.ids[other] and p["connected"]
-                                    for p in s["peers"]):
+            if s is None or not any(
+                p["device"] == self.ids[other] and p["connected"] for p in s["peers"]
+            ):
                 return False
         return True
 
@@ -112,9 +121,13 @@ class Syncmax(SyncTool):
         sa, sb = self._status("a"), self._status("b")
         if sa is None or sb is None:
             return False
-        return (self._linked() and sa["idle"] and sb["idle"]
-                and sa["state_hash"] == sb["state_hash"]
-                and all(p["caught_up"] for s in (sa, sb) for p in s["peers"]))
+        return (
+            self._linked()
+            and sa["idle"]
+            and sb["idle"]
+            and sa["state_hash"] == sb["state_hash"]
+            and all(p["caught_up"] for s in (sa, sb) for p in s["peers"])
+        )
 
     def _check_alive(self) -> None:
         for side, proc in self.procs.items():

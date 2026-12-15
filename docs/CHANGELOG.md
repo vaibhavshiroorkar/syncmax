@@ -4,6 +4,12 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Shell scripts and git hooks now check out with LF endings
+  (`.gitattributes`), so `ci_local.sh` and the pre-push hook work on a
+  fresh Windows clone (V: a clone before the fix had CRLF scripts, after
+  it LF). The lab code is formatted with `ruff format`, and `ci_local.sh`
+  now checks the format.
+
 ## 0.2.0 (2026-12-15)
 
 First app build, for testing: the Windows tray app and an Android APK

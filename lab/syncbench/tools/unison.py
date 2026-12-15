@@ -43,26 +43,52 @@ class Unison(SyncTool):
     def _env(self, role: str) -> dict[str, str]:
         state = self.work / f"unison-{role}"
         state.mkdir(exist_ok=True)
-        return {**os.environ, "UNISON": str(state), "HOME": str(self.work),
-                "USERPROFILE": str(self.work)}
+        return {
+            **os.environ,
+            "UNISON": str(state),
+            "HOME": str(self.work),
+            "USERPROFILE": str(self.work),
+        }
 
     def start(self, proxy_port: int) -> None:
         log = (self.work / "unison-server.log").open("a", encoding="utf-8")
         self.server = subprocess.Popen(
             ["unison", "-socket", str(self._port), "-listen", "127.0.0.1"],
-            stdout=log, stderr=subprocess.STDOUT, cwd=self.work, env=self._env("server"),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            cwd=self.work,
+            env=self._env("server"),
         )
         wait_for_port(self._port)
         self.remote_root = f"socket://127.0.0.1:{proxy_port}/{self.b.as_posix()}"
 
     def sync(self) -> None:
-        cmd = ["unison", str(self.a), self.remote_root, "-batch", "-auto", "-times",
-               "-perms", "0", "-confirmbigdel=false", "-ui", "text"]
-        result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
-                                errors="replace", env=self._env("client"), timeout=900,
-                                check=False)
+        cmd = [
+            "unison",
+            str(self.a),
+            self.remote_root,
+            "-batch",
+            "-auto",
+            "-times",
+            "-perms",
+            "0",
+            "-confirmbigdel=false",
+            "-ui",
+            "text",
+        ]
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=self._env("client"),
+            timeout=900,
+            check=False,
+        )
         (self.work / "unison-client.log").open("a", encoding="utf-8").write(
-            result.stdout + result.stderr)
+            result.stdout + result.stderr
+        )
         self.skipped_last_run = result.returncode == _SKIPPED
         if result.returncode not in (0, _SKIPPED):
             raise SyncError(f"unison exited {result.returncode}: {result.stderr[-800:]}")

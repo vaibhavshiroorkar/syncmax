@@ -42,7 +42,8 @@ class RcloneBisync(SyncTool):
         log = (self.work / "rclone-serve.log").open("a", encoding="utf-8")
         self.server = subprocess.Popen(
             ["rclone", "serve", "webdav", str(self.cloud), "--addr", f"127.0.0.1:{self._port}"],
-            stdout=log, stderr=subprocess.STDOUT,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
         wait_for_port(self._port)
         self.remote = f":webdav,url='http://127.0.0.1:{proxy_port}',vendor=rclone:"
@@ -53,8 +54,15 @@ class RcloneBisync(SyncTool):
 
     def _bisync(self, side: str) -> None:
         local = self.a if side == "a" else self.b
-        cmd = ["rclone", "bisync", str(local), self.remote,
-               "--workdir", str(self.work / f"bisync-state-{side}"), "-v"]
+        cmd = [
+            "rclone",
+            "bisync",
+            str(local),
+            self.remote,
+            "--workdir",
+            str(self.work / f"bisync-state-{side}"),
+            "-v",
+        ]
         if self.needs_resync[side]:
             cmd.append("--resync")
         out = run_checked(cmd)

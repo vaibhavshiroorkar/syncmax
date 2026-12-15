@@ -95,8 +95,14 @@ def kill_tree(proc: subprocess.Popen) -> None:
 
 def run_checked(cmd: list[str], env: dict[str, str] | None = None, timeout: float = 600) -> str:
     result = subprocess.run(
-        cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-        env=env, timeout=timeout, check=False,
+        cmd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=timeout,
+        check=False,
     )
     if result.returncode != 0:
         raise SyncError(f"{cmd[0]} exited {result.returncode}: {result.stderr[-800:]}")

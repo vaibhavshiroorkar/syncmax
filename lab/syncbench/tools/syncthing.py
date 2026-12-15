@@ -67,18 +67,38 @@ class Syncthing(SyncTool):
             self._patch_config(side)
             self.ids[side] = run_checked(["syncthing", "device-id", f"--home={home}"]).strip()
             self._launch(side)
-        self._post("a", "/rest/config/devices", {
-            "deviceID": self.ids["b"], "name": "b", "addresses": [f"tcp://127.0.0.1:{proxy_port}"],
-        })
-        self._post("b", "/rest/config/devices", {
-            "deviceID": self.ids["a"], "name": "a", "addresses": ["dynamic"],
-        })
+        self._post(
+            "a",
+            "/rest/config/devices",
+            {
+                "deviceID": self.ids["b"],
+                "name": "b",
+                "addresses": [f"tcp://127.0.0.1:{proxy_port}"],
+            },
+        )
+        self._post(
+            "b",
+            "/rest/config/devices",
+            {
+                "deviceID": self.ids["a"],
+                "name": "a",
+                "addresses": ["dynamic"],
+            },
+        )
         for side, path in (("a", self.a), ("b", self.b)):
-            self._post(side, "/rest/config/folders", {
-                "id": FOLDER_ID, "label": FOLDER_ID, "path": str(path), "type": "sendreceive",
-                "devices": [{"deviceID": self.ids["a"]}, {"deviceID": self.ids["b"]}],
-                "rescanIntervalS": 3600, "fsWatcherEnabled": False,
-            })
+            self._post(
+                side,
+                "/rest/config/folders",
+                {
+                    "id": FOLDER_ID,
+                    "label": FOLDER_ID,
+                    "path": str(path),
+                    "type": "sendreceive",
+                    "devices": [{"deviceID": self.ids["a"]}, {"deviceID": self.ids["b"]}],
+                    "rescanIntervalS": 3600,
+                    "fsWatcherEnabled": False,
+                },
+            )
         self._wait_connected()
 
     def sync(self, timeout: float = 900) -> None:
@@ -99,10 +119,10 @@ class Syncthing(SyncTool):
     def _scan_in_background(self, side: str) -> None:
         """POST /rest/db/scan blocks until the scan ends, which can take minutes on
         a cold disk. Fire it from a thread; sync() judges progress by polling."""
+
         def scan() -> None:
             try:
-                self._request(side, f"/rest/db/scan?folder={FOLDER_ID}", "POST", None,
-                              timeout=900)
+                self._request(side, f"/rest/db/scan?folder={FOLDER_ID}", "POST", None, timeout=900)
             except OSError as exc:
                 log.warning("syncthing %s scan request failed: %s", side, exc)
 
@@ -140,10 +160,20 @@ class Syncthing(SyncTool):
     def _launch(self, side: str) -> None:
         log = (self.work / f"syncthing-{side}.log").open("a", encoding="utf-8")
         self.procs[side] = subprocess.Popen(
-            ["syncthing", "serve", f"--home={self.homes[side]}", "--no-browser", "--no-restart",
-             "--no-upgrade", f"--gui-address=http://127.0.0.1:{self.gui[side]}",
-             f"--gui-apikey={self.apikey}", "--log-file=-"],
-            stdout=log, stderr=subprocess.STDOUT, env=self.env,
+            [
+                "syncthing",
+                "serve",
+                f"--home={self.homes[side]}",
+                "--no-browser",
+                "--no-restart",
+                "--no-upgrade",
+                f"--gui-address=http://127.0.0.1:{self.gui[side]}",
+                f"--gui-apikey={self.apikey}",
+                "--log-file=-",
+            ],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            env=self.env,
         )
         wait_for_port(self.gui[side])
         deadline = time.monotonic() + 30
@@ -184,11 +214,14 @@ class Syncthing(SyncTool):
                 return False
         return True
 
-    def _request(self, side: str, path: str, method: str, body: object | None,
-                 timeout: float = 30) -> object:
+    def _request(
+        self, side: str, path: str, method: str, body: object | None, timeout: float = 30
+    ) -> object:
         data = None if body is None else json.dumps(body).encode("utf-8")
         req = urllib.request.Request(
-            f"http://127.0.0.1:{self.gui[side]}{path}", data=data, method=method,
+            f"http://127.0.0.1:{self.gui[side]}{path}",
+            data=data,
+            method=method,
             headers={"X-API-Key": self.apikey, "Content-Type": "application/json"},
         )
         with urllib.request.urlopen(req, timeout=timeout) as resp:
