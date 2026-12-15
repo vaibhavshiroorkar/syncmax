@@ -1,0 +1,30 @@
+[package]
+name = "syncmax-store"
+description = "Cloud peer: encrypted packs and signed logs on any storage, through OpenDAL"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["opendal"]
+# Real storage through OpenDAL. The simulator builds without it.
+opendal = ["dep:opendal", "dep:tokio"]
+
+[dependencies]
+syncmax-types.workspace = true
+syncmax-chunker.workspace = true
+syncmax-crypto.workspace = true
+syncmax-engine.workspace = true
+blake3.workspace = true
+prost.workspace = true
+rand.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+chacha20poly1305 = "0.11.0"
+opendal = { version = "0.60.0", optional = true, features = ["services-fs", "services-webdav", "services-s3", "services-gdrive", "services-onedrive"] }
+tokio = { version = "1.54", optional = true, features = ["rt", "time"] }
+
+[lints]
+workspace = true

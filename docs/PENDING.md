@@ -32,7 +32,7 @@ listed as waiting on the user; the docs say what is verified.
 
 - [x] 1. Plan; steps here.
 - [x] 2. GC design settled (D18) before any GC code.
-- [ ] 3. `syncmax-store` base: Store trait, MemStore with faults,
+- [x] 3. `syncmax-store` base: Store trait, MemStore with faults,
       OpenDalStore, crypto, pack and segment formats.
 - [ ] 4. CloudPeer upload and download, SQLite cache.
 - [ ] 5. Simulator: cloud world, faults, I6, GC tests written first.

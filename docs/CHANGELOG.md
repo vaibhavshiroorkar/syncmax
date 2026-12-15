@@ -4,6 +4,14 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 3: new crate `syncmax-store`. A five-call `Store` trait (list,
+  get, get a range, put, delete; no conditional write); `MemStore` for the
+  simulator with lost writes, stale lists, transient errors and crash
+  points; `OpenDalStore` over OpenDAL 0.60; chunks sealed with
+  XChaCha20-Poly1305 under a data key derived from the folder key; packs
+  with their own sealed index; log segments sealed, signed and chained.
+  Decode tests cover tampered, truncated, moved and forged objects (V:
+  `cargo test -p syncmax-store`, 10 tests).
 - M3 step 2: D18 settles the GC lease question from D12. GC follows rules
   that are safe for any number of devices running it at once, under
   stated bounds (grace G > commit window W + 2 x list staleness S); the

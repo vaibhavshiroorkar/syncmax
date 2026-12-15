@@ -106,7 +106,7 @@ PENDING as they land.
 - [x] 1. This plan; steps in PENDING.
 - [x] 2. GC design settled: D18 written (rules, lease, bounds, the
       proof sketch), before any GC code.
-- [ ] 3. `syncmax-store` base: `Store` trait, `MemStore` with faults,
+- [x] 3. `syncmax-store` base: `Store` trait, `MemStore` with faults,
       `OpenDalStore`; crypto (sealed chunks, sealed and signed segments);
       pack and segment formats with decode tests, including tampered and
       truncated input.
