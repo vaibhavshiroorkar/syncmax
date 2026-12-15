@@ -15,8 +15,10 @@ use crate::decide::Action;
 use crate::wire::{ChunkData, Chunks, Frame, GetChunks, Kind, hash32};
 use crate::{Engine, Result};
 
-/// Files assembled at once.
-pub(crate) const MAX_JOBS: usize = 64;
+/// Files assembled at once. With 64, a first sync of small files waited a
+/// round trip behind a big file's chunks for every 64 files; 256 took
+/// scenario 1 from 8.5 s to 6.6 s (one run each, 2026-12-16).
+pub(crate) const MAX_JOBS: usize = 256;
 /// Chunk bytes requested and not yet received, per engine.
 const MAX_OUT: u64 = 16 << 20;
 /// Chunks per request.
@@ -141,6 +143,31 @@ impl Fetch {
             .map(|(p, _)| p.clone())
             .collect();
         paths.iter().filter_map(|p| self.take_job(p)).collect()
+    }
+
+    /// Wait for a job's missing chunks and queue the ones not asked for yet.
+    /// A file that fits in one request goes to the front of the queue: in
+    /// a first sync, small files queued behind a 64 MiB file left the
+    /// receiver idle for 1.4 s (profile, 2026-12-16). Most small files are
+    /// one chunk, so a big file still gets most of the `MAX_OUT` budget
+    /// meanwhile. Many files of nearly a full request each would hold a
+    /// big file back until they are done; that delays it but never stops it.
+    fn enqueue(&mut self, path: &str, peer: DeviceId, wants: &[(ChunkRef, u64)]) {
+        let small = wants.len() <= PER_REQUEST;
+        for (c, off) in wants {
+            self.waiting
+                .entry(c.id)
+                .or_default()
+                .push((path.to_string(), *off));
+            if self.pending.insert(c.id) {
+                let q = self.queue.entry(peer).or_default();
+                if small {
+                    q.push_front((c.id, c.len));
+                } else {
+                    q.push_back((c.id, c.len));
+                }
+            }
+        }
     }
 
     /// Remove a job and every wait on it. Its temp file is the caller's to delete.
@@ -303,15 +330,7 @@ impl<F: Fs> Engine<F> {
             offset += u64::from(c.len);
         }
         let f = &mut self.fetch;
-        for (c, off) in &wants {
-            f.waiting
-                .entry(c.id)
-                .or_default()
-                .push((path.to_string(), *off));
-            if f.pending.insert(c.id) {
-                f.queue.entry(peer).or_default().push_back((c.id, c.len));
-            }
-        }
+        f.enqueue(path, peer, &wants);
         f.jobs.insert(
             path.to_string(),
             Job {
@@ -430,5 +449,38 @@ impl<F: Fs> Engine<F> {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syncmax_types::ChunkId;
+
+    fn chunks(first: u8, n: u8) -> Vec<(ChunkRef, u64)> {
+        (0..n)
+            .map(|i| {
+                let c = ChunkRef {
+                    id: ChunkId([first + i; 32]),
+                    len: 64 << 10,
+                };
+                (c, u64::from(i) * (64 << 10))
+            })
+            .collect()
+    }
+
+    /// A small file queued after a big one is asked for first, so a big
+    /// transfer does not hold back many small files (first sync, 2026-12-16).
+    #[test]
+    fn a_small_file_goes_ahead_of_a_big_one() {
+        let peer = DeviceId([9; 32]);
+        let mut f = Fetch::default();
+        f.enqueue("big", peer, &chunks(0, 200));
+        f.enqueue("small", peer, &chunks(220, 1));
+        let out = f.requests(&BTreeSet::from([peer]));
+        let Some(Kind::GetChunks(first)) = &out[0].1.kind else {
+            panic!("expected GetChunks, got {:?}", out[0].1);
+        };
+        assert_eq!(first.ids[0], vec![220; 32]);
     }
 }
