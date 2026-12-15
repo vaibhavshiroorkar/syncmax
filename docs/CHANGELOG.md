@@ -4,6 +4,27 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- First sync meets its target: bench scenario 1 at 7.26, 5.68 and 5.91 s
+  (median 5.91 s) against 10.4 s; v0.2.0 gave 10.08 s in the same
+  sitting (V, `lab/results/2026-12-16-syncmax*.md`). Measured first,
+  stage by stage (`lab/results/2026-12-16-first-sync-profile.md`); fsync
+  was not the main cost (D18). Four changes on the receive path:
+  - The Windows case-twin query has a `COLLATE NOCASE` index, and the
+    executor no longer re-decides queued needs while every job slot is
+    taken (2.5 s of a first sync).
+  - New files are placed in batches through `Fs::place_temps`, each still
+    by rule 1, on 4 threads in `StdFs`, with one index commit per batch.
+    `TempFile` is now `Any`.
+  - A small file's chunks are requested before a big file's.
+  - 256 files are assembled at once (was 64).
+  Tests: the case-twin query plan, small files first, a `place_temps`
+  conformance check on every Fs, and a simulator test that crashes the
+  receiver at every call of a first-sync batch. Simulator seeds 0 to
+  1999: 0 failed. The other five scenarios still meet their targets.
+- The spike crates have their own `[workspace]` table, so
+  `scripts/ci_local.sh` also passes in a worktree under
+  `.claude/worktrees/`.
+
 ## 0.2.0 (2026-12-15)
 
 First app build, for testing: the Windows tray app and an Android APK

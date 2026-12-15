@@ -156,6 +156,7 @@ device B receives the entry
      then fastest connected peers in parallel, then cloud packs
   -> write temp file in the same folder, fsync, verify hash
   -> stash the replaced version in history, then atomic rename over the target
+     (new files finish in batches: placed several at once, one index commit, D18)
 ```
 
 ## Never lose a file

@@ -94,7 +94,7 @@ These fill gaps in ARCHITECTURE or depart from it. Each one is in
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| fsync per file on Windows is slow | First sync misses 10.4 s | Measure; batch index commits; fsync in parallel threads if needed |
+| fsync per file on Windows is slow | First sync misses 10.4 s | Measure; batch index commits; fsync in parallel threads if needed. Measured 2026-12-16: fsync was a small part; see D18 |
 | The Python UDP proxy limits throughput or drops packets | Bench times reflect the proxy, not Syncmax | Large socket buffers; compare with an unproxied run and record both |
 | iroh opens a direct path that skips the proxy | Wire bytes undercounted | Cross-check with iroh's counters (choice 8) |
 | Engine bug loses data | Breaks the core promise | Simulator invariants before engine code; audit file system flags any destructive write |
@@ -211,7 +211,7 @@ result. Tick a box only when its check passed.
 
       | Scenario | Target | Result | Status |
       |---|---|---|---|
-      | 1 first sync | under 10.4 s | 14.18 s | missed |
+      | 1 first sync | under 10.4 s | 14.18 s | missed; met 2026-12-16 (D18) |
       | 2 4 KiB edit | under 200 KB | 42,111 B | met |
       | 3 rename | under 50 KB | 426 B | met |
       | 4 deletes | 100 of 100 recoverable | 100/100 | met |
@@ -221,6 +221,10 @@ result. Tick a box only when its check passed.
       Scenario 1: a first scan of the same dataset takes 0.58 s (V, `syncmax
       scan`, 2026-12-14), so about 13.6 s go to fetching and applying on b.
       Which part of that is slow is not measured (U); PENDING has the item.
+      Fixed 2026-12-16 (D18): 5.91 s median of three runs (V,
+      `lab/results/2026-12-16-syncmax*.md`). The suspect below, per-file
+      fsync, was 0.9 s of b's 9.3 s busy; the stages are in
+      `lab/results/2026-12-16-first-sync-profile.md`.
       Changes from the plan:
       - The daemon syncs on its own when a file changes, so the harness
         opens the timed window before the change for "live" tools; before
