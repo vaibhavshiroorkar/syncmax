@@ -4,6 +4,11 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M4 closed: the Windows tray app and the Android app pair by QR and sync
+  a folder both ways on the emulator (V: `app/e2e/run.sh`, 2026-12-15).
+  Step 10 docs: D17, ARCHITECTURE, SECURITY rows 16 to 18, HANDBOOK, the
+  app README and the M4 outcome in its plan. The app's version is now
+  0.1.0, in step with the workspace (it had Flutter's default 1.0.0).
 - M4 step 9: an end-to-end test, `app/e2e/run.sh`. The Windows app and
   the Android emulator pair by the QR image and sync a file each way, the
   last one through a WorkManager job with the phone's UI closed (V:

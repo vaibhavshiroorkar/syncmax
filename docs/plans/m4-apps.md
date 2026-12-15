@@ -120,5 +120,14 @@ PENDING.
 - [x] 9. End to end: the Windows app and the emulator pair by QR and sync
       a file each way, once through a WorkManager job; script in
       `app/e2e/`.
-- [ ] 10. Docs: DECISIONS D17, ARCHITECTURE, SECURITY, HANDBOOK, CHANGELOG;
+- [x] 10. Docs: DECISIONS D17, ARCHITECTURE, SECURITY, HANDBOOK, CHANGELOG;
       the 3-minute tester check listed as waiting.
+
+## Outcome (2026-12-15)
+
+M4's done-when is met on the emulator: the Windows app and the AVD
+`syncmax_spike_api34` pair by QR and sync a file both ways, once through
+a WorkManager job (V: `app/e2e/run.sh` passed at 14:35). Two checks wait
+on the user (PENDING items 5 and 6): the tray's right-click menu, and the
+3-minute setup by a non-technical tester on a real phone. Not covered: the
+camera scan, a real phone's SAF provider, two machines on a real network.

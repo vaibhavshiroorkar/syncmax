@@ -19,9 +19,10 @@ online together and the storage never sees your files.
 **Where it stands** (2026-12-15): research, the bench and the plan are
 done (v0.1.0). M2 built the Rust core: the sync engine, iroh networking,
 the `syncmax` command and its daemon, with the simulator checking the
-never-lose-data rules (D15). M4 builds the apps: a Windows tray app and an
+never-lose-data rules (D15). M4 built the apps: a Windows tray app and an
 Android app that pair by QR and sync a folder, the phone through SAF and
-WorkManager jobs (D17). What is verified and what waits is in
+WorkManager jobs (D17). That is verified on the Android emulator; a real
+phone and a tester check wait on the user. What is verified and what waits is in
 [PENDING.md](PENDING.md); M3 (cloud peer) and parts of M1 wait on
 accounts, devices or the user's OK.
 
