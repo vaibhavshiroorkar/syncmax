@@ -8,7 +8,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rand::Rng;
 use syncmax_types::Mtime;
 
-use crate::{FileMeta, Fs, MARKER, META_DIR, ReadSeek, TMP_DIR, TempFile, is_owned, names, refuse};
+use crate::{
+    FileMeta, Fs, MARKER, META_DIR, ReadSeek, TMP_DIR, TempFile, check_rel, is_owned, refuse,
+};
 
 pub struct StdFs {
     root: PathBuf,
@@ -26,11 +28,7 @@ impl StdFs {
     /// Absolute path for a folder-relative one. Every path goes through
     /// here, so an unsafe one can never reach the OS.
     fn abs(&self, rel: &str) -> io::Result<PathBuf> {
-        let meta = rel == META_DIR || rel.starts_with(concat!(".syncmax", "/"));
-        if !meta {
-            names::check_safe(rel)
-                .map_err(|p| io::Error::new(io::ErrorKind::InvalidInput, format!("{rel}: {p}")))?;
-        }
+        check_rel(rel)?;
         if cfg!(windows) && rel.contains(['\\', ':']) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,

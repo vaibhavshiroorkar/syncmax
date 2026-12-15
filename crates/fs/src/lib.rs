@@ -16,6 +16,7 @@
 pub mod conformance;
 mod mem;
 pub mod names;
+pub mod saf;
 mod std_fs;
 
 use std::io::{self, Read, Seek};
@@ -81,6 +82,18 @@ pub trait Fs {
 pub fn is_owned(path: &str) -> bool {
     path.starts_with(concat!(".syncmax/tmp", "/"))
         || path.starts_with(concat!(".syncmax/history", "/"))
+}
+
+/// Refuse a user path that could escape the folder or that no device can
+/// store (`..`, empty parts, and the like). Paths under `.syncmax/` are
+/// Syncmax's own and are not checked.
+pub(crate) fn check_rel(rel: &str) -> io::Result<()> {
+    let meta = rel == META_DIR || rel.starts_with(concat!(".syncmax", "/"));
+    if meta {
+        return Ok(());
+    }
+    names::check_safe(rel)
+        .map_err(|p| io::Error::new(io::ErrorKind::InvalidInput, format!("{rel}: {p}")))
 }
 
 fn refuse(path: &str) -> io::Error {
