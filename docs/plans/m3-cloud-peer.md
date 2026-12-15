@@ -110,7 +110,7 @@ PENDING as they land.
       `OpenDalStore`; crypto (sealed chunks, sealed and signed segments);
       pack and segment formats with decode tests, including tampered and
       truncated input.
-- [ ] 4. `CloudPeer` upload and download (no GC yet): the SQLite cache,
+- [x] 4. `CloudPeer` upload and download (no GC yet): the SQLite cache,
       the frame state machine, read-back after every put. Unit tests with
       an engine on `MemFs` and a `MemStore`.
 - [ ] 5. Simulator: a cloud in the world, devices that are never online

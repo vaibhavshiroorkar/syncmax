@@ -4227,6 +4227,8 @@ dependencies = [
  "syncmax-chunker",
  "syncmax-crypto",
  "syncmax-engine",
+ "syncmax-fs",
+ "syncmax-index",
  "syncmax-types",
  "thiserror 2.0.21",
  "tokio",

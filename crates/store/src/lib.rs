@@ -4,18 +4,28 @@
 //!
 //! - [`store`]: the five-call `Store` trait; [`mem`] for the simulator,
 //!   `dal` (feature `opendal`) for real storage.
-//! - [`seal`], [`pack`], [`format`], [`layout`]: what goes into the store.
+//! - [`seal`], [`pack`], [`format`], [`layout`], [`segment`]: what goes
+//!   into the store.
+//! - [`peer`]: the [`CloudPeer`] the engine talks to, with its [`cache`];
+//!   uploads in `upload`, reading the store in `refresh`, GC in `gc`.
 
+pub mod cache;
 #[cfg(feature = "opendal")]
 pub mod dal;
 pub mod format;
+mod gc;
 pub mod layout;
 pub mod mem;
 pub mod pack;
+pub mod peer;
+mod refresh;
 pub mod seal;
 pub mod segment;
 pub mod store;
+mod upload;
 
+pub use cache::Cache;
 pub use mem::{Faults, MemStore};
+pub use peer::{CloudConfig, CloudPeer, CloudStatus, Error, Timing, peer_id};
 pub use seal::{Bad, DataKey};
 pub use store::{ObjMeta, Store, StoreError, StoreResult};

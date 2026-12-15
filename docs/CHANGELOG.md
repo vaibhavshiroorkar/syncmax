@@ -4,6 +4,15 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 4: the `CloudPeer`. Toward the engine it is one more peer that
+  speaks the existing frames, so the engine is unchanged; it uploads what
+  the engine announces (D18 W1 and W2: reuse only uncondemned chunks, read
+  back every pack and segment, commit within the window) and serves what
+  other devices wrote, from a SQLite cache of what it read. Two engines
+  that never run together converge through a `MemStore`, keep both sides
+  of a conflict, and the store holds no name or content in the clear; a
+  100-byte edit in a 900 KB file uploaded 94,229 bytes (V:
+  `crates/store/tests/two_devices.rs`, 2026-12-16).
 - M3 step 3: new crate `syncmax-store`. A five-call `Store` trait (list,
   get, get a range, put, delete; no conditional write); `MemStore` for the
   simulator with lost writes, stale lists, transient errors and crash

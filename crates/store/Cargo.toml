@@ -17,6 +17,7 @@ syncmax-types.workspace = true
 syncmax-chunker.workspace = true
 syncmax-crypto.workspace = true
 syncmax-engine.workspace = true
+syncmax-fs.workspace = true
 blake3.workspace = true
 prost.workspace = true
 rand.workspace = true
@@ -28,3 +29,6 @@ tokio = { version = "1.54", optional = true, features = ["rt", "time"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+syncmax-index.workspace = true
