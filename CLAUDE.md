@@ -81,3 +81,8 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   `adb shell "run-as PKG sh -c 'a && b'"`.
 - WorkManager jobs survive `adb install -r`; uninstall first when a test
   needs no job of an earlier install to fire.
+- The pre-push hook takes about 15 minutes, and GitHub drops the idle SSH
+  connection meanwhile: `git push` dies with exit 141 after "all local
+  checks passed". Push with keepalives:
+  `GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30" git push origin main`.
+  Do not edit files while the hook runs: it checks the working tree.
