@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS files (
 );
 CREATE INDEX IF NOT EXISTS files_seq ON files (seq);
 CREATE INDEX IF NOT EXISTS files_hash ON files (list_hash);
+-- For the Windows case-twin check (rule 7): `path = ? COLLATE NOCASE`.
+CREATE INDEX IF NOT EXISTS files_path_nocase ON files (path COLLATE NOCASE);
 
 CREATE TABLE IF NOT EXISTS file_chunks (
     owner INTEGER NOT NULL, idx INTEGER NOT NULL, id BLOB NOT NULL,

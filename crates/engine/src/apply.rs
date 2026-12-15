@@ -82,6 +82,12 @@ impl<F: Fs> Engine<F> {
             if self.fetch.jobs.contains_key(&path) {
                 continue;
             }
+            // Every job slot is taken: a need that may start a job waits for
+            // a free slot. Deciding the same needs again on every poll cost
+            // more than writing the files (first-sync profile, 2026-12-16).
+            if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted {
+                continue;
+            }
             if !need.entry.deleted
                 && self.cfg.windows_names
                 && let Some(why) = self.windows_problem(&path)?

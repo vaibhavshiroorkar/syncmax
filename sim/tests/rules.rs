@@ -266,6 +266,30 @@ fn crash_at_any_point_of_an_apply_recovers() {
     }
 }
 
+/// New files complete in batches (fsync, check and move, then one index
+/// commit). A crash at any call of such a batch must lose nothing and must
+/// leave no half-placed file behind once the world settles.
+#[test]
+fn crash_at_any_point_of_a_first_sync_batch_recovers() {
+    for after in 1..160 {
+        let mut w = world(2);
+        for i in 0..8u8 {
+            let dir = if i % 2 == 0 { "d1" } else { "d2/sub" };
+            w.write(
+                0,
+                &format!("{dir}/f{i}.txt"),
+                &noise(i, 100 + usize::from(i) * 50),
+            );
+        }
+        w.devices[1].fs.arm_crash(after);
+        w.settle(false);
+        settle(&mut w);
+        assert_eq!(files(&w, 0), files(&w, 1), "crash after {after}");
+        let problems = check::all(&w);
+        assert!(problems.is_empty(), "crash after {after}: {problems:#?}");
+    }
+}
+
 #[test]
 fn random_seeds_hold_the_invariants() {
     let params = syncmax_sim::Params {

@@ -65,6 +65,12 @@ fn file_row(row: &Row) -> Result<FileRow> {
     })
 }
 
+/// The executor asks this for every need it applies, so it must use the
+/// `files_path_nocase` index: a table scan per call cost 2 s of a 2,000-file
+/// first sync (2026-12-16).
+const CASE_TWIN: &str = "SELECT path FROM files WHERE path = ?1 COLLATE NOCASE AND path <> ?1
+    AND deleted = 0 LIMIT 1";
+
 impl Index {
     pub fn get_file(&self, path: &str) -> Result<Option<FileRow>> {
         let sql = format!("SELECT {FILE_COLS} FROM files WHERE path = ?1");
@@ -151,10 +157,7 @@ impl Index {
     /// A live path that differs from `path` only in ASCII case, if any.
     pub fn case_twin(&self, path: &str) -> Result<Option<String>> {
         self.conn()
-            .prepare_cached(
-                "SELECT path FROM files WHERE path = ?1 COLLATE NOCASE AND path <> ?1
-                   AND deleted = 0 LIMIT 1",
-            )?
+            .prepare_cached(CASE_TWIN)?
             .query_row([path], |r| r.get(0))
             .optional()
     }
@@ -207,5 +210,26 @@ impl Index {
             })
         })?;
         rows.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_twin_uses_an_index_not_a_table_scan() {
+        let ix = Index::open_memory("case_twin_plan").unwrap();
+        let sql = format!("EXPLAIN QUERY PLAN {CASE_TWIN}");
+        let mut stmt = ix.conn().prepare(&sql).unwrap();
+        let plan: Vec<String> = stmt
+            .query_map(["x"], |r| r.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<_>>()
+            .unwrap();
+        assert!(
+            plan.iter().any(|d| d.contains("files_path_nocase")),
+            "{plan:?}"
+        );
     }
 }
