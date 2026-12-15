@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-15)
+
+First app build, for testing: the Windows tray app and an Android APK
+(64-bit ARM), released on GitHub so Obtainium can install it. The APK is
+signed with this PC's debug key (A: fine for testing; a real signing key
+later means one uninstall).
+
 - M4 closed: the Windows tray app and the Android app pair by QR and sync
   a folder both ways on the emulator (V: `app/e2e/run.sh`, 2026-12-15).
   Step 10 docs: D17, ARCHITECTURE, SECURITY rows 16 to 18, HANDBOOK, the

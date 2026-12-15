@@ -34,6 +34,15 @@ Follow-ups found in M4 (suggestions, not started):
   is open; a SAF content observer could cut that (U: whether
   externalstorage notifies on tree changes).
 
+## Releases (suggestions, not started)
+
+- A real Android signing key. v0.2.0 is signed with this PC's debug key,
+  so only builds from this PC can update it; moving to a real key later
+  means one uninstall. The key must stay out of git (`.gitignore` covers
+  `*.key`; a `.jks` keystore needs adding).
+- A release workflow that builds and attaches the APK, so a release does
+  not depend on this PC. Costs Actions minutes on a private repo.
+
 ## M2: core engine, desktop to desktop (done, gaps below)
 
 Plan: [plans/m2-core-engine.md](plans/m2-core-engine.md). Done when: two
