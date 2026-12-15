@@ -1,0 +1,4 @@
+# Shell scripts and git hooks run under bash, which fails on CRLF endings.
+# core.autocrlf is true on the Windows dev machine, so pin them to LF.
+*.sh text eol=lf
+.githooks/* text eol=lf
