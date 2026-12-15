@@ -46,6 +46,9 @@ A countermeasure stays **assumed** until a test or review proves it.
 | 13 | Lost recovery phrase | Without it and without any device, data is gone. By design: no backdoor. The setup flow makes the user confirm they saved it | assumed | design |
 | 14 | Relay sees metadata (who talks to whom) | Accepted for relayed connections; LAN and direct connections skip the relay. M2 runs with relays off and no address lookup, so nothing outside the two devices sees a connection; devices must reach each other directly | unknown how much hole punching avoids it in practice | M2 relays off; accepted risk once on |
 | 15 | Someone reads the pairing code | The code works once: one attempt, right or wrong, then `pair listen` exits | assumed | M2 |
+| 16 | Someone photographs the QR on the PC screen | Same code as row 15, so the same one attempt; the page shows it only after the user asks, and closing the page cancels it | assumed | M4 |
+| 17 | Another Android app reads Syncmax's keys | The phone's home (device key, folder keys) is in the app's private `filesDir`, which other apps cannot read without root. Same gap as row 7: not in the Android Keystore yet | assumed | M4 gap |
+| 18 | The phone app reaches more files than the user chose | Folders come only from the system picker (SAF), one tree per folder; no storage permission is requested; only the phone's own storage provider is accepted | assumed | M4 |
 
 ## Before 1.0
 

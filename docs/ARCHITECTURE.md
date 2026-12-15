@@ -234,7 +234,7 @@ no server code. That is what lets it run on Google Drive or a USB stick.
 | Windows | Daemon as a per-user background process | Cloud Files API placeholders, like OneDrive (A) | First desktop target (the developer's machine) |
 | macOS | Login item daemon | File Provider extension (A) | Needs an Apple developer account to ship |
 | Linux | systemd user service | Full copies first; FUSE later | Flatpak and AppImage |
-| Android | WorkManager jobs, expedited on change; `dataSync` foreground service only for user-started big transfers, because Android 15 caps it at 6 h per 24 h (V) | DocumentsProvider, so Syncmax folders appear in the system file picker (A) | Use Storage Access Framework, not "all files access", to stay inside Play policy (A) |
+| Android | WorkManager jobs, expedited on change; `dataSync` foreground service only for user-started big transfers, because Android 15 caps it at 6 h per 24 h (V) | DocumentsProvider, so Syncmax folders appear in the system file picker (A) | Use Storage Access Framework, not "all files access", to stay inside Play policy (A). M4 built the jobs (no foreground service at all) and `SafFs`; SAF cannot set file times, so `Fs::keeps_mtime()` is false there (V, emulator, D17) |
 | iOS | No continuous background. BGProcessingTask while charging, background URLSession for uploads (A) | File Provider (replicated) extension; forum reports a ~20 MB memory cap in the extension (A, [forum](https://developer.apple.com/forums/thread/804378)) | The cloud peer matters most here: the phone uploads when iOS lets it, others pick up later |
 
 ## Quick send

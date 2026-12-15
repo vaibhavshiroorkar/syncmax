@@ -9,6 +9,71 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-15 D17: M4 apps: daemon in the app, SAF rules in Rust, WorkManager over JNI
+
+**Decided** (plan and labels in [plans/m4-apps.md](plans/m4-apps.md)):
+
+1. The daemon runs inside the app. The Windows tray app starts it at
+   launch and stops it at Quit; closing the window hides it to the tray.
+   The Android app runs it while on screen.
+2. One `App` per home in a process (`app/rust/src/shared.rs`). On Android
+   the UI (through flutter_rust_bridge) and a WorkManager job (through
+   JNI) share it, since an `App` holds the home lock.
+3. Background sync on Android is a WorkManager job that calls Rust over
+   JNI with no Flutter engine: every 15 minutes with a network, and a
+   "sync now" job, expedited from Android 12. A job stops when every
+   folder is idle and caught up, or after 8 minutes. No foreground
+   service, so Android 15's `dataSync` cap never applies.
+4. SAF folders go through `SafFs` (`crates/fs/src/saf/`). The Kotlin
+   `SafBridge` makes single provider calls; the rules are in Rust, where
+   `cargo test` reaches them with a fake provider. A move to another
+   folder under another name renames in a private folder (the temp
+   file's own, or one under `.syncmax/stage/`) and puts the file back if
+   a later step fails. An empty folder is moved aside and checked again
+   before the provider's recursive delete.
+5. `Fs::keeps_mtime()`: false on SAF, where MediaProvider refuses to set
+   file times. `set_mtime` there only checks the file exists; the next
+   scan re-hashes a received file once and keeps the disk's time locally,
+   with no new version.
+6. The phone dials and the PC listens; pairing is `syncmax/pair/2`, and
+   the QR holds the same text as the pasted code.
+
+**Why 2**: an `App` locks its home. A job that opened its own `App` while
+the UI had one would fail on the lock.
+
+**Why 4**: SAF has no rename that refuses to replace, and its provider
+changes names on its own (" (1)", FAT characters). The first draft put
+these rules in Kotlin, where no test reached them, and it left a file in
+the stage folder when the last move failed. In Rust the regression tests
+failed first on the draft logic (V, `crates/fs/src/saf/tests.rs`). The
+conformance suite passes 12 of 12 on real SAF on the API 34 emulator (V,
+2026-12-15, 5.4 s, debug build).
+
+**Why 5**: on the emulator, `futimens` on a SAF file descriptor failed with
+"Permission to access file ... is denied" from MediaProvider (V,
+2026-12-15). The file's owner is the storage provider, not the app.
+`scan.rs` already treats a changed mtime with unchanged content as local
+only (`set_file_mtime`, no seq bump), so no change goes out. The cost is
+one extra hash per received file (A: not measured).
+
+**Checked end to end** (V, `app/e2e/run.sh`, passed 2026-12-15 14:35, the
+Windows debug app and the API 34 emulator on the same PC; times from its
+log): the phone read the QR from a PNG of the PC's pairing page and paired
+in 2 s; a file went PC to phone at once and phone to PC in 30 s, the
+rescan interval, since SAF has no file watcher; with the UI's daemon
+stopped a new phone file stayed put for 40 s, then a WorkManager job
+synced it in 2.1 s and reported "synced". An earlier run showed the
+15-minute periodic job doing the same on its own (logcat, 14:32). Not
+checked: the camera scan (the emulator has no real camera), a real phone,
+and a network between two machines.
+
+**Would change if**: a phone's SAF provider moves a file onto an existing
+name instead of refusing (U: only the emulator's provider was checked;
+a real phone waits on the user), or WorkManager's 10-minute limit or
+quota proves too short for a first sync of a large folder (U).
+
+---
+
 ## 2026-12-14 D16: Bench for live tools: window before the change, two byte counts
 
 **Decided**: two changes to the D2 method, both made for the Syncmax

@@ -16,12 +16,14 @@ Devices sync directly. Any storage you already have (Drive, OneDrive, Dropbox,
 S3, a NAS) can join as an encrypted "cloud peer", so devices never need to be
 online together and the storage never sees your files.
 
-**Where it stands**: research, a benchmark of existing tools, and the plan are
-done (v0.1.0). M1 spikes (b) and (d) settled the chunk sizes and confirmed
-Flutter with Rust, and the local part of spike (c) checked OpenDAL (D11 to
-D13 in [DECISIONS.md](DECISIONS.md)). Spike (e) is built but not yet run
-on GitHub. No app code yet. Next: the other M1 spikes in
-[PENDING.md](PENDING.md); most wait on accounts, devices or installs.
+**Where it stands** (2026-12-15): research, the bench and the plan are
+done (v0.1.0). M2 built the Rust core: the sync engine, iroh networking,
+the `syncmax` command and its daemon, with the simulator checking the
+never-lose-data rules (D15). M4 builds the apps: a Windows tray app and an
+Android app that pair by QR and sync a folder, the phone through SAF and
+WorkManager jobs (D17). What is verified and what waits is in
+[PENDING.md](PENDING.md); M3 (cloud peer) and parts of M1 wait on
+accounts, devices or the user's OK.
 
 ## Read in this order
 
@@ -51,7 +53,8 @@ syncmax/
   crates/
     types/           ids, version vectors, entries, UTC time parts
     chunker/         FastCDC with keyed BLAKE3 ids, chunk-list splices
-    fs/              Fs trait, safe writes, name rules, MemFs for the simulator
+    fs/              Fs trait, safe writes, name rules, MemFs for the simulator,
+                     SafFs (Android SAF rules over single provider calls)
     index/           per-folder SQLite index
     engine/          sans-IO sync engine: frames in, frames out
     crypto/          device and folder keys, signed device records, SPAKE2 pairing
@@ -61,7 +64,9 @@ syncmax/
     app/             what the app calls: setup, folders, daemon in-process, pairing, status
   sim/               deterministic simulator, invariants and rule tests
   app/               Flutter app (Windows tray, Android) over crates/app; see app/README.md
-    rust/            the flutter_rust_bridge crate (a workspace member)
+    rust/            the flutter_rust_bridge crate (a workspace member); src/android/ is JNI
+    android/         Kotlin: SafBridge (SAF calls), WorkManager jobs, the host channel
+    e2e/             run.sh: Windows app and Android emulator pair by QR and sync
   lab/
     syncbench/       bench harness (Python, stdlib only)
       tree.py        seeded test data, snapshots, recovery search
