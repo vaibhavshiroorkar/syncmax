@@ -62,6 +62,14 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - In a worktree under `.claude/worktrees/`, cargo looks past an excluded
   crate to the main checkout's `Cargo.toml`. Each spike crate has its own
   `[workspace]` table for that; a new standalone crate needs one too.
+- `ci_local.sh` unsets git's repo variables (`GIT_DIR` and others) that
+  hooks export; without that, Flutter under the pre-push hook in a
+  worktree read this repo as its SDK. If Flutter ever says
+  "0.0.0-unknown", delete its `bin/cache/flutter.version.json` and run
+  `flutter --version` to rebuild it.
+- The pre-push hook takes about 10 minutes; GitHub closes an SSH push
+  that waits that long. Push over HTTPS with gh's token:
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/vaibhavshiroorkar/syncmax.git <branch>`.
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.
