@@ -23,9 +23,12 @@ never-lose-data rules (D15). Its first sync now meets the bench target
 (5.9 s median against 10.4 s, D19). M4 built the apps: a Windows tray app and an
 Android app that pair by QR and sync a folder, the phone through SAF and
 WorkManager jobs (D17). That is verified on the Android emulator; a real
-phone and a tester check wait on the user. What is verified and what waits is in
-[PENDING.md](PENDING.md); M3 (cloud peer) and parts of M1 wait on
-accounts, devices or the user's OK.
+phone and a tester check wait on the user. M3 added the cloud peer
+(D18, D20): any storage that can list, get, put and delete holds
+encrypted packs and signed logs, so two devices never online together
+still sync; verified on a disk folder and rclone's WebDAV and S3
+servers, with real providers waiting on test logins. What is verified
+and what waits is in [PENDING.md](PENDING.md).
 
 ## Read in this order
 
@@ -85,6 +88,7 @@ syncmax/
     frb_hello/       spike (d): Flutter app calling Rust on Windows and Android
     ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
   scripts/ci_local.sh  every local check; the pre-push hook runs it
+  scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
   .githooks/         git hooks (enable once per clone, see "Run and test")
   .github/workflows/ ios-spike.yml, manual, on a macOS runner
 ```

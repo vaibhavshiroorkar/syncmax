@@ -4,6 +4,17 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 step 10: real providers made ready (D20). An ignored test runs the
+  never-online-together scenario against each target named in
+  `SYNCMAX_CLOUD_TARGETS`, with `SYNCMAX_CLOUD_<NAME>_<OPTION>` per
+  OpenDAL option; secrets reach the daemon as `$VAR` options; it searches
+  every stored object for the file's name and content through OpenDAL
+  and deletes its run folder. `scripts/cloud_real.sh` loads the
+  gitignored `.env` (template `scripts/cloud-real.env.example`). V: the
+  test passed with rclone's S3 and WebDAV servers named as targets
+  (2026-12-16); real R2, WebDAV, Drive and OneDrive wait on the user's
+  logins (PENDING item 7). Docs: D20, ARCHITECTURE's cloud format,
+  SECURITY rows 1, 4 and 4b, the M3 plan's outcome.
 - App builds are public in `vaibhavshiroorkar/syncmax-releases`; v0.2.0's
   APK is there, byte for byte the one in the private release (V: same
   SHA-256, downloads without a login). `scripts/scan_apk.py` checks an APK

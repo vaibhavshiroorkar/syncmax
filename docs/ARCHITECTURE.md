@@ -188,15 +188,23 @@ The storage needs only list, get, put and delete. No locks, no atomic rename,
 no server code. That is what lets it run on Google Drive or a USB stick.
 
 ```
-<space-id>/
-  members/<device-id>/<n>.log            signed membership entries
+syncmax/v1/
   folders/<folder-id>/
-    logs/<device-id>/<first>-<last>.log   change log segments, encrypted and signed
-    snapshots/<device-id>/<seq>.snap      compacted state, written now and then
-    packs/<xx>/<random-id>.pack           many encrypted chunks plus an encrypted index
-    gc/<device-id>.cond                   packs this device's GC condemned, and since when
-    leases/<device-id>.lease              advisory GC lease, one per device
+    logs/<device-id>/<n>.seg     change log segment n (16 hex digits), sealed and signed
+    logs/<device-id>/<n>.snap    snapshot of that device's state at segment n
+    packs/<xx>/<random-id>.pack  many sealed chunks plus a sealed index
+    gc/<device-id>.cond          packs this device's GC condemned, and since when
+    leases/<device-id>.lease     advisory GC lease, one per device
+  members/<device-id>/<n>.log    signed membership entries (not built; M3 trusts
+                                 the device ids in the folder's config)
 ```
+
+Built in M3 as `crates/store` (D20). Each segment names the hash of the
+one before, so a store that drops, swaps or replays segments breaks the
+chain and readers stop there. Every 64 segments a device writes a
+snapshot and later deletes what it covers (D18 C1). In the daemon, one
+thread per folder and store runs a `CloudPeer`, which the engine sees as
+one more peer.
 
 - **Each device writes only its own files.** Two devices never write the same
   object, so there are no write races on dumb storage.

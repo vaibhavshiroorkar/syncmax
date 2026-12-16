@@ -2,7 +2,8 @@
 //! through a cloud store, through the real binary: a folder on local disk
 //! (OpenDAL `fs`), and rclone's WebDAV and S3 servers on loopback as
 //! stand-ins for real providers. The rclone tests skip, with a message,
-//! when rclone is not installed.
+//! when rclone is not installed. Real providers run the same scenario from
+//! an ignored test (`scripts/cloud_real.sh`).
 
 mod common;
 
@@ -13,17 +14,44 @@ use std::time::Duration;
 
 use common::{Daemon, files, files_in, free_port, noise, ok, paired, temp, wait_for};
 use serde_json::Value;
+use syncmax_store::Store;
+use syncmax_store::dal::OpenDalStore;
 
 /// Uploads through a loopback server in a debug build can take a while.
 const SLOW: Duration = Duration::from_secs(120);
 
 /// A store as `cloud add` takes it, plus the environment its `$VAR`
-/// options read, and the directory its objects end up in on this disk.
-struct StoreConf {
-    scheme: &'static str,
+/// options read, and where to read back what it holds.
+struct StoreConf<'a> {
+    scheme: String,
     opts: Vec<String>,
     env: Vec<(&'static str, String)>,
-    objects: PathBuf,
+    objects: Objects<'a>,
+}
+
+enum Objects<'a> {
+    /// A stand-in's directory on this disk: the raw files.
+    Dir(PathBuf),
+    /// A real provider, read through OpenDAL.
+    Store(&'a dyn Store),
+}
+
+impl Objects<'_> {
+    /// Every stored object: (path, bytes).
+    fn read(&self) -> Vec<(String, Vec<u8>)> {
+        match self {
+            Self::Dir(d) => files_in(d)
+                .into_iter()
+                .map(|p| (p.to_string_lossy().into_owned(), std::fs::read(&p).unwrap()))
+                .collect(),
+            Self::Store(s) => s
+                .list("")
+                .expect("list the store")
+                .into_iter()
+                .map(|m| (m.path.clone(), s.get(&m.path).expect("read an object")))
+                .collect(),
+        }
+    }
 }
 
 fn json_in(dir: &Path) -> Option<Value> {
@@ -64,7 +92,7 @@ fn never_together(tag: &str, store: StoreConf) {
     let tmp = temp(tag);
     let (home_a, home_b, dir_a, dir_b) = paired(&tmp);
     for home in [&home_a, &home_b] {
-        let mut args = vec!["cloud", "add", "cloud1", store.scheme];
+        let mut args = vec!["cloud", "add", "cloud1", store.scheme.as_str()];
         for o in &store.opts {
             args.extend(["--opt", o.as_str()]);
         }
@@ -98,12 +126,10 @@ fn never_together(tag: &str, store: StoreConf) {
     a.stop();
     assert!(!dir_a.join("sub/big.bin").exists(), "the delete reached a");
 
-    let stored = files_in(&store.objects);
-    assert!(stored.len() > 2, "objects in {}", store.objects.display());
-    for path in stored {
-        let bytes = std::fs::read(&path).unwrap();
+    let stored = store.objects.read();
+    assert!(stored.len() > 2, "{} objects in the store", stored.len());
+    for (name, bytes) in stored {
         let text = String::from_utf8_lossy(&bytes);
-        let name = path.to_string_lossy();
         assert!(!text.contains("secret-plan") && !name.contains("secret-plan"));
         assert!(!text.contains("NEVER SEE"), "content in the clear");
     }
@@ -116,10 +142,10 @@ fn homes_never_running_together_sync_through_a_disk_store() {
     never_together(
         "cloud-fs",
         StoreConf {
-            scheme: "fs",
+            scheme: "fs".into(),
             opts: vec![format!("root={}", objects.display())],
             env: Vec::new(),
-            objects: objects.clone(),
+            objects: Objects::Dir(objects.clone()),
         },
     );
     std::fs::remove_dir_all(&objects).unwrap();
@@ -192,7 +218,7 @@ fn homes_never_running_together_sync_through_rclone_webdav() {
     never_together(
         "cloud-dav",
         StoreConf {
-            scheme: "webdav",
+            scheme: "webdav".into(),
             opts: vec![
                 format!("endpoint=http://127.0.0.1:{port}"),
                 "username=test".into(),
@@ -200,7 +226,7 @@ fn homes_never_running_together_sync_through_rclone_webdav() {
                 "password=$SYNCMAX_TEST_DAV_PASS".into(),
             ],
             env: vec![("SYNCMAX_TEST_DAV_PASS", "local-only".into())],
-            objects: objects.clone(),
+            objects: Objects::Dir(objects.clone()),
         },
     );
     drop(_server);
@@ -232,7 +258,7 @@ fn homes_never_running_together_sync_through_rclone_s3() {
     never_together(
         "cloud-s3",
         StoreConf {
-            scheme: "s3",
+            scheme: "s3".into(),
             opts: vec![
                 format!("endpoint=http://127.0.0.1:{port}"),
                 "bucket=syncmax-test".into(),
@@ -243,9 +269,76 @@ fn homes_never_running_together_sync_through_rclone_s3() {
                 "disable_ec2_metadata=true".into(),
             ],
             env: vec![("SYNCMAX_TEST_S3_SECRET", "local-only-secret".into())],
-            objects,
+            objects: Objects::Dir(objects),
         },
     );
     drop(_server);
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// The options of real target NAME from `SYNCMAX_CLOUD_<NAME>_<OPTION>`
+/// variables, as (option, variable name), and its scheme.
+fn real_target(name: &str) -> (String, Vec<(String, String)>) {
+    let prefix = format!("SYNCMAX_CLOUD_{}_", name.to_uppercase());
+    let scheme = std::env::var(format!("{prefix}SCHEME"))
+        .unwrap_or_else(|_| panic!("{prefix}SCHEME is not set"));
+    let mut opts: Vec<(String, String)> = std::env::vars()
+        .filter_map(|(k, _)| {
+            let opt = k.strip_prefix(&prefix)?.to_lowercase();
+            (opt != "scheme").then_some((opt, k))
+        })
+        .collect();
+    opts.sort();
+    (scheme, opts)
+}
+
+/// Real providers (M3 step 10). `scripts/cloud_real.sh` loads the
+/// gitignored `.env` and runs this; `scripts/cloud-real.env.example`
+/// lists the variables. Each target runs in a fresh folder under its
+/// root, which is searched for names and content and deleted afterwards.
+#[test]
+#[ignore = "needs real provider logins: run scripts/cloud_real.sh"]
+fn homes_never_running_together_sync_through_real_stores() {
+    let targets = std::env::var("SYNCMAX_CLOUD_TARGETS")
+        .expect("SYNCMAX_CLOUD_TARGETS names the targets, such as \"r2 dav gdrive onedrive\"");
+    let run = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    for name in targets.split_whitespace() {
+        let (scheme, vars) = real_target(name);
+        let base = vars
+            .iter()
+            .find(|(k, _)| k == "root")
+            .map(|(_, var)| std::env::var(var).unwrap())
+            .unwrap_or_else(|| "/".into());
+        let root = format!("{}/syncmax-e2e-{run}/", base.trim_end_matches('/'));
+        // Secrets go to the daemon as `$VAR`, the way a user's config would.
+        let mut opts: Vec<String> = vars
+            .iter()
+            .filter(|(k, _)| k != "root")
+            .map(|(k, var)| format!("{k}=${var}"))
+            .collect();
+        opts.push(format!("root={root}"));
+        let resolved: Vec<(String, String)> = vars
+            .iter()
+            .filter(|(k, _)| k != "root")
+            .map(|(k, var)| (k.clone(), std::env::var(var).unwrap()))
+            .chain([("root".to_string(), root.clone())])
+            .collect();
+        let store = OpenDalStore::new(&scheme, resolved).expect("open the store");
+        eprintln!("cloud target {name} ({scheme}): {root}");
+        never_together(
+            &format!("cloud-real-{name}"),
+            StoreConf {
+                scheme: scheme.clone(),
+                opts,
+                env: Vec::new(),
+                objects: Objects::Store(&store),
+            },
+        );
+        for m in store.list("").expect("list the run folder") {
+            store.delete(&m.path).expect("delete a test object");
+        }
+    }
 }

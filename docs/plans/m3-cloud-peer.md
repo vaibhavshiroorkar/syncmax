@@ -44,7 +44,7 @@ device still needs.
 ## Design choices made here
 
 Each goes into [../DECISIONS.md](../DECISIONS.md) once built: the GC rules
-as D18, the rest as D19.
+as D18, the rest as D20 (D19 went to the first-sync fix).
 
 1. **A new crate, `syncmax-store`** (the name ARCHITECTURE gives). A
    blocking `Store` trait with five calls: list a prefix, get, get a range,
@@ -133,6 +133,27 @@ PENDING as they land.
       only Syncmax syncs with the two ends never online together, so
       there is nothing to compare (A: rclone bisync could, but needs a
       scheduled run on each side, outside the harness's model).
-- [ ] 10. Real providers made ready: env var names, a run script, and the
-      exact list of what the user must provide in PENDING. Docs: D18, D19,
+- [x] 10. Real providers made ready: env var names, a run script, and the
+      exact list of what the user must provide in PENDING. Docs: D18, D20,
       ARCHITECTURE, SECURITY, HANDBOOK, CHANGELOG, this plan's outcome.
+
+## Outcome (2026-12-16)
+
+Met on the stand-ins and the local disk; the real-provider run waits on
+the user's test logins.
+
+| Check | Result |
+|---|---|
+| Never online together, simulator | V: 3,000 cloud-only seeds of 1,000 steps, 1,000 mixed of 600, 2,000 cloud-only of 300, every store fault and crashes on, 0 failed (CHANGELOG, steps 6 to 8) |
+| GC safety (I6) | V: same seeds, GC on 2 or 3 devices, 22,770 packs deleted, no live chunk lost |
+| GC has teeth | V: `gc_with_no_grace_loses_a_chunk`; the snapshot pack check also failed at once on a build that dropped a pack (step 7) |
+| GC frees space | V: `gc_frees_garbage` |
+| Real stand-ins | V: `crates/cli/tests/cloud.rs` on a disk folder, `rclone serve webdav`, `rclone serve s3` |
+| Storage sees nothing | V: the same tests search every stored object for the file's name and content |
+| Tests | V: `scripts/ci_local.sh` through the pre-push hook |
+| Real providers | **Waits on the user**: logins for R2, a WebDAV account, Google Drive and OneDrive (PENDING); then `bash scripts/cloud_real.sh` |
+
+Deviations: no bench scenario (step 9). One engine change: an empty
+index batch carries progress when every version since a peer's mark came
+from that peer (D20 point 8). Compaction keeps records of packs other
+devices' GC deleted (PENDING follow-up).

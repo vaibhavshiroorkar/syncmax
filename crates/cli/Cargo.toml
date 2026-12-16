@@ -16,5 +16,9 @@ syncmax-daemon = { workspace = true, features = ["cloud"] }
 serde_json = "1"
 tokio = { version = "1.54", features = ["io-util", "macros", "rt-multi-thread", "signal"] }
 
+[dev-dependencies]
+# Real-provider tests read back and clean up what the daemon stored.
+syncmax-store = { workspace = true, features = ["opendal"] }
+
 [lints]
 workspace = true

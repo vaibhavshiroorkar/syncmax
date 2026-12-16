@@ -22,8 +22,24 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    tester, a real Android phone and your OK to install a debug build on
    it. Also the first check of the camera QR scan and of a real phone's
    SAF provider.
+7. **M3 real-provider check**: test-only logins in a `.env` in the repo
+   root (gitignored; never in chat). Copy
+   `scripts/cloud-real.env.example` and fill in what you have, dropping
+   the other targets from `SYNCMAX_CLOUD_TARGETS`:
+   - Cloudflare R2: account id (for the endpoint), a bucket, an API
+     token's access key id and secret (A: R2 asks for a payment method
+     even on its free tier; your call).
+   - A WebDAV account (Nextcloud, Koofr or a NAS): endpoint URL, user,
+     app password.
+   - Google Drive: an OAuth client id and secret (Google Cloud console,
+     free) and a refresh token for a test account.
+   - OneDrive: an app registration's client id and secret (Azure portal,
+     free) and a refresh token for a test account.
+   Then run `bash scripts/cloud_real.sh` (or tell me the `.env` is ready).
+   It writes under `<root>/syncmax-e2e-<time>/` and deletes it afterwards
+   (on WebDAV the empty folders stay). This also covers M1 spike (c).
 
-## M3: cloud peer (in progress, started 2026-12-16)
+## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 7)
 
 Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two
 devices that are never online together converge through the local WebDAV
@@ -43,11 +59,11 @@ listed as waiting on the user; the docs say what is verified.
 - [x] 7. Log compaction (snapshots), D18 C1.
 - [x] 8. Daemon and CLI; end-to-end on a local folder.
 - [x] 9. rclone WebDAV and S3 stand-ins (no bench scenario: see the plan).
-- [ ] 10. Real providers ready; docs.
+- [x] 10. Real providers ready; docs (D20).
 
-Handoff (2026-12-16, after step 9): steps 1 to 9 are pushed. Left:
-step 10 (real providers made ready, the exact logins needed, docs: D19,
-ARCHITECTURE's cloud format, SECURITY, the plan's outcome).
+Outcome: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md), "Outcome".
+Everything in the done-when is met on the disk, WebDAV and S3 stand-ins;
+the real-provider run is item 7 above.
 
 M3 follow-ups (suggestions, not started):
 - A snapshot keeps the record of every pack its device's log recorded,
@@ -166,7 +182,8 @@ instances on one machine, and (c) matters from M3.
       (Cloudflare asks for a payment method to turn R2 on even on the free
       tier, A); a WebDAV account (Nextcloud, Koofr or a NAS); Google Drive and
       OneDrive OAuth apps (free, in Google Cloud console and Azure app
-      registrations) with a refresh token each. The local part is done (D12):
+      registrations) with a refresh token each (item 7 lists them; one
+      `.env` serves both). The local part is done (D12):
       `spikes/storage` passes against rclone's WebDAV and S3 servers, and runs
       against the real ones with only env vars changed (see its README).
 ## M7: Apple platforms (later, D14)

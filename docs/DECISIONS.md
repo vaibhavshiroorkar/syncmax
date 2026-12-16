@@ -9,6 +9,79 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-16 D20: The cloud peer is a virtual peer over a five-call store
+
+**Question** (M3 plan, choices 1 to 5 and 7): how does storage the user
+already has join a folder's sync group, so that devices never online
+together still converge, while the storage sees no name or content?
+
+**Criteria (weight)**: needs only list, get, put and delete from the
+storage (must; D12); the engine and its never-lose-data rules stay as
+they are (must); the storage learns no file name, content or folder
+structure (must); one reader can fetch one chunk without the rest of its
+pack (high); the app's mobile builds do not grow until they use it
+(medium).
+
+| Option | Engine change | Store needs | Cost |
+|---|---|---|---|
+| (a) The engine syncs with the store directly: a second exchange path beside peers | Large: every rule gets a second path to check | list, get, put, delete | Two code paths the simulator must cover |
+| (b) A "cloud device" process that runs on a server and syncs like a device | None | A server the user runs | Breaks "storage you already have" |
+| **(c) A virtual peer: per folder and store, a `CloudPeer` that speaks the engine's frames and keeps its state in the store** | None (one progress batch, below) | list, get, put, delete | The peer reimplements the frame protocol's peer side |
+
+**Decided**: (c), in a new crate `syncmax-store`.
+
+1. **Store trait**: list a prefix, get, get a range, put, delete. No
+   conditional write (D12, D18). `MemStore` injects lost writes, stale
+   lists, errors and crashes for the simulator; `OpenDalStore` covers
+   local disk, WebDAV, S3, Google Drive and OneDrive (OpenDAL 0.60).
+2. **Virtual peer**: its engine-side id is BLAKE3 of the folder id and
+   the store's name, so two stores of one folder are two peers. It
+   serves other devices' logged entries as index batches and chunks from
+   packs; what its engine announces, it uploads. A SQLite cache per
+   folder and store holds what was read, so a restart reads only new
+   segments; losing the cache loses nothing.
+3. **Layout**: each device writes only objects named with its own id:
+   `logs/<device>/<n>.seg` and `.snap`, `packs/<xx>/<random id>.pack`,
+   `gc/<device>.cond`, `leases/<device>.lease`, under
+   `syncmax/v1/folders/<folder-id>/`.
+4. **Crypto** (D7): a data key derived from the folder key. Each chunk is
+   sealed on its own (XChaCha20-Poly1305, its id as associated data), so a
+   range read gets one chunk. Segments are sealed, then signed with the
+   device key, with the object's path bound in; each names the hash of
+   the one before, so a dropped, swapped or replayed segment stops the
+   chain, and GC waits until every chain is whole (D18 G1).
+5. **Packs of about 8 MiB** with random ids; a pack is read back before
+   the segment naming it is written (D18 W2).
+6. **Log compaction**: a snapshot every 64 segments (D18 C1).
+7. **Daemon**: one plain thread per folder and store owns the peer and
+   talks to the folder thread like a network link; OpenDAL's runtime lives
+   on that thread, never on the daemon's. Config `clouds` lists stores;
+   an option value `$VAR` is read from the environment at start. OpenDAL
+   sits behind the daemon's `cloud` feature, which only the CLI turns on.
+8. **One engine change**: when every version since a peer's mark came
+   from that peer, the engine still sends an empty batch with its
+   progress, so the cloud peer's committed point moves (M3 step 8).
+
+**Verified** (V, 2026-12-16): 7,000 simulator seeds with every store
+fault and GC on (CHANGELOG); two homes never online together converge
+through a disk folder, `rclone serve webdav` and `rclone serve s3`, and
+no stored byte shows a file name or its content
+(`crates/cli/tests/cloud.rs`). The real-provider test
+(`scripts/cloud_real.sh`) passed against the same rclone servers named
+as targets in the environment, and deleted its run folder (on WebDAV the
+empty folders stay). Real providers: waiting on test logins (PENDING).
+
+**What the storage still sees**: object sizes and times, how many
+devices write (device ids are in the paths, A: they are public keys,
+not names), the folder id, and how much each device changes over time.
+See SECURITY.md.
+
+**Would change if**: a real provider's list staleness or rate limits
+break the bounds D18 rests on, or a provider cannot serve range reads
+(then whole packs are read, slower but correct).
+
+---
+
 ## 2026-12-16 D19: First sync: place new files in batches, small files first
 
 **Problem**: bench scenario 1 took 14.18 s on 2026-12-14 against a 10.4 s
