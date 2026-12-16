@@ -66,6 +66,9 @@ pub struct CloudStatus {
     pub packs_written: u64,
     pub packs_deleted: u64,
     pub snapshots_written: u64,
+    /// The engine's sequence up to which every change is in the store
+    /// or waits in the cache (`uploading` says which).
+    pub committed_upto: u64,
 }
 
 pub struct CloudPeer {
@@ -248,6 +251,7 @@ impl CloudPeer {
         self.upload_step(now, out)?;
         self.maybe_snapshot(now)?;
         self.compact_step(now)?;
+        self.status.committed_upto = self.cache.meta("up_upto")?.unwrap_or(0) as u64;
         if self.cfg.gc {
             self.gc_step(now)?;
         }

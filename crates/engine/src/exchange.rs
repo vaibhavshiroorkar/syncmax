@@ -151,6 +151,7 @@ impl<F: Fs> Engine<F> {
             let Some(mut sent) = self.peers[&peer].sent else {
                 continue;
             };
+            let mut skipped = false;
             loop {
                 let rows = self.ix.files_since(sent, BATCH_ENTRIES)?;
                 let Some(last) = rows.last() else { break };
@@ -160,10 +161,21 @@ impl<F: Fs> Engine<F> {
                 for row in rows.iter().filter(|r| r.source != Some(peer)) {
                     entries.push(wire_entry(&self.ix, row)?);
                 }
-                if !entries.is_empty() {
+                skipped = entries.is_empty();
+                if !skipped {
                     out.push((peer, Frame::new(Kind::Index(IndexBatch { entries, upto }))));
                 }
                 sent = upto;
+            }
+            if skipped {
+                // Still say how far this index got, so the peer's progress
+                // (and its next hello) moves past the skipped versions. A
+                // cloud peer counts it as committed.
+                let batch = IndexBatch {
+                    entries: Vec::new(),
+                    upto: sent,
+                };
+                out.push((peer, Frame::new(Kind::Index(batch))));
             }
             self.peers.get_mut(&peer).expect("peer").sent = Some(sent);
         }

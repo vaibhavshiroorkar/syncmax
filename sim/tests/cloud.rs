@@ -266,3 +266,21 @@ fn compaction_keeps_the_log_readable() {
     let same = w.devices[1].fs.user_files() == w.devices[0].fs.user_files();
     assert!(same, "d1 starts from the snapshot and converges");
 }
+
+/// A device that only received files from the cloud still tells its cloud
+/// peer how far its index got, so the peer's committed point (and its
+/// next hello) catches up. Before, the engine skipped versions that came
+/// from that peer and sent no batch, and the daemon's status never showed
+/// the device as fully uploaded (M3 step 8 end-to-end test).
+#[test]
+fn a_device_that_only_received_reports_its_progress() {
+    let mut w = world(&[false, false], sim_timing().grace);
+    w.write(0, "a.txt", &content(4, 3));
+    w.cloud_session(0);
+    w.cloud_session(1);
+    assert_eq!(w.devices[1].fs.user_files(), w.devices[0].fs.user_files());
+    let seq = w.engine(1).status().unwrap().local_seq;
+    assert!(seq > 0);
+    let st = w.cloud().devs[1].peer.status();
+    assert_eq!(st.committed_upto, seq, "{st:?}");
+}
