@@ -85,7 +85,7 @@ Sizes in logical pixels, from the Readmax mockup (V,
 | Role | Size / weight | Source line |
 |---|---|---|
 | Screen title (app bar) | 22 / 600, letter spacing -0.2 | 96-101 |
-| Brand name next to the mark | 18 / 700, letter spacing -0.2 | 381-385 |
+| Brand name in the app bar | 18 / 700, letter spacing -0.2 | 381-385 |
 | Section title | 16 / 600 | 173-176 |
 | Body, field text, search | 15 / 400 | 134 |
 | List item, nav item | 15 / 500; current item 600 | 393-394, 405 |
@@ -118,7 +118,7 @@ From library.css (V, lines given) and the mockup (V, lines given):
 | Nav item (sidebar, drawer) | height 52, radius 26, current = accent soft | mockup 386-406 |
 | Drawer | width 300, radius 24 on the open edge | mockup 346-357 |
 | Bottom sheet | radius 28 at the top, grabber 36 x 4 | mockup 547-560; `readmax/src/ui/sheet.css` 27 |
-| Brand mark | 36 x 36 tile, radius 9, `#111111`, white letter | mockup 364-380 |
+| Brand mark | 36 x 36 tile, radius 9, `#111111`, white letter. Syncmax shows it only as the app icon, never inside the app (user, 2026-12-17) | mockup 364-380 |
 | Progress bar | height 4, radius 2, track fill, bar ink | mockup 221-232 |
 
 Spacing is on a 4 px grid: 4, 8, 12, 16, 24 (V, mockup: page side

@@ -70,44 +70,6 @@ class LineIcon extends StatelessWidget {
   }
 }
 
-/// The app's mark: a white monoline S on the #111111 tile, as in the app
-/// icon (app/icon/icon.svg) and Readmax's brand mark.
-class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 36});
-
-  /// The S from app/icon/icon.svg, on that file's 512-unit grid.
-  static const _s = 'M305 170.6A64 52 0 1 0 256 256A64 52 0 1 1 207 341.4';
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MaxColors.of(context);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: MaxColors.markTile,
-        borderRadius: BorderRadius.circular(size * Radii.mark / 36),
-        // On a dark page the tile needs an edge to read as a tile.
-        border: Border.all(
-          color: Theme.of(context).brightness == Brightness.dark
-              ? c.line
-              : MaxColors.markTile,
-        ),
-      ),
-      child: CustomPaint(
-        painter: _StrokePainter(
-          _parse(_s),
-          const Color(0xFFFFFFFF),
-          grid: 512,
-          stroke: 52,
-        ),
-      ),
-    );
-  }
-}
-
 final _cache = <String, Path>{};
 
 Path _parse(String data) => _cache.putIfAbsent(data, () {

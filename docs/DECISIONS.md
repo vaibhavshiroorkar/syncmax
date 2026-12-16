@@ -27,6 +27,8 @@ as a PC (high); matches the shared black-tile app icons (medium).
 **Decision**: (a). Values, sources and the Flutter mapping are in
 [DESIGN.md](DESIGN.md), written so a later sibling can build to it.
 Light or dark follows the system; there is no in-app switch yet.
+The S mark stays out of the app's screens: it is the app icon only
+(the user's call, 2026-12-17). The app bar shows the name in text.
 
 **Would change if**: the user picks NoteMax's accent for the family, or
 NoteMax moves to its own look.

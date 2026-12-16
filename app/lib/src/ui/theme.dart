@@ -42,8 +42,6 @@ class MaxColors extends ThemeExtension<MaxColors> {
   final Color danger;
 
   /// The app icon's tile; the same in both looks.
-  static const markTile = Color(0xFF111111);
-
   /// A QR code needs dark on light to scan, whatever the look.
   static const qrPaper = Color(0xFFFFFFFF);
 
@@ -132,7 +130,6 @@ abstract final class Radii {
   static const double card = 18;
   static const double button = 20;
   static const double sheet = 28;
-  static const double mark = 9;
 }
 
 /// The family look for [brightness]. [platform] picks the system font:

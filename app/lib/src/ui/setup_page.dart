@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
-import 'line_icon.dart';
 import 'parts.dart';
 import 'theme.dart';
 
@@ -38,11 +37,6 @@ class _SetupPageState extends State<SetupPage> {
       body: SafeArea(
         child: PageList(
           children: [
-            const SizedBox(height: Space.xl),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: BrandMark(size: 56),
-            ),
             const SizedBox(height: Space.xl),
             Text('Welcome to Syncmax', style: text.headlineSmall),
             const SizedBox(height: Space.s),

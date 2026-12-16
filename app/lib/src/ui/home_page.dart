@@ -62,7 +62,8 @@ class HomePage extends StatelessWidget {
   }
 }
 
-/// The mark, the app's name and this device's name, as the app bar title.
+/// The app's name and this device's name, as the app bar title. No logo
+/// inside the app: the S lives only in the app icon (user, 2026-12-17).
 class _Brand extends StatelessWidget {
   const _Brand({required this.device});
 
@@ -71,31 +72,23 @@ class _Brand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        const BrandMark(size: 32),
-        const SizedBox(width: Space.m),
-        Flexible(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Syncmax',
-                style: text.titleLarge!.copyWith(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (device.isNotEmpty)
-                Text(
-                  device,
-                  style: text.labelSmall,
-                  overflow: TextOverflow.ellipsis,
-                ),
-            ],
+        Text(
+          'Syncmax',
+          style: text.titleLarge!.copyWith(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
         ),
+        if (device.isNotEmpty)
+          Text(
+            device,
+            style: text.labelSmall,
+            overflow: TextOverflow.ellipsis,
+          ),
       ],
     );
   }

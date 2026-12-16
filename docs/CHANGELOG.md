@@ -6,8 +6,8 @@ Finished work, grouped by version, newest first.
 
 - The app takes the Max family look (D21): Readmax's monochrome colors
   in light and dark (following the system), the system font, pill
-  buttons, flat rounded cards, line icons with words, the S mark in the
-  app bar. One theme file, `app/lib/src/ui/theme.dart`, holds every
+  buttons, flat rounded cards, line icons with words, the app's name in
+  text in the app bar (the S mark is the app icon only). One theme file, `app/lib/src/ui/theme.dart`, holds every
   color, gap and radius; the shared design language is written down in
   `docs/DESIGN.md` with its sources in the sibling repos. Every screen
   keeps its keys, texts and actions. New `test/screens_test.dart` draws
