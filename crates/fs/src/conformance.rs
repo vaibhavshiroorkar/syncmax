@@ -7,7 +7,7 @@
 
 use std::io::{self, Read};
 
-use crate::{Fs, MARKER};
+use crate::{Fs, MARKER, Placed, Placement};
 
 type Check = fn(&dyn Fs) -> Result<(), String>;
 
@@ -25,6 +25,7 @@ pub const CHECKS: &[(&str, Check)] = &[
     ("empty folders prune upwards", prune),
     ("missing files", missing),
     ("non-ASCII names", unicode),
+    ("several temps placed in one call", place_many),
 ];
 
 /// Run every check on `fs`, which must be an empty folder. Returns the
@@ -240,4 +241,66 @@ fn unicode(fs: &dyn Fs) -> Result<(), String> {
     put(fs, p, "ü".as_bytes())?;
     ensure(read(fs, p)? == "ü".as_bytes(), "content differs")?;
     ensure(walk(fs)?.iter().any(|(q, _)| q == p), "walk lost the name")
+}
+
+/// [`Fs::place_temps`] keeps rule 1 for each file, however it runs them:
+/// placed files land whole with their mtime, a taken place is never
+/// replaced, and bytes that fail the check never reach a user path.
+fn place_many(fs: &dyn Fs) -> Result<(), String> {
+    put(fs, "placed/taken.txt", b"mine")?;
+    let t = 1_700_000_000_456_000_000; // whole milliseconds
+    let wanted = [
+        ("placed/n0.txt", b"zero".as_slice(), Placed::Done),
+        ("placed/deep/x/n1.txt", b"one", Placed::Done),
+        ("placed/taken.txt", b"theirs", Placed::Taken),
+        ("placed/n2.txt", b"two", Placed::Done),
+        ("placed/bad.txt", b"bad", Placed::BadData),
+        ("placed/deep/n3.txt", b"three", Placed::Done),
+    ];
+    let mut items = Vec::new();
+    for (i, (to, data, _)) in wanted.iter().enumerate() {
+        let (temp, mut f) = fs.create_temp().map_err(io("create temp"))?;
+        f.write_at(0, data).map_err(io("write"))?;
+        items.push(Placement {
+            temp,
+            file: f,
+            to: (*to).to_string(),
+            mtime: t + i as i64 * 1_000_000,
+        });
+    }
+    let temps: Vec<String> = items.iter().map(|p| p.temp.clone()).collect();
+    let check = |i: usize, mut r: Box<dyn crate::ReadSeek>| -> io::Result<bool> {
+        let mut got = Vec::new();
+        r.read_to_end(&mut got)?;
+        Ok(got == wanted[i].1 && wanted[i].2 != Placed::BadData)
+    };
+    let results = fs.place_temps(items, &check);
+    ensure(results.len() == wanted.len(), "one result per placement")?;
+    for (i, ((to, data, want), r)) in wanted.iter().zip(results).enumerate() {
+        let got = r.map_err(io(to))?;
+        ensure(got == *want, &format!("{to}: {got:?}, want {want:?}"))?;
+        match got {
+            Placed::Done => {
+                ensure(read(fs, to)? == *data, &format!("{to}: content differs"))?;
+                let mtime = fs.stat(to).map_err(io("stat"))?.map(|m| m.mtime);
+                let t_i = t + i as i64 * 1_000_000;
+                ensure(
+                    !fs.keeps_mtime() || mtime == Some(t_i),
+                    &format!("{to}: mtime {mtime:?}, want {t_i}"),
+                )?;
+            }
+            Placed::Taken | Placed::BadData => {
+                ensure(read(fs, &temps[i])? == *data, "temp file changed")?;
+                fs.remove_owned(&temps[i]).map_err(io("remove temp"))?;
+            }
+        }
+    }
+    ensure(
+        read(fs, "placed/taken.txt")? == b"mine",
+        "taken file replaced",
+    )?;
+    ensure(
+        fs.stat("placed/bad.txt").map_err(io("stat"))?.is_none(),
+        "bytes that failed the check were placed",
+    )
 }

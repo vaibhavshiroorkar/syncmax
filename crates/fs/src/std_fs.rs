@@ -9,8 +9,13 @@ use rand::Rng;
 use syncmax_types::Mtime;
 
 use crate::{
-    FileMeta, Fs, MARKER, META_DIR, ReadSeek, TMP_DIR, TempFile, check_rel, is_owned, refuse,
+    FileMeta, Fs, MARKER, META_DIR, PlaceCheck, Placed, Placement, ReadSeek, TMP_DIR, TempFile,
+    check_rel, is_owned, place_one, place_synced, refuse,
 };
+
+/// Threads that place temp files at once. Here 4 placed 2,000 small files
+/// 2.6 to 3.8 times faster than 1, and 8 no faster than 4 (2026-12-16).
+const PLACE_THREADS: usize = 4;
 
 pub struct StdFs {
     root: PathBuf,
@@ -91,6 +96,16 @@ fn from_mtime(m: Mtime) -> SystemTime {
 }
 
 struct StdTemp(File);
+
+/// A placement on its way to a worker thread. Unlike `Placement`, which
+/// boxes any `TempFile`, it is `Send`.
+struct LaneItem {
+    i: usize,
+    file: StdTemp,
+    temp: String,
+    to: String,
+    mtime: Mtime,
+}
 
 impl TempFile for StdTemp {
     fn write_at(&mut self, offset: u64, data: &[u8]) -> io::Result<()> {
@@ -181,6 +196,66 @@ impl Fs for StdFs {
             .write(true)
             .open(self.abs(path)?)?
             .set_modified(from_mtime(mtime))
+    }
+
+    /// Each file by rule 1 as in [`place_one`], several at once: on Windows
+    /// each file costs milliseconds of system calls, mostly waiting.
+    fn place_temps(&self, items: Vec<Placement>, check: &PlaceCheck) -> Vec<io::Result<Placed>> {
+        let threads = PLACE_THREADS.min(items.len());
+        if threads <= 1 {
+            return items
+                .into_iter()
+                .enumerate()
+                .map(|(i, p)| place_one(self, i, p, check))
+                .collect();
+        }
+        let mut out: Vec<Option<io::Result<Placed>>> = (0..items.len()).map(|_| None).collect();
+        let mut lanes: Vec<Vec<LaneItem>> = (0..threads).map(|_| Vec::new()).collect();
+        for (i, p) in items.into_iter().enumerate() {
+            let file: Box<dyn std::any::Any> = p.file;
+            match file.downcast::<StdTemp>() {
+                Ok(f) => lanes[i % threads].push(LaneItem {
+                    i,
+                    file: *f,
+                    temp: p.temp,
+                    to: p.to,
+                    mtime: p.mtime,
+                }),
+                Err(_) => {
+                    out[i] = Some(Err(io::Error::other(format!(
+                        "{}: temp file from another file system",
+                        p.temp
+                    ))));
+                }
+            }
+        }
+        std::thread::scope(|s| {
+            let workers: Vec<_> = lanes
+                .into_iter()
+                .map(|lane| {
+                    s.spawn(move || {
+                        lane.into_iter()
+                            .map(|it| {
+                                let synced = it.file.0.sync_all();
+                                drop(it.file);
+                                let r = synced.and_then(|()| {
+                                    place_synced(self, it.i, &it.temp, &it.to, it.mtime, check)
+                                });
+                                (it.i, r)
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            for w in workers {
+                for (i, r) in w.join().expect("placement thread panicked") {
+                    out[i] = Some(r);
+                }
+            }
+        });
+        out.into_iter()
+            .map(|r| r.expect("every placement has a result"))
+            .collect()
     }
 
     fn remove_owned(&self, path: &str) -> io::Result<()> {

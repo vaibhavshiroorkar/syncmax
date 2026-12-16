@@ -13,3 +13,8 @@ flutter_rust_bridge = "=2.13.0"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+# Its own workspace root, so cargo stops here even in a worktree nested
+# inside the main checkout (.claude/worktrees/...), whose root
+# Cargo.toml would otherwise claim it.
+[workspace]

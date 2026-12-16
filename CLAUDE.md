@@ -59,6 +59,14 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   day's results for every tool (`lab/results/<date>.md`).
 - Syncmax bench bytes: compare the proxy's count with "the tool itself
   counted". iroh can skip the proxy after a reconnect (D16).
+- In a worktree under `.claude/worktrees/`, cargo looks past an excluded
+  crate to the main checkout's `Cargo.toml`. Each spike crate has its own
+  `[workspace]` table for that; a new standalone crate needs one too.
+- `ci_local.sh` unsets git's repo variables (`GIT_DIR` and others) that
+  hooks export; without that, Flutter under the pre-push hook in a
+  worktree read this repo as its SDK. If Flutter ever says
+  "0.0.0-unknown", delete its `bin/cache/flutter.version.json` and run
+  `flutter --version` to rebuild it.
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.
@@ -86,3 +94,5 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   checks passed". Push with keepalives:
   `GIT_SSH_COMMAND="ssh -o ServerAliveInterval=30" git push origin main`.
   Do not edit files while the hook runs: it checks the working tree.
+  If the SSH push still dies, push over HTTPS with gh's token:
+  `git -c credential.helper= -c credential.helper='!gh auth git-credential' push https://github.com/vaibhavshiroorkar/syncmax.git <branch>`.

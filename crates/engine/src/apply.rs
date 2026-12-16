@@ -4,13 +4,13 @@
 
 use std::io;
 
-use syncmax_chunker::{chunk_stream, splice_between};
-use syncmax_fs::{Fs, HISTORY_DIR, names};
+use syncmax_chunker::{ChunkKey, chunk_stream, splice_between};
+use syncmax_fs::{Fs, HISTORY_DIR, Placed, Placement, ReadSeek, names};
 use syncmax_index::{Delta, FileRow, NeedRow};
 use syncmax_types::{ChunkRef, Entry, Mtime, VersionVector, time::utc_parts};
 
 use crate::decide::{Action, Ctx, decide};
-use crate::fetch::{MAX_JOBS, Want};
+use crate::fetch::{Job, MAX_JOBS, Want};
 use crate::{Engine, Result};
 
 const APPLY_BATCH: usize = 512;
@@ -50,6 +50,18 @@ fn history_name(path: &str, now: Mtime, n: u32) -> String {
     }
 }
 
+/// True when `r` holds exactly the chunks of `list`, in order.
+fn holds_list(r: impl io::Read, key: &ChunkKey, list: &[ChunkRef]) -> io::Result<bool> {
+    let mut at = 0;
+    let mut ok = true;
+    chunk_stream(r, key, |c, _, _| {
+        ok &= list.get(at) == Some(&c);
+        at += 1;
+        Ok(())
+    })?;
+    Ok(ok && at == list.len())
+}
+
 fn delta_from(path: &str, base_hash: [u8; 32], old: &[ChunkRef], new: &[ChunkRef]) -> Delta {
     let s = splice_between(old, new);
     Delta {
@@ -80,6 +92,12 @@ impl<F: Fs> Engine<F> {
         for need in self.ix.needs(APPLY_BATCH)? {
             let path = need.entry.path.clone();
             if self.fetch.jobs.contains_key(&path) {
+                continue;
+            }
+            // Every job slot is taken: a need that may start a job waits for
+            // a free slot. Deciding the same needs again on every poll cost
+            // more than writing the files (first-sync profile, 2026-12-16).
+            if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted {
                 continue;
             }
             if !need.entry.deleted
@@ -117,10 +135,7 @@ impl<F: Fs> Engine<F> {
             .filter(|(_, j)| j.missing == 0)
             .map(|(p, _)| p.clone())
             .collect();
-        for path in done {
-            self.complete(&path, now)?;
-        }
-        Ok(())
+        self.complete(done, now)
     }
 
     /// The peer to fetch a need's chunks from: the one that announced it,
@@ -272,46 +287,157 @@ impl<F: Fs> Engine<F> {
 
     /// Re-read the temp file and check it holds exactly the list.
     fn verify_temp(&self, temp: &str, list: &[ChunkRef]) -> Result<bool> {
-        let mut at = 0;
-        let mut ok = true;
-        chunk_stream(self.fs.open_read(temp)?, &self.cfg.chunk_key, |c, _, _| {
-            ok &= list.get(at) == Some(&c);
-            at += 1;
-            Ok(())
-        })?;
-        Ok(ok && at == list.len())
+        Ok(holds_list(
+            self.fs.open_read(temp)?,
+            &self.cfg.chunk_key,
+            list,
+        )?)
     }
 
-    /// A job has all its bytes: fsync, verify, decide again, then move files.
-    fn complete(&mut self, path: &str, now: Mtime) -> Result<()> {
-        let Some(mut job) = self.fetch.take_job(path) else {
-            return Ok(());
+    /// Jobs that have all their bytes: decide again, then fsync, verify and
+    /// move files. New files (nothing live at the path, no conflict copy)
+    /// go together through [`Fs::place_temps`], which may place them at
+    /// once, and are recorded in one commit. A first sync is almost all
+    /// new files, and one at a time it was bound by per-file system calls
+    /// (first-sync profile, 2026-12-16). The rest go one at a time.
+    fn complete(&mut self, paths: Vec<String>, now: Mtime) -> Result<()> {
+        let mut fresh = Vec::new();
+        let mut rest = Vec::new();
+        for path in paths {
+            let Some(job) = self.fetch.take_job(&path) else {
+                continue;
+            };
+            let Some((need, local)) = self.recheck(&path, &job)? else {
+                drop(job.file);
+                self.remove_temp(&job.temp)?;
+                continue;
+            };
+            let new_file = local.as_ref().is_none_or(|l| l.entry.deleted);
+            match &job.action {
+                Action::Write { entry, copy: None } if new_file => {
+                    fresh.push((need, entry.clone(), job));
+                }
+                _ => rest.push((need, local, job)),
+            }
+        }
+        let placed = self.place_fresh(fresh);
+        for (need, local, job) in rest {
+            if let Err(e) = self.complete_one(&need, local.as_ref(), job, now) {
+                if let Err(p) = placed {
+                    eprintln!("syncmax: placing new files: {p}");
+                }
+                return Err(e);
+            }
+        }
+        placed
+    }
+
+    /// Is a finished job still wanted as it was decided? Returns the need
+    /// and the local row it was decided against; None drops the job.
+    fn recheck(&mut self, path: &str, job: &Job) -> Result<Option<(NeedRow, Option<FileRow>)>> {
+        let Some(need) = self.ix.get_need(path)?.filter(|n| n.id == job.need_id) else {
+            return Ok(None); // a newer version arrived meanwhile
         };
+        let local = self.ix.get_file(path)?;
+        if self.plan(local.as_ref().map(|r| &r.entry), &need.entry)? != job.action {
+            return Ok(None); // the local side changed: decide again
+        }
+        if !self.disk_matches(path, local.as_ref())? {
+            self.rescan = true;
+            return Ok(None);
+        }
+        Ok(Some((need, local)))
+    }
+
+    /// Place new files with one call to the file system, then record every
+    /// placed one in one index commit. Files placed before an error are
+    /// still recorded; the first error is returned after that.
+    fn place_fresh(&mut self, fresh: Vec<(NeedRow, Entry, Job)>) -> Result<()> {
+        if fresh.is_empty() {
+            return Ok(());
+        }
+        let mut items = Vec::with_capacity(fresh.len());
+        let mut lists = Vec::with_capacity(fresh.len());
+        let mut rows = Vec::with_capacity(fresh.len());
+        for (need, entry, job) in fresh {
+            items.push(Placement {
+                temp: job.temp.clone(),
+                file: job.file,
+                to: need.entry.path.clone(),
+                mtime: entry.mtime,
+            });
+            lists.push(job.list);
+            rows.push((need, entry, job.temp));
+        }
+        let key = &self.cfg.chunk_key;
+        let check = |i: usize, r: Box<dyn ReadSeek>| holds_list(r, key, &lists[i]);
+        let results = self.fs.place_temps(items, &check);
+        let mut first_err = None;
+        let mut placed = Vec::new();
+        for (((need, entry, temp), list), r) in rows.into_iter().zip(lists).zip(results) {
+            let path = &need.entry.path;
+            let cleanup = match r {
+                Ok(Placed::Done) => {
+                    placed.push((need, entry, list));
+                    continue;
+                }
+                Ok(Placed::BadData) => {
+                    eprintln!(
+                        "syncmax: {path}: assembled file failed verification; fetching again"
+                    );
+                    self.remove_temp(&temp)
+                }
+                Ok(Placed::Taken) => {
+                    // A user file appeared at the path just now: keep it, rescan.
+                    self.rescan = true;
+                    self.remove_temp(&temp)
+                }
+                // The temp file is left for the start-up clean-up.
+                Err(e) => Err(e.into()),
+            };
+            match (cleanup, &first_err) {
+                (Err(e), None) => first_err = Some(e),
+                (Err(e), Some(_)) => eprintln!("syncmax: {path}: {e}"),
+                (Ok(()), _) => {}
+            }
+        }
+        self.ix.tx(|ix| -> Result<()> {
+            for (need, entry, list) in &placed {
+                ix.put_file(
+                    entry,
+                    Self::source_for(need, entry),
+                    need.delta.as_ref(),
+                    list,
+                )?;
+                ix.remove_need(&need.entry.path)?;
+            }
+            Ok(())
+        })?;
+        first_err.map_or(Ok(()), Err)
+    }
+
+    /// One job by the single-file path: fsync, verify, then move files.
+    fn complete_one(
+        &mut self,
+        need: &NeedRow,
+        local: Option<&FileRow>,
+        mut job: Job,
+        now: Mtime,
+    ) -> Result<()> {
         job.file.sync()?;
         drop(job.file);
         let temp = job.temp;
         if !self.verify_temp(&temp, &job.list)? {
+            let path = &need.entry.path;
             eprintln!("syncmax: {path}: assembled file failed verification; fetching again");
-            return self.remove_temp(&temp);
-        }
-        let need = self.ix.get_need(path)?;
-        let Some(need) = need.filter(|n| n.id == job.need_id) else {
-            return self.remove_temp(&temp); // a newer version arrived meanwhile
-        };
-        let local = self.ix.get_file(path)?;
-        if self.plan(local.as_ref().map(|r| &r.entry), &need.entry)? != job.action {
-            return self.remove_temp(&temp); // the local side changed: decide again
-        }
-        if !self.disk_matches(path, local.as_ref())? {
-            self.rescan = true;
             return self.remove_temp(&temp);
         }
         match job.action {
             Action::Write { entry, copy } => {
-                self.finish_write(&need, local.as_ref(), &temp, &job.list, &entry, copy, now)
+                self.finish_write(need, local, &temp, &job.list, &entry, copy, now)
             }
             Action::CopyRemote { copy, keep } => {
-                self.finish_copy(&need, local.as_ref(), &temp, &job.list, &copy, &keep)
+                self.finish_copy(need, local, &temp, &job.list, &copy, &keep)
             }
             other => unreachable!("job for {other:?}"),
         }

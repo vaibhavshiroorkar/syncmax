@@ -117,19 +117,36 @@ in M4 (D14).
 - [x] 8. Bench adapter and UDP proxy; run six scenarios; compare targets.
 - [x] 9. Long simulator run; DECISIONS D15 and the other docs.
 
-M2 gaps against its "done when" (2026-12-14):
+M2 gaps against its "done when" (2026-12-14; first sync closed 2026-12-16,
+D19):
 
-- [ ] **First sync is 14.2 s, target 10.4 s** (bench scenario 1, full
-      dataset, `lab/results/2026-12-14-syncmax.md`). Scanning takes 0.58 s,
-      so about 13.6 s go to fetching and applying on b. Next step: time the
-      receive side per stage (fetch round trips, chunk writes, fsync, index
-      commits). The plan's risk table names per-file fsync as a suspect (A).
 - [ ] **Million simulator seeds**: 20,000 ran (978 s, 12 threads). A
       million takes about 14 hours here. Next step: an overnight run in
       the background, or split across days by seed range.
 - [ ] **Bench proxy misses traffic after a reconnect** (D16): iroh
-      sometimes reaches b directly. Next step: find out how to keep every
-      path on the proxy (holepunching off, or b's real address hidden).
+      sometimes reaches b directly. On 2026-12-16 it also happened from
+      the start: in 2 of 4 full runs the proxy counted 0 bytes in every
+      scenario (`lab/results/2026-12-16-syncmax-before.md`, `-run2.md`).
+      Next step: find out how to keep every path on the proxy
+      (holepunching off, or b's real address hidden).
+- [ ] **Scenario 6 is close to its 5 s target**: 1.87, 3.37 and 4.64 s in
+      the three runs of 2026-12-16, and 5.0 s in one profiled run. b
+      applied its 110 files within about 1 s of starting (V, profile),
+      so the spread is in reconnecting (A: a's dial backoff, up to 2 s,
+      `BACKOFF_MAX` in `crates/daemon/src/daemon.rs`). Next step: time
+      b's start, the first dial and the hello in that scenario.
+
+## First sync follow-ups (suggestions, not started)
+
+- Create temp files off the folder thread too: still one at a time, 1.0 s
+  of b's 4.1 s busy in a first sync (D19). For example, `StdFs` could
+  create the file inside `place_temps` and buffer a small file's bytes
+  until then.
+- Keep the stage timers of D19 as a switch (`SYNCMAX_PROFILE`): they were
+  removed to keep the engine diff small, and the next performance task
+  will want them again.
+- Repeat scenario 1 on a quiet machine: an emulator and Gradle ran during
+  the 2026-12-16 runs, and single runs varied by up to 2.6 s.
 
 ## CLI and daemon follow-ups (suggestions, not started)
 

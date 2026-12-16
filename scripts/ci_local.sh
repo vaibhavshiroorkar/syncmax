@@ -4,6 +4,13 @@
 # type-checked here for the iOS targets, and the rest runs only on GitHub.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Git exports GIT_DIR and the like to hooks; in a worktree GIT_DIR is an
+# absolute path. Flutter's tool runs git in its own SDK folder to read its
+# version, so under the pre-push hook it read this repo instead: it failed
+# with "0.0.0-unknown" and wrote this repo's commit into the SDK's
+# bin/cache/flutter.version.json (2026-12-16). Nothing here needs them.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
 
 step() { printf '\n== %s\n' "$*"; }
 

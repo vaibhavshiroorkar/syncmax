@@ -9,6 +9,81 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-16 D19: First sync: place new files in batches, small files first
+
+**Problem**: bench scenario 1 took 14.18 s on 2026-12-14 against a 10.4 s
+target. The M2 plan's risk table blamed per-file fsync (A). Stage timers
+on the receiving device showed otherwise (V, full numbers in
+[../lab/results/2026-12-16-first-sync-profile.md](../lab/results/2026-12-16-first-sync-profile.md)):
+of 9.3 s busy, fsync was 0.9 s. The costs were a check repeated about 31
+times per file (2.5 s), per-file system calls one file at a time (about
+2.7 ms a file on Windows), and small files waiting behind a big file's
+chunks (about 1.4 s idle).
+
+**Criteria**, written before the options: (1) no never-lose-data rule is
+weakened, each file still goes temp, fsync, verify, move without
+replacing; (2) the simulator stays deterministic and keeps seeing the same
+kinds of calls; (3) the fix follows the measurement, not the plan's guess;
+(4) small and local to the receive path.
+
+**Options for the per-file calls**:
+
+| Option | Rule 1 kept | Simulator | Gain (A, from the standalone test) |
+|---|---|---|---|
+| Group fsyncs into one | Windows has no fsync for several files | same | fsync was only 0.9 s |
+| Skip fsync for small files | no | same | about 0.9 s |
+| Threads inside the engine | yes | loses determinism | 2.6 to 3.8 times on the calls |
+| A batch method on `Fs`, serial by default | yes | same calls, in turn | same as threads, on `StdFs` only |
+
+**Decided**:
+
+1. The case-twin query (rule 7) uses a `COLLATE NOCASE` index, and the
+   executor does not decide queued needs again while every job slot is
+   taken. A unit test checks the query plan uses the index.
+2. `Fs::place_temps`: the executor places new files (nothing live at the
+   path, no conflict copy) in one call, each by rule 1: fsync, read back
+   through the engine's check, move without replacing, set the mtime.
+   The default does them in turn; `StdFs` runs 4 threads. All placed
+   files go in one index commit. Replacements and conflicts keep the
+   one-file path, where the old file goes to history first.
+3. A file whose missing chunks fit in one request is asked for first.
+4. 256 files assembled at once instead of 64.
+
+**Why 2 keeps the promise**: each file's own order is unchanged, and the
+move still never replaces. A crash after some files of a batch are moved
+but before the commit leaves files the index does not know. That state
+existed before for one file (a crash between the move and its commit);
+the next scan records it as a local file with the same content. The
+simulator test `crash_at_any_point_of_a_first_sync_batch_recovers` crashes
+the receiver at each of 159 calls of an 8-file first sync and checks the
+invariants, equal trees and no conflict copies (V). The Fs conformance
+suite gains a `place_temps` check (placed files whole with their mtime, a
+taken place not replaced, bytes that fail the check never placed) that
+runs on `StdFs`, `MemFs` and the SAF fake (V).
+
+**Why 4 threads**: 4 threads placed 2,000 small files 2.6 to 3.8 times
+faster than 1, and 8 were no faster than 4 (V, standalone test,
+2026-12-16). In the daemon the overlap is about 2.5 times (V, probe).
+
+**Why 3 and 4**: after batching, b still waited about 1.2 s. Each round of
+64 small files queued behind up to 16 MiB (`MAX_OUT`) of big-file answers.
+Small files first alone: 8.5 s; with 256 jobs: 6.6 s (one run each).
+A big file can be held back while small files fill the budget, but most
+small files are one chunk, so it still gets most of it. 256 open temp
+files is within Windows and Android limits (A: Android's per-process file
+limit not checked on a device).
+
+**Result**: scenario 1 at 7.26, 5.68 and 5.91 s (median 5.91 s) in three
+runs on 2026-12-16; v0.2.0 gave 10.08 s in the same sitting (V,
+`lab/results/2026-12-16-syncmax*.md`). Simulator seeds 0 to 1999: 0
+failed (V). The other five scenarios still meet their targets.
+
+**What is left** (PENDING): temp files are still created one at a time
+(1.0 s of b's 4.1 s busy), and single runs vary by up to 2.6 s on this
+machine.
+
+---
+
 ## 2026-12-16 D18: Cloud GC is safe without a lock; the lease only saves work
 
 **Question** (PENDING, from D12): the cloud peer's GC needs a lease, the

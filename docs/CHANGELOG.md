@@ -4,6 +4,31 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- First sync meets its target: bench scenario 1 at 7.26, 5.68 and 5.91 s
+  (median 5.91 s) against 10.4 s; v0.2.0 gave 10.08 s in the same
+  sitting (V, `lab/results/2026-12-16-syncmax*.md`). Measured first,
+  stage by stage (`lab/results/2026-12-16-first-sync-profile.md`); fsync
+  was not the main cost (D19). Four changes on the receive path:
+  - The Windows case-twin query has a `COLLATE NOCASE` index, and the
+    executor no longer re-decides queued needs while every job slot is
+    taken (2.5 s of a first sync).
+  - New files are placed in batches through `Fs::place_temps`, each still
+    by rule 1, on 4 threads in `StdFs`, with one index commit per batch.
+    `TempFile` is now `Any`.
+  - A small file's chunks are requested before a big file's.
+  - 256 files are assembled at once (was 64).
+  Tests: the case-twin query plan, small files first, a `place_temps`
+  conformance check on every Fs, and a simulator test that crashes the
+  receiver at every call of a first-sync batch. Simulator seeds 0 to
+  1999: 0 failed. The other five scenarios still meet their targets.
+- The spike crates have their own `[workspace]` table, so
+  `scripts/ci_local.sh` also passes in a worktree under
+  `.claude/worktrees/`.
+- `scripts/ci_local.sh` unsets git's repo variables first. Under the
+  pre-push hook in a worktree, Flutter read this repo as its SDK, failed
+  with "0.0.0-unknown" and overwrote the SDK's version file (repaired
+  2026-12-16). CLAUDE.md says how to repair it, and how to push over
+  HTTPS, since GitHub closed an SSH push during the 10-minute hook.
 - M3 step 6: cloud GC (D18). A run reads every device's log, condemns
   packs whose live chunks all sit in other uncondemned packs, withdraws
   condemnations that no longer hold, and deletes a pack once it has been

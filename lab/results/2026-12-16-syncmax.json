@@ -1,0 +1,81 @@
+{
+  "date": "2026-12-16",
+  "machine": "Windows 11, AMD64 Family 25 Model 33 Stepping 0, AuthenticAMD",
+  "spec": "DatasetSpec(small_files=2000, folders=20, min_size=1024, max_size=32768, big_file_mib=64, seed=42)",
+  "results": [
+    {
+      "tool": "syncmax",
+      "version": "syncmax 0.2.0",
+      "setup": "Two daemons, default settings (30-day history, mass-change guard on), iroh with relays and address lookup off. Scans start from the file watcher.",
+      "outcomes": [
+        {
+          "scenario": "1 first sync",
+          "seconds": 7.26,
+          "wire_bytes": 105367273,
+          "converged": true,
+          "correct": true,
+          "detail": "2001 files, 96.1 MiB of data",
+          "error": "",
+          "tool_bytes": 105367273,
+          "lead_seconds": 0.01
+        },
+        {
+          "scenario": "2 small edit in big file",
+          "seconds": 2.78,
+          "wire_bytes": 42405,
+          "converged": true,
+          "correct": true,
+          "detail": "4 KiB changed in a 64 MiB file",
+          "error": "",
+          "tool_bytes": 42405,
+          "lead_seconds": 1.66
+        },
+        {
+          "scenario": "3 rename folder",
+          "seconds": 2.24,
+          "wire_bytes": 504,
+          "converged": true,
+          "correct": true,
+          "detail": "folder holding the 64 MiB file renamed",
+          "error": "",
+          "tool_bytes": 426,
+          "lead_seconds": 1.23
+        },
+        {
+          "scenario": "4 delete files",
+          "seconds": 2.16,
+          "wire_bytes": 15093,
+          "converged": true,
+          "correct": true,
+          "detail": "100/100 deleted files still recoverable with default settings",
+          "error": "",
+          "tool_bytes": 15093,
+          "lead_seconds": 1.12
+        },
+        {
+          "scenario": "5 conflicting edits",
+          "seconds": 1.68,
+          "wire_bytes": 1200,
+          "converged": true,
+          "correct": true,
+          "detail": "both devices edited file00040.dat while apart. Versions on a: ['a', 'b'], on b: ['a', 'b']. Files on a: ['file00040 (conflict, a, 2026-12-15 2110).dat', 'file00040.dat']",
+          "error": "",
+          "tool_bytes": 28405,
+          "lead_seconds": 0.0
+        },
+        {
+          "scenario": "6 offline device returns",
+          "seconds": 1.87,
+          "wire_bytes": 2400,
+          "converged": true,
+          "correct": true,
+          "detail": "a added 100 and edited 10 files, b edited 5 and deleted 5 while apart",
+          "error": "",
+          "tool_bytes": 488505,
+          "lead_seconds": 0.0
+        }
+      ],
+      "proxy_dropped_datagrams": 0
+    }
+  ]
+}

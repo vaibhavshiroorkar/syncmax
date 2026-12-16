@@ -16,10 +16,11 @@ Devices sync directly. Any storage you already have (Drive, OneDrive, Dropbox,
 S3, a NAS) can join as an encrypted "cloud peer", so devices never need to be
 online together and the storage never sees your files.
 
-**Where it stands** (2026-12-15): research, the bench and the plan are
+**Where it stands** (2026-12-16): research, the bench and the plan are
 done (v0.1.0). M2 built the Rust core: the sync engine, iroh networking,
 the `syncmax` command and its daemon, with the simulator checking the
-never-lose-data rules (D15). M4 built the apps: a Windows tray app and an
+never-lose-data rules (D15). Its first sync now meets the bench target
+(5.9 s median against 10.4 s, D19). M4 built the apps: a Windows tray app and an
 Android app that pair by QR and sync a folder, the phone through SAF and
 WorkManager jobs (D17). That is verified on the Android emulator; a real
 phone and a tester check wait on the user. What is verified and what waits is in
@@ -156,3 +157,4 @@ exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to the private re
 | 2026-12-14 | The simulator called `disconnected` outside its crash handling; a crash there restarted the device later, mid-settle, and left a link down | Simulator seeds 1382, 1717 | One debugging round | `set_link` restarts a crashed device at once; regression test with both seeds |
 | 2026-12-14 | Unison's unresolved conflict in scenario 5 made scenario 6 fail too, so one weakness was counted twice | Reading the smoke results | Minutes | Harness resolves leftover conflicts by hand, untimed, after scenario 5 |
 | 2026-12-14 | A peer's late "missing" answer for an old version set aside the newer need at the same path; once the world settled no index batch came to clear it, so 5 of 18,000 seeds never converged | Simulator seeds 2000 to 19999 (I1) | One replay round | Set-aside keyed by version and list hash; retry from another peer. Regression tests with the five seeds and a scripted case |
+| 2026-12-16 | The M2 plan blamed per-file fsync for the slow first sync. Measured, fsync was 0.9 s of b's 9.3 s busy; the executor re-decided every queued need on every poll and the case-twin query scanned the table, 2.5 s | Stage timers on the receiving device before any change | None: the measurement came first, as the plan asked | Index and no re-deciding while job slots are full (D19); test that the query uses the index |
