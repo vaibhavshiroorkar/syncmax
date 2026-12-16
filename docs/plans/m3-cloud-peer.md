@@ -119,14 +119,20 @@ PENDING as they land.
 - [x] 6. GC: mark from every device's log, condemn, withdraw, delete
       after G; the advisory lease. The step-5 tests pass; the negative
       test fails as it should; a long seed run.
-- [ ] 7. Log compaction: snapshot after many segments, old segments
+- [x] 7. Log compaction: snapshot after many segments, old segments
       deleted only once the snapshot is visible.
-- [ ] 8. Daemon and CLI: config, `syncmax cloud add`, a cloud thread per
+- [x] 8. Daemon and CLI: config, `syncmax cloud add`, a cloud thread per
       folder and store, status. End-to-end test on a local folder, two
       daemons never running together.
-- [ ] 9. The same test through `rclone serve webdav` and `rclone serve s3`
+- [x] 9. The same test through `rclone serve webdav` and `rclone serve s3`
       (skipped with a message when rclone is missing); a bench scenario
       "never online together" if it fits the harness.
+      Outcome: `crates/cli/tests/cloud.rs` runs the same scenario on all
+      three stores. No bench scenario: the harness times two live
+      endpoints through its byte-counting proxy, and of the benched tools
+      only Syncmax syncs with the two ends never online together, so
+      there is nothing to compare (A: rclone bisync could, but needs a
+      scheduled run on each side, outside the harness's model).
 - [ ] 10. Real providers made ready: env var names, a run script, and the
       exact list of what the user must provide in PENDING. Docs: D18, D19,
       ARCHITECTURE, SECURITY, HANDBOOK, CHANGELOG, this plan's outcome.

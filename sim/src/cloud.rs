@@ -28,6 +28,7 @@ pub fn sim_timing() -> Timing {
         gc_every: 6 * HOUR,
         lease_wait: 10 * MINUTE,
         lease_ttl: 6 * HOUR,
+        snap_every: 4,
     }
 }
 
@@ -141,7 +142,9 @@ impl World {
             return;
         }
         let name = self.cloud().devs[d].cache_name.clone();
-        self.stats.packs_deleted += self.cloud().devs[d].peer.status().packs_deleted;
+        let s = self.cloud().devs[d].peer.status();
+        self.stats.packs_deleted += s.packs_deleted;
+        self.stats.snapshots += s.snapshots_written;
         let peer = self.new_peer(d, Cache::open_memory(&name).expect("cloud cache"));
         let c = &mut self.cloud_mut().devs[d];
         c.peer = peer;

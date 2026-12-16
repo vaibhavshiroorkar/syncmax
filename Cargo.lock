@@ -4153,6 +4153,7 @@ dependencies = [
  "syncmax-fs",
  "syncmax-index",
  "syncmax-net",
+ "syncmax-store",
  "syncmax-types",
  "tempfile",
  "thiserror 2.0.21",

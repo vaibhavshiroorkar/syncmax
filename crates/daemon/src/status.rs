@@ -83,6 +83,25 @@ pub fn write(
     write_atomic(&spec.status, &json)
 }
 
+/// Every cloud store's status line, from `<status>/cloud/`.
+pub fn read_clouds(dir: &Path) -> Result<Vec<crate::cloud::CloudLine>> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir.join("cloud")) else {
+        return Ok(out);
+    };
+    for e in entries {
+        let p = e?.path();
+        if p.extension().is_some_and(|x| x == "json") {
+            let text = std::fs::read_to_string(&p)?;
+            out.push(
+                serde_json::from_str(&text)
+                    .map_err(|e| crate::Error::Config(format!("{}: {e}", p.display())))?,
+            );
+        }
+    }
+    Ok(out)
+}
+
 pub fn read_all(dir: &Path) -> Result<Vec<FolderStatus>> {
     let mut out = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {

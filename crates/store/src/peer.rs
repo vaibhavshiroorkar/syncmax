@@ -7,13 +7,13 @@
 //! store call happens in [`CloudPeer::work`], so a slow or failing store
 //! never blocks the frame path, and failures back off in one place.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
 
 use prost::Message;
 use rand::Rng;
 use rand::rngs::StdRng;
 use syncmax_chunker::{ChunkKey, list_hash};
-use syncmax_crypto::{DeviceKey, FolderKey};
+use syncmax_crypto::DeviceKey;
 use syncmax_engine::wire::{
     self, BadMessage, Chunks, Frame, GetChunks, GetList, Hello, IndexBatch, Kind, ListPart,
     WireEntry, chunks_from_wire, chunks_to_wire, hash32,
@@ -24,67 +24,13 @@ use crate::cache::{Cache, DbError};
 use crate::layout::Layout;
 use crate::seal::{Bad, DataKey};
 use crate::store::{Store, StoreError};
+pub use crate::timing::{CloudConfig, Timing};
 use crate::upload::Upload;
 
-const NS_HOUR: i64 = 3600 * 1_000_000_000;
-const NS_DAY: i64 = 24 * NS_HOUR;
 const BATCH_ENTRIES: usize = 500;
 const LIST_PAGE: usize = 4096;
 const BACKOFF_MIN: i64 = 2_000_000_000;
 const BACKOFF_MAX: i64 = 300_000_000_000;
-
-/// D18's bounds and how often things run, all in ns.
-#[derive(Debug, Clone)]
-pub struct Timing {
-    /// G: a condemned pack waits this long before it may be deleted.
-    pub grace: i64,
-    /// W: a batch must commit within this long of the refresh it used.
-    pub commit_window: i64,
-    /// S: how stale a list may be, plus clock skew between devices.
-    pub staleness: i64,
-    pub refresh_every: i64,
-    pub gc_every: i64,
-    /// Wait between writing the advisory lease and checking it.
-    pub lease_wait: i64,
-    pub lease_ttl: i64,
-}
-
-impl Default for Timing {
-    fn default() -> Self {
-        Self {
-            grace: 7 * NS_DAY,
-            commit_window: NS_DAY,
-            staleness: NS_HOUR,
-            refresh_every: 60_000_000_000,
-            gc_every: NS_DAY,
-            lease_wait: 10_000_000_000,
-            lease_ttl: 6 * NS_HOUR,
-        }
-    }
-}
-
-impl Timing {
-    /// D18 holds only if G > W + 2S.
-    pub fn safe(&self) -> bool {
-        self.grace > self.commit_window + 2 * self.staleness
-    }
-}
-
-#[derive(Clone)]
-pub struct CloudConfig {
-    pub folder: FolderId,
-    pub folder_key: FolderKey,
-    /// Names the store; two stores of one folder get different peer ids.
-    pub store_name: String,
-    /// Devices whose logs are read: the folder's members, this one too.
-    pub members: BTreeSet<DeviceId>,
-    pub timing: Timing,
-    /// Run GC on this device (D18). Any number of devices may.
-    pub gc: bool,
-    /// Tests only: accept timing that breaks D18, to show the simulator
-    /// catches the chunk that loses.
-    pub unsafe_gc: bool,
-}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -119,6 +65,10 @@ pub struct CloudStatus {
     pub segments_written: u64,
     pub packs_written: u64,
     pub packs_deleted: u64,
+    pub snapshots_written: u64,
+    /// The engine's sequence up to which every change is in the store
+    /// or waits in the cache (`uploading` says which).
+    pub committed_upto: u64,
 }
 
 pub struct CloudPeer {
@@ -299,6 +249,9 @@ impl CloudPeer {
         self.announce(out)?;
         self.serve_reads(out)?;
         self.upload_step(now, out)?;
+        self.maybe_snapshot(now)?;
+        self.compact_step(now)?;
+        self.status.committed_upto = self.cache.meta("up_upto")?.unwrap_or(0) as u64;
         if self.cfg.gc {
             self.gc_step(now)?;
         }

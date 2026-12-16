@@ -146,8 +146,16 @@ own condemnation record `gc/<device>.cond` and its own lease file.
   nobody, and reuse chunks that are gone (W1). Added 2026-12-16 after the
   simulator lost a chunk this way (seed 768 of `--cloud alone --gc 2
   --steps 1000`; test `a_deleted_pack_stays_condemned_while_lists_can_show_it`).
-- C1 (log compaction, M3 step 7): a device deletes its log segments that a
-  snapshot covers only once the snapshot has been readable for S.
+- C1 (log compaction, M3 step 7): every so many segments (64; the
+  simulator 4) a device writes a snapshot of its log state at segment n:
+  every entry, deleted ones too, with full chunk lists, and every pack its
+  log recorded except those its own GC deleted. It deletes the segments
+  and older snapshots that the snapshot covers only once the snapshot has
+  been readable for S, so a list up to S stale shows the segments or the
+  snapshot. The snapshot keeps packs the device no longer uses: another
+  device may rely on a chunk in one (W1) without recording the pack, and
+  a pack in no log is an orphan, removable (G2). The simulator checks each
+  snapshot against the segments it covers while they exist, packs too.
 
 **Why it is safe** (sketch; the simulator checks it, M3 step 5): say R
 deletes P at time t, and chunk c in P is named by a committed entry.

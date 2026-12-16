@@ -29,6 +29,45 @@ Finished work, grouped by version, newest first.
   with "0.0.0-unknown" and overwrote the SDK's version file (repaired
   2026-12-16). CLAUDE.md says how to repair it, and how to push over
   HTTPS, since GitHub closed an SSH push during the 10-minute hook.
+- M3 steps 8 and 9: the daemon syncs a folder through cloud stores.
+  `syncmax cloud add NAME SCHEME [--folder NAME] [--opt KEY=VALUE]...
+  [--gc]` adds a store (`fs`, `webdav`, `s3`, `gdrive`, `onedrive`); an
+  option written `$VAR` is read from the environment when the daemon
+  starts, so secrets stay in `.env`. One plain thread per folder and
+  store owns the `CloudPeer`, which the folder's engine sees as one more
+  peer; the store, its OpenDAL runtime and the cache are opened on that
+  thread, and a store that fails to open stops the start. `syncmax
+  status` shows one line per store, with `committed_upto` to compare with
+  the folder's `local_seq`. OpenDAL sits behind the daemon's `cloud`
+  feature, which only the CLI turns on: the app's build has no OpenDAL
+  (V: `cargo tree -p syncmax_bridge`). New end-to-end tests run two homes
+  that are never online together through a folder on disk, `rclone serve
+  webdav` and `rclone serve s3` (secrets passed as `$VAR`), and search
+  every stored byte for the file's name and content: 3 of 3 pass, 4 runs
+  in a row (V: `cargo test -p syncmax-cli --test cloud`, 2026-12-16; the
+  rclone ones skip with a message when rclone is missing). They found
+  one engine gap: versions that came from a peer are not sent back to
+  it, and when a whole batch was skipped the engine sent nothing, so a
+  device that only received never moved its cloud peer's committed
+  point. It now sends an empty batch with its progress (test
+  `a_device_that_only_received_reports_its_progress`, failed first).
+  After that engine change the step-7 seed sets pass again, 7,000 seeds,
+  0 failed (V: `syncmax-sim` seed runs, 2026-12-16).
+- M3 step 7: log compaction (D18 C1). Every 64 segments (the simulator:
+  4) a device writes a snapshot of its log state: every entry, deleted
+  ones too, with full chunk lists, and every pack its log recorded except
+  those its own GC deleted. Once the snapshot has been readable for the
+  list staleness S, the device deletes the segments and older snapshots
+  it covers. A reader whose next segment is gone starts from the
+  snapshot. The simulator's store checker compares each snapshot with
+  the segments it covers while they exist, entries and packs; a build
+  whose snapshots dropped a pack failed it at once (V: tried by hand,
+  then reverted). New test `compaction_keeps_the_log_readable`. With
+  compaction on, the step-6 seed sets pass again: 3,000 cloud-only runs
+  of 1,000 steps (14,496 snapshots, 16,286 packs deleted), 1,000 mixed
+  runs of 600 steps (4,829; 5,261), 2,000 cloud-only runs of 300 steps
+  (3,072; 1,184) and 1,000 runs without a cloud, 0 failed (V:
+  `syncmax-sim` seed runs, 2026-12-16).
 - M3 step 6: cloud GC (D18). A run reads every device's log, condemns
   packs whose live chunks all sit in other uncondemned packs, withdraws
   condemnations that no longer hold, and deletes a pack once it has been

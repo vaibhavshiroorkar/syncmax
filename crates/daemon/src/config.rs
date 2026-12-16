@@ -5,9 +5,12 @@
 //! <home>/config.json           name, listen address, folders, peers
 //! <home>/index/<folder>.db     SQLite index per folder
 //! <home>/status/<folder>.json  written by the daemon, read by `status`
+//! <home>/status/cloud/<folder>-<store>.json   the same, per cloud store
+//! <home>/cloud/<store>-<folder>.db            what was read from a store
 //! <home>/daemon.lock           held while a daemon or an offline command runs
 //! ```
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::net::SocketAddr;
@@ -27,6 +30,8 @@ pub struct Config {
     pub folders: Vec<FolderConf>,
     #[serde(default)]
     pub peers: Vec<PeerConf>,
+    #[serde(default)]
+    pub clouds: Vec<CloudConf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -50,6 +55,41 @@ pub struct PeerConf {
     pub dial: bool,
     /// Folder ids shared with this peer.
     pub folders: Vec<String>,
+}
+
+/// A cloud store some folders sync through (M3).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudConf {
+    /// Names the store here and in its peer id.
+    pub name: String,
+    /// OpenDAL scheme: `fs`, `webdav`, `s3`, `gdrive` or `onedrive`.
+    pub scheme: String,
+    /// OpenDAL options. A value `$NAME` is read from the environment
+    /// variable NAME at start, so secrets stay out of this file.
+    pub options: BTreeMap<String, String>,
+    /// Folder ids synced through this store.
+    pub folders: Vec<String>,
+    /// Run GC on this device (D18). Any number of devices may.
+    #[serde(default)]
+    pub gc: bool,
+}
+
+impl CloudConf {
+    /// The options with `$NAME` values read from the environment.
+    pub fn resolved_options(&self) -> Result<Vec<(String, String)>> {
+        self.options
+            .iter()
+            .map(|(k, v)| match v.strip_prefix('$') {
+                Some(var) => std::env::var(var).map(|val| (k.clone(), val)).map_err(|_| {
+                    Error::Config(format!(
+                        "cloud {}: option {k} names ${var}, which is not set",
+                        self.name
+                    ))
+                }),
+                None => Ok((k.clone(), v.clone())),
+            })
+            .collect()
+    }
 }
 
 impl FolderConf {
@@ -104,6 +144,19 @@ impl Home {
 
     pub fn index_path(&self, folder: &str) -> PathBuf {
         self.0.join("index").join(format!("{folder}.db"))
+    }
+
+    /// A cloud store's cache for one folder.
+    pub fn cloud_cache_path(&self, store: &str, folder: &str) -> PathBuf {
+        self.0.join("cloud").join(format!("{store}-{folder}.db"))
+    }
+
+    /// A cloud store's status for one folder; a subfolder, so folder
+    /// status readers skip it.
+    pub fn cloud_status_path(&self, store: &str, folder: &str) -> PathBuf {
+        self.status_dir()
+            .join("cloud")
+            .join(format!("{folder}-{store}.json"))
     }
 
     pub fn status_dir(&self) -> PathBuf {

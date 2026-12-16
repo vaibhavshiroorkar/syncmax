@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,6 +19,7 @@ use syncmax_net::{Link, Node, PAIR_ALPN, SYNC_ALPN};
 use syncmax_types::{DeviceId, FolderId};
 use tokio::sync::{mpsc, oneshot};
 
+use crate::cloud;
 use crate::config::{Config, Home};
 use crate::folder::{self, Ev, Spec};
 use crate::opener::Opener;
@@ -73,9 +74,14 @@ pub fn spec(
     for p in &cfg.peers {
         names.insert(p.device_id()?, p.name.clone());
     }
+    let folder = f.folder_id()?;
+    for c in cfg.clouds.iter().filter(|c| c.folders.contains(&f.id)) {
+        let id = syncmax_store::peer_id(&folder, &c.name);
+        names.insert(id, format!("cloud {}", c.name));
+    }
     Ok(Spec {
         device: me,
-        folder: f.folder_id()?,
+        folder,
         name: f.name.clone(),
         path: f.path.clone(),
         opener,
@@ -141,6 +147,8 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
             .collect::<Result<Vec<FolderId>>>()?;
         shared.insert(p.device_id()?, ids);
     }
+    let cloud_stop = Arc::new(AtomicBool::new(false));
+    let clouds = cloud::start(home, &cfg, &key, &folders, &cloud_stop)?;
     let routes = Arc::new(Routes {
         folders,
         shared,
@@ -168,10 +176,18 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     }
     stop.await;
     eprintln!("syncmax: stopping");
+    cloud_stop.store(true, Ordering::Relaxed);
+    let mut failed = None;
+    for (name, t) in clouds {
+        match t.join() {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => failed = Some(format!("{name}: {e}")),
+            Err(_) => failed = Some(format!("{name}: thread panicked")),
+        }
+    }
     for tx in routes.folders.values() {
         let _ = tx.send(Ev::Stop);
     }
-    let mut failed = None;
     for (name, t) in threads {
         match t.join() {
             Ok(Ok(())) => {}
@@ -297,7 +313,7 @@ async fn serve(link: Link, tx: Sender<Ev>, link_no: u64) {
             peer,
             link_no,
             out,
-            closer: closer.clone(),
+            closer: Some(closer.clone()),
         })
         .is_err()
     {

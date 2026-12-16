@@ -5,6 +5,7 @@
 //! ([`config::Home::lock`]) for the whole time: the CLI per command, the app
 //! for as long as it runs. They return values and print nothing.
 
+pub mod cloud;
 pub mod config;
 pub mod daemon;
 pub mod folder;
@@ -16,7 +17,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use config::{Config, FolderConf, Home, hex};
+use config::{CloudConf, Config, FolderConf, Home, hex};
 use opener::Opener;
 use syncmax_crypto::{DeviceKey, FolderKey};
 use syncmax_index::HistoryRow;
@@ -41,6 +42,8 @@ pub enum Error {
     Net(#[from] syncmax_net::Error),
     #[error(transparent)]
     Crypto(#[from] syncmax_crypto::Error),
+    #[error("cloud: {0}")]
+    Cloud(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -59,6 +62,7 @@ pub fn init(home: &Home, name: &str, listen: SocketAddr) -> Result<DeviceId> {
         listen,
         folders: Vec::new(),
         peers: Vec::new(),
+        clouds: Vec::new(),
     })?;
     Ok(key.id())
 }
@@ -107,13 +111,55 @@ fn engine_for(
 ) -> Result<syncmax_engine::Engine<folder::FolderFs>> {
     let cfg = home.load()?;
     let me = home.key()?.id();
-    let i = match name {
+    let i = folder_index(&cfg, name)?;
+    Ok(folder::open(&daemon::spec(home, &cfg, me, i, opener)?)?.0)
+}
+
+/// The folder a command names; with one folder the name may be left out.
+fn folder_index(cfg: &Config, name: Option<&str>) -> Result<usize> {
+    match name {
         Some(n) => cfg.folders.iter().position(|f| f.name == n),
         None if cfg.folders.len() == 1 => Some(0),
         None => None,
     }
-    .ok_or_else(|| Error::Config("name the folder with --folder".into()))?;
-    Ok(folder::open(&daemon::spec(home, &cfg, me, i, opener)?)?.0)
+    .ok_or_else(|| Error::Config("name the folder with --folder".into()))
+}
+
+/// Sync a folder through a cloud store as well (M3). Adding a second
+/// folder to a store keeps its settings, which must match.
+pub fn cloud_add(home: &Home, c: CloudConf, folder: Option<&str>) -> Result<CloudConf> {
+    let mut cfg = home.load()?;
+    let fid = cfg.folders[folder_index(&cfg, folder)?].id.clone();
+    let known = ["fs", "webdav", "s3", "gdrive", "onedrive"];
+    if !known.contains(&c.scheme.as_str()) {
+        return Err(Error::Config(format!(
+            "cloud scheme {} unknown; use one of {known:?}",
+            c.scheme
+        )));
+    }
+    let out = match cfg.clouds.iter_mut().find(|x| x.name == c.name) {
+        Some(x) if x.scheme != c.scheme || x.options != c.options => {
+            return Err(Error::Config(format!(
+                "cloud {} exists with other settings",
+                c.name
+            )));
+        }
+        Some(x) => {
+            if !x.folders.contains(&fid) {
+                x.folders.push(fid);
+            }
+            x.gc |= c.gc;
+            x.clone()
+        }
+        None => {
+            let mut c = c;
+            c.folders = vec![fid];
+            cfg.clouds.push(c.clone());
+            c
+        }
+    };
+    home.save(&cfg)?;
+    Ok(out)
 }
 
 /// Scan once. Returns the report and why the folder stopped, if it did.
