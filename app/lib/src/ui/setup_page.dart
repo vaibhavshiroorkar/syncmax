@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
+import 'line_icon.dart';
+import 'parts.dart';
+import 'theme.dart';
 
 /// First run: name this device.
 class SetupPage extends StatefulWidget {
@@ -29,18 +32,26 @@ class _SetupPageState extends State<SetupPage> {
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final c = MaxColors.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Welcome to Syncmax')),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        child: PageList(
           children: [
-            const Text(
+            const SizedBox(height: Space.xl),
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: BrandMark(size: 56),
+            ),
+            const SizedBox(height: Space.xl),
+            Text('Welcome to Syncmax', style: text.headlineSmall),
+            const SizedBox(height: Space.s),
+            Text(
               'Syncmax keeps folders the same on your devices. Files go '
               'straight from device to device; no account, no cloud.',
+              style: text.bodyMedium!.copyWith(color: c.inkSoft),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: Space.xl),
             TextField(
               key: const Key('device-name'),
               controller: _name,
@@ -49,13 +60,19 @@ class _SetupPageState extends State<SetupPage> {
               ),
               onSubmitted: (_) => _go(),
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('set-up'),
-              onPressed: _go,
-              child: const Text('Continue'),
+            const SizedBox(height: Space.l),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton(
+                key: const Key('set-up'),
+                onPressed: _go,
+                child: const Text('Continue'),
+              ),
             ),
-            if (_error != null) Text(_error!),
+            if (_error != null) ...[
+              const SizedBox(height: Space.l),
+              Note(danger: true, child: Text(_error!)),
+            ],
           ],
         ),
       ),

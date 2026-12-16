@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../rust/api/app.dart';
 import 'pair_join_page.dart';
+import 'line_icon.dart';
 import 'pair_show_page.dart';
+import 'parts.dart';
+import 'theme.dart';
 
 /// The folders and how each one stands, with the main actions.
 class HomePage extends StatelessWidget {
@@ -16,44 +19,98 @@ class HomePage extends StatelessWidget {
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(
-          title: Text('Syncmax: ${c.device?.name ?? ''}'),
+        appBar: ColumnAppBar(
+          title: _Brand(device: c.device?.name ?? ''),
           actions: [
             if (c.host.isPhone)
-              IconButton(
-                key: const Key('sync-now'),
-                tooltip: 'Sync in the background now',
-                icon: const Icon(Icons.sync),
-                onPressed: c.host.syncNowInBackground,
+              Tooltip(
+                message: 'Sync in the background now',
+                child: TextButton.icon(
+                  key: const Key('sync-now'),
+                  icon: const LineIcon(LinePaths.refresh, size: 20),
+                  label: const Text('Sync now'),
+                  onPressed: c.host.syncNowInBackground,
+                ),
               ),
+            const SizedBox(width: Space.s),
           ],
         ),
-        body: ListView(
-          padding: const EdgeInsets.all(12),
+        body: PageList(
           children: [
-            if (c.error != null)
-              Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(c.error!),
-                ),
-              ),
+            if (c.error != null) ...[
+              Note(danger: true, child: Text(c.error!)),
+              const SizedBox(height: Space.l),
+            ],
+            SectionTitle(
+              'Folders',
+              count: c.folders.isEmpty ? null : '${c.folders.length}',
+            ),
             if (c.folders.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No folders yet. Add a folder to sync, or join a folder '
-                  'that another device shares.',
-                ),
+              const EmptyHint(
+                'No folders yet. Add a folder to sync, or join a folder '
+                'that another device shares.',
               ),
-            for (final f in c.folders) _FolderCard(f: f),
+            for (final f in c.folders) ...[
+              _FolderCard(f: f),
+              const SizedBox(height: Space.m),
+            ],
           ],
         ),
         bottomNavigationBar: _Actions(c: c),
       ),
     );
   }
+}
+
+/// The mark, the app's name and this device's name, as the app bar title.
+class _Brand extends StatelessWidget {
+  const _Brand({required this.device});
+
+  final String device;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        const BrandMark(size: 32),
+        const SizedBox(width: Space.m),
+        Flexible(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Syncmax',
+                style: text.titleLarge!.copyWith(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (device.isNotEmpty)
+                Text(
+                  device,
+                  style: text.labelSmall,
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The line icon for a state from [folderState].
+String _stateIcon(String state) {
+  if (state == 'Up to date') return LinePaths.done;
+  if (state.startsWith('Syncing')) return LinePaths.refresh;
+  if (state.startsWith('Paused')) return LinePaths.pause;
+  if (state.startsWith('Stopped')) return LinePaths.warning;
+  if (state.startsWith('Waiting') || state == 'Starting') {
+    return LinePaths.clock;
+  }
+  return LinePaths.folder;
 }
 
 class _FolderCard extends StatelessWidget {
@@ -64,24 +121,53 @@ class _FolderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = folderState(f);
+    final c = MaxColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final meta = text.bodySmall;
+    final danger = meta!.copyWith(color: c.danger);
     return Card(
-      child: ListTile(
-        leading: Icon(
-          state == 'Up to date' ? Icons.check_circle : Icons.folder,
-          semanticLabel: state,
+      child: Padding(
+        padding: const EdgeInsets.all(Space.l),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: c.raised,
+                borderRadius: BorderRadius.circular(Radii.field),
+              ),
+              child: LineIcon(
+                _stateIcon(state),
+                size: 22,
+                semanticLabel: state,
+              ),
+            ),
+            const SizedBox(width: Space.m),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(f.name, style: text.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(state, style: text.bodyMedium),
+                  const SizedBox(height: Space.xs),
+                  if (f.peers.isNotEmpty)
+                    Text(
+                      'With: ${f.peers.map((p) => p.name).join(', ')}',
+                      style: meta,
+                    ),
+                  Text(f.location, style: meta),
+                  if (f.lastError != null)
+                    Text('Last error: ${f.lastError}', style: danger),
+                  for (final h in f.held) Text('Held back: $h', style: meta),
+                ],
+              ),
+            ),
+          ],
         ),
-        title: Text(f.name),
-        subtitle: Text(
-          [
-            state,
-            if (f.peers.isNotEmpty)
-              'With: ${f.peers.map((p) => p.name).join(', ')}',
-            f.location,
-            if (f.lastError != null) 'Last error: ${f.lastError}',
-            for (final h in f.held) 'Held back: $h',
-          ].join('\n'),
-        ),
-        isThreeLine: true,
       ),
     );
   }
@@ -95,55 +181,45 @@ class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final phone = c.host.isPhone;
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(8),
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [
-            FilledButton.icon(
-              key: const Key('add-folder'),
-              icon: const Icon(Icons.create_new_folder),
-              label: const Text('Add folder'),
-              onPressed: () async {
-                try {
-                  final name = await c.addFolder();
-                  if (name != null && context.mounted) {
-                    _say(context, 'Syncing $name');
-                  }
-                } catch (e) {
-                  if (context.mounted) _say(context, '$e');
-                }
-              },
-            ),
-            if (!phone)
-              OutlinedButton.icon(
-                key: const Key('pair-phone'),
-                icon: const Icon(Icons.qr_code),
-                label: const Text('Pair a phone'),
-                onPressed: c.folders.isEmpty
-                    ? null
-                    : () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PairShowPage(c: c),
-                          ),
-                        ),
-              ),
-            OutlinedButton.icon(
-              key: const Key('join'),
-              icon: const Icon(Icons.qr_code_scanner),
-              label: Text(phone ? 'Join a PC folder' : 'Use a code'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => PairJoinPage(c: c)),
-              ),
-            ),
-          ],
+    return ActionBar(
+      children: [
+        FilledButton.icon(
+          key: const Key('add-folder'),
+          icon: const LineIcon(LinePaths.folderPlus),
+          label: const Text('Add folder'),
+          onPressed: () async {
+            try {
+              final name = await c.addFolder();
+              if (name != null && context.mounted) {
+                _say(context, 'Syncing $name');
+              }
+            } catch (e) {
+              if (context.mounted) _say(context, '$e');
+            }
+          },
         ),
-      ),
+        if (!phone)
+          OutlinedButton.icon(
+            key: const Key('pair-phone'),
+            icon: const LineIcon(LinePaths.qr),
+            label: const Text('Pair a phone'),
+            onPressed: c.folders.isEmpty
+                ? null
+                : () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => PairShowPage(c: c)),
+                  ),
+          ),
+        OutlinedButton.icon(
+          key: const Key('join'),
+          icon: const LineIcon(LinePaths.scan),
+          label: Text(phone ? 'Join a PC folder' : 'Use a code'),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => PairJoinPage(c: c)),
+          ),
+        ),
+      ],
     );
   }
 }

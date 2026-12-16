@@ -40,6 +40,7 @@ and what waits is in [PENDING.md](PENDING.md).
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How Syncmax works: modules, data model, cloud peer, platforms |
 | [DECISIONS.md](DECISIONS.md) | Every major choice, the options compared, and why |
 | [SECURITY.md](SECURITY.md) | Threat model and countermeasures |
+| [DESIGN.md](DESIGN.md) | The look Syncmax shares with Readmax and NoteMax: colors, type, shapes, icons |
 | [PENDING.md](PENDING.md) | Open work and questions |
 | [CHANGELOG.md](CHANGELOG.md) | Finished work by version |
 

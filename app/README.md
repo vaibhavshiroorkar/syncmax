@@ -11,7 +11,8 @@ lib/main.dart           start-up: open the home, tray on Windows, pick a page
 lib/src/host.dart       what differs per OS: home folder, folder picker, background jobs
 lib/src/controller.dart app state for the UI; folder status wording
 lib/src/tray.dart       Windows notification-area icon and menu
-lib/src/ui/             setup, home (folders), pair a phone (QR), join with a code
+lib/src/ui/             setup, home (folders), pair a phone (QR), join with a code;
+                        theme.dart is the family look (docs/DESIGN.md)
 rust/src/api/app.rs     everything Dart may call
 integration_test/       pc_app_test.dart: the PC app end to end on Windows;
                         e2e_pc_test.dart, e2e_phone_test.dart: the halves of e2e/run.sh

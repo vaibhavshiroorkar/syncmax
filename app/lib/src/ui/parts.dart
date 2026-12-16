@@ -1,0 +1,153 @@
+// Small building blocks the screens share, drawn in the family look.
+
+import 'package:material_ui/material_ui.dart';
+
+import 'line_icon.dart';
+import 'theme.dart';
+
+/// A scrolling page whose content stays in a centered column on a wide
+/// window (docs/DESIGN.md, Shape and size).
+class PageList extends StatelessWidget {
+  const PageList({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) =>
+        ListView(padding: Space.page(box.maxWidth), children: children),
+  );
+}
+
+/// A section heading with an optional count at the right, as Readmax's
+/// "All books 12".
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title, {super.key, this.count});
+
+  final String title;
+  final String? count;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.xs, bottom: Space.m),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(child: Text(title, style: text.titleMedium)),
+          if (count != null) Text(count!, style: text.bodySmall),
+        ],
+      ),
+    );
+  }
+}
+
+/// A short message in a fill card: a result, a hint or (with [danger]) an
+/// error.
+class Note extends StatelessWidget {
+  const Note({super.key, required this.child, this.icon, this.danger = false});
+
+  final Widget child;
+  final String? icon;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MaxColors.of(context);
+    final tone = danger ? c.danger : c.ink;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(Space.l),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (icon != null || danger) ...[
+              LineIcon(icon ?? LinePaths.warning, size: 20, color: tone),
+              const SizedBox(width: Space.m),
+            ],
+            Expanded(
+              child: DefaultTextStyle.merge(
+                style: TextStyle(color: tone),
+                child: child,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The plain sentence an empty list shows (docs/DESIGN.md, Empty states).
+class EmptyHint extends StatelessWidget {
+  const EmptyHint(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: Space.xl),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodyMedium!
+          .copyWith(color: MaxColors.of(context).inkSoft),
+    ),
+  );
+}
+
+/// A row of actions along the bottom of a screen, on the side surface.
+class ActionBar extends StatelessWidget {
+  const ActionBar({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MaxColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.side,
+        border: Border(top: BorderSide(color: c.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(Space.m),
+          child: Wrap(
+            spacing: Space.s,
+            runSpacing: Space.s,
+            alignment: WrapAlignment.center,
+            children: children,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// An app bar whose title lines up with the content column of [PageList]
+/// on a wide window.
+class ColumnAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const ColumnAppBar({super.key, required this.title, this.actions});
+
+  final Widget title;
+  final List<Widget>? actions;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(56);
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: MaxColors.of(context).page,
+    child: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: Space.contentMax + 2 * Space.l,
+        ),
+        child: AppBar(title: title, actions: actions),
+      ),
+    ),
+  );
+}

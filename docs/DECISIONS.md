@@ -9,6 +9,30 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-16 D21: Syncmax takes the family look: Readmax's monochrome
+
+**Question**: Syncmax, Readmax and NoteMax should look like one family.
+The two older apps differ (accent, dark grays, corner radii, icon grid).
+Which look does the family share?
+
+**Criteria**: the user already approved it (high); suits a phone as well
+as a PC (high); matches the shared black-tile app icons (medium).
+
+| Option | Approved | Phone | Icons |
+|---|---|---|---|
+| **(a) Readmax 0.4.7: monochrome, large radii, 24-unit line icons** | Yes, from a mockup (V, Readmax DECISIONS.md "monochrome look with sheets") | Built for it | Black tile, white letter |
+| (b) NoteMax: blue accent, 6 px radii, 16-unit icons | Not asked as a look | Dense desktop editor | Same tiles, but blue chrome |
+| (c) A new third look | No | Open | Open |
+
+**Decision**: (a). Values, sources and the Flutter mapping are in
+[DESIGN.md](DESIGN.md), written so a later sibling can build to it.
+Light or dark follows the system; there is no in-app switch yet.
+
+**Would change if**: the user picks NoteMax's accent for the family, or
+NoteMax moves to its own look.
+
+---
+
 ## 2026-12-16 D20: The cloud peer is a virtual peer over a five-call store
 
 **Question** (M3 plan, choices 1 to 5 and 7): how does storage the user

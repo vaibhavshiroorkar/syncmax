@@ -9,6 +9,7 @@ import 'src/rust/frb_generated.dart';
 import 'src/tray.dart';
 import 'src/ui/home_page.dart';
 import 'src/ui/setup_page.dart';
+import 'src/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -68,7 +69,9 @@ class _SyncmaxUiState extends State<SyncmaxUi> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Syncmax',
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      // Light or dark follows the system (docs/DESIGN.md, Color).
+      theme: maxTheme(Brightness.light),
+      darkTheme: maxTheme(Brightness.dark),
       home: ListenableBuilder(
         listenable: widget.c,
         builder: (context, _) => widget.c.isSetUp
@@ -87,9 +90,11 @@ class _ErrorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      theme: maxTheme(Brightness.light),
+      darkTheme: maxTheme(Brightness.dark),
       home: Scaffold(
         body: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(Space.xl),
           child: Text('Syncmax cannot start.\n\n$message'),
         ),
       ),

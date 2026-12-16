@@ -229,6 +229,19 @@ instances on one machine, and (c) matters from M3.
 
 ## UI follow-ups (suggestions, not started)
 
+- **Look at the restyled app on real screens** (D21). The screenshots
+  come from widget tests with static Segoe UI standing in for Segoe UI
+  Variable. Unknown: whether Flutter on Windows finds the family name
+  `Segoe UI Variable Text` (it falls back to Segoe UI if not), and how
+  Android's status and navigation bars look in dark mode.
+- A light, dark or system switch in the app, as Readmax and NoteMax have
+  (changes behavior: needs the user's OK).
+- When Syncmax grows a second section, take the family's sidebar (PC)
+  and drawer (phone) from DESIGN.md, Navigation pattern.
+- Readmax buttons shrink to 97% when pressed; Flutter's do not. Small;
+  only if the difference shows.
+- Move `theme.dart`, `line_icon.dart` and the tokens into a shared
+  package if a second Flutter sibling appears.
 - Check what D4's "would change if" names and D13 did not cover: a system
   tray icon on Windows (and macOS, Linux) and a long-running background
   service on Android, both from a Flutter app with the Rust core.

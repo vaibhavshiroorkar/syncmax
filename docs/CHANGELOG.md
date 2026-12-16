@@ -4,6 +4,16 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- The app takes the Max family look (D21): Readmax's monochrome colors
+  in light and dark (following the system), the system font, pill
+  buttons, flat rounded cards, line icons with words, the S mark in the
+  app bar. One theme file, `app/lib/src/ui/theme.dart`, holds every
+  color, gap and radius; the shared design language is written down in
+  `docs/DESIGN.md` with its sources in the sibling repos. Every screen
+  keeps its keys, texts and actions. New `test/screens_test.dart` draws
+  each screen light and dark at phone and PC size over a fake Rust side
+  (V: 18 cases pass, 2026-12-16); with `--dart-define=SHOTS=true` it
+  saves screenshots to `app/build/screens/`.
 - M3 step 10: real providers made ready (D20). An ignored test runs the
   never-online-together scenario against each target named in
   `SYNCMAX_CLOUD_TARGETS`, with `SYNCMAX_CLOUD_<NAME>_<OPTION>` per
