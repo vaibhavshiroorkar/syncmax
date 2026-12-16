@@ -59,6 +59,13 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   day's results for every tool (`lab/results/<date>.md`).
 - Syncmax bench bytes: compare the proxy's count with "the tool itself
   counted". iroh can skip the proxy after a reconnect (D16).
+- `flutter build windows` fails in a worktree under `.claude/worktrees/`:
+  cargokit's build paths pass 260 characters (MASM A1009 "line too long",
+  then LNK1104 even from a `subst` drive, since cargo resolves it back).
+  Build the Windows app in the main checkout. To check only the icon, run
+  `rc.exe` on `app/windows/runner/Runner.rc` with the SDK's `um` and
+  `shared` include folders. In Git Bash, `subst Q: /D` needs
+  `MSYS_NO_PATHCONV=1`, or `/D` turns into a path.
 - In a worktree under `.claude/worktrees/`, cargo looks past an excluded
   crate to the main checkout's `Cargo.toml`. Each spike crate has its own
   `[workspace]` table for that; a new standalone crate needs one too.

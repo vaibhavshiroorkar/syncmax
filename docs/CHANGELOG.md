@@ -4,6 +4,16 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- App builds are public in `vaibhavshiroorkar/syncmax-releases`; v0.2.0's
+  APK is there, byte for byte the one in the private release (V: same
+  SHA-256, downloads without a login). `scripts/scan_apk.py` checks an APK
+  for keys, tokens, passwords and private addresses before it goes out;
+  v0.2.0 had none (V, 2026-12-16). HANDBOOK's Release section has the steps.
+- New app icon: a white S on a black rounded tile, drawn like Readmax's R.
+  Android gets an adaptive icon with a themed (monochrome) layer; Windows
+  gets it for the app and the tray. Sources in `app/icon/`;
+  `scripts/make_icons.sh` makes every size.
+
 - First sync meets its target: bench scenario 1 at 7.26, 5.68 and 5.91 s
   (median 5.91 s) against 10.4 s; v0.2.0 gave 10.08 s in the same
   sitting (V, `lab/results/2026-12-16-syncmax*.md`). Measured first,

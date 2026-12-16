@@ -7,8 +7,9 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 ## Waiting on the user
 
 1. **Confirm the license** (MPL-2.0 proposed, D9 in DECISIONS.md).
-2. **Public or private**: the repo is private for now. Make it public at
-   Preview 1?
+2. **Public or private**: the source repo is private for now. Make it
+   public at Preview 1? App builds are already public, in
+   `vaibhavshiroorkar/syncmax-releases` (HANDBOOK, Release).
 3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
 4. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
@@ -75,6 +76,11 @@ Follow-ups found in M4 (suggestions, not started):
   `*.key`; a `.jks` keystore needs adding).
 - A release workflow that builds and attaches the APK, so a release does
   not depend on this PC. Costs Actions minutes on a private repo.
+- Strip the builder's folders from release builds. The v0.2.0 APK holds
+  `C:\Users\vaibh\.cargo\registry\...` in 1,578 Rust panic paths and one
+  Flutter plugin-registrant URI with the project folder (V:
+  `scripts/scan_apk.py`, 2026-12-16). Rust's `--remap-path-prefix` would
+  cover the first (A: not tried with cargokit); the Flutter one is U.
 
 ## M2: core engine, desktop to desktop (done, gaps below)
 

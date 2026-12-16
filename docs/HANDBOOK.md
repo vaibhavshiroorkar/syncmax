@@ -157,6 +157,27 @@ set the same version in `lab/pyproject.toml` (and in the Rust workspace once it
 exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to the private repo
 [vaibhavshiroorkar/syncmax](https://github.com/vaibhavshiroorkar/syncmax).
 
+App builds go to the public repo
+[vaibhavshiroorkar/syncmax-releases](https://github.com/vaibhavshiroorkar/syncmax-releases),
+where Obtainium and phones can fetch them without a token. For each version
+with an app build:
+
+1. Build the APK (`flutter build apk --release --target-platform android-arm64`
+   in `app/`) and name it `syncmax-X.Y.Z-arm64.apk`.
+2. Scan it: `python -I scripts/scan_apk.py syncmax-X.Y.Z-arm64.apk`. It
+   exits 1 on any key, token, password or private address; publish nothing
+   until it passes. Read its review list too (local paths, URL hosts).
+3. Publish it with the same tag, as a normal release marked latest
+   (Obtainium skips prereleases):
+   `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk --repo vaibhavshiroorkar/syncmax-releases --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
+   The notes hold version and install facts only: file name, size,
+   SHA-256, package name, minimum Android version and ABI, the signing key,
+   and how to install. No changelog, no source links: the source repo is
+   private.
+
+The app icon's sources are in `app/icon/` (a white S on a black tile, drawn
+like Readmax's R); `bash scripts/make_icons.sh` makes every size.
+
 ## Mistakes log
 
 | Date | What went wrong | How it was caught | Cost | Fix |
