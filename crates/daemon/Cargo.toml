@@ -15,12 +15,18 @@ syncmax-net.workspace = true
 syncmax-fs.workspace = true
 syncmax-index.workspace = true
 syncmax-engine.workspace = true
+syncmax-store.workspace = true
 tokio = { version = "1.54", features = ["io-util", "macros", "rt-multi-thread", "time", "sync"] }
 notify = "9.0.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror.workspace = true
 rand.workspace = true
+
+[features]
+# Real cloud stores through OpenDAL. The CLI turns it on; the app does
+# not yet, so its Android and iOS builds carry no OpenDAL.
+cloud = ["syncmax-store/opendal"]
 
 [dev-dependencies]
 tempfile = "3"

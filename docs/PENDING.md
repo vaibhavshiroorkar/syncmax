@@ -40,32 +40,13 @@ listed as waiting on the user; the docs say what is verified.
       (or `mixed`), `--gc N` for GC on the first N devices, `--steps K`.
 - [x] 6. GC and the advisory lease; long seed run. D18 gained rule G6.
 - [x] 7. Log compaction (snapshots), D18 C1.
-- [ ] 8. Daemon and CLI; end-to-end on a local folder.
-- [ ] 9. rclone WebDAV and S3 stand-ins; bench scenario if it fits.
+- [x] 8. Daemon and CLI; end-to-end on a local folder.
+- [x] 9. rclone WebDAV and S3 stand-ins (no bench scenario: see the plan).
 - [ ] 10. Real providers ready; docs.
 
-Handoff (2026-12-16, after step 7): steps 1 to 7 are pushed. Design for
-what is left, settled while building:
-
-- Step 8 (daemon): `syncmax-daemon` gets a cargo feature `cloud` that
-  turns on OpenDAL; only the CLI enables it, so the app's Android and iOS
-  builds carry no OpenDAL until the app has cloud UI. Config
-  `clouds: [{name, scheme, options, folders, gc}]`; an option value `$NAME`
-  is read from that environment variable at start, so secrets stay in
-  `.env`. One plain thread per (store, folder) owns the `CloudPeer` and
-  talks to the folder thread through its event channel
-  (`Ev::Up { closer: None }`; the folder thread's `closer` becomes an
-  `Option`). Cache `<home>/cloud/<store>-<folder>.db`; status
-  `<home>/status/cloud/<folder>-<store>.json`, shown by `syncmax status`.
-  CLI: `syncmax cloud add NAME SCHEME [--folder NAME] [--opt K=V]... [--gc]`.
-  End-to-end test: pair two homes, add an `fs` store to both, run only one
-  daemon at a time.
-- Step 9: rclone stand-ins as in `spikes/storage/run-local.sh`
-  (`rclone serve webdav` with user and pass, `rclone serve s3` with
-  `--auth-key` and a bucket directory made first).
-- Uncompiled drafts of steps 7 and 8 sit in the session notes folder
-  (`m3-drafts/` under `%APPDATA%/Claude/side-session-notes/`), A: written
-  against the code at commit b8ae750; check before use.
+Handoff (2026-12-16, after step 9): steps 1 to 9 are pushed. Left:
+step 10 (real providers made ready, the exact logins needed, docs: D19,
+ARCHITECTURE's cloud format, SECURITY, the plan's outcome).
 
 M3 follow-ups (suggestions, not started):
 - A snapshot keeps the record of every pack its device's log recorded,

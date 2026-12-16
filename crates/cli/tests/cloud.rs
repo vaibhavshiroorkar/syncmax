@@ -1,0 +1,251 @@
+//! M3 steps 8 and 9: two homes that never run at the same time sync
+//! through a cloud store, through the real binary: a folder on local disk
+//! (OpenDAL `fs`), and rclone's WebDAV and S3 servers on loopback as
+//! stand-ins for real providers. The rclone tests skip, with a message,
+//! when rclone is not installed.
+
+mod common;
+
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use common::{Daemon, files, files_in, free_port, noise, ok, paired, temp, wait_for};
+use serde_json::Value;
+
+/// Uploads through a loopback server in a debug build can take a while.
+const SLOW: Duration = Duration::from_secs(120);
+
+/// A store as `cloud add` takes it, plus the environment its `$VAR`
+/// options read, and the directory its objects end up in on this disk.
+struct StoreConf {
+    scheme: &'static str,
+    opts: Vec<String>,
+    env: Vec<(&'static str, String)>,
+    objects: PathBuf,
+}
+
+fn json_in(dir: &Path) -> Option<Value> {
+    let file = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .find(|p| p.extension().is_some_and(|x| x == "json"))?;
+    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+}
+
+/// The engine's sequence number, once every change up to it is committed
+/// to the store and the folder is idle; None while anything is pending.
+fn committed(home: &Path) -> Option<u64> {
+    let folder = json_in(&home.join("status"))?;
+    let cloud = json_in(&home.join("status").join("cloud"))?;
+    let seq = folder["local_seq"].as_u64()?;
+    let done = folder["idle"] == true
+        && cloud["connected"] == true
+        && cloud["uploading"] == false
+        && cloud["committed_upto"].as_u64()? >= seq;
+    done.then_some(seq)
+}
+
+/// Wait until the daemon of `home` has committed a sequence past `after`.
+fn wait_committed(what: &str, home: &Path, after: u64) -> u64 {
+    let mut seq = 0;
+    wait_for(what, SLOW, || {
+        seq = committed(home).unwrap_or(0);
+        seq > after
+    });
+    seq
+}
+
+/// The scenario every store runs: a writes, stops; b starts, gets a's
+/// files from the store alone, edits and deletes, stops; a starts and gets
+/// b's changes. Then no stored byte shows a file name or its content.
+fn never_together(tag: &str, store: StoreConf) {
+    let tmp = temp(tag);
+    let (home_a, home_b, dir_a, dir_b) = paired(&tmp);
+    for home in [&home_a, &home_b] {
+        let mut args = vec!["cloud", "add", "cloud1", store.scheme];
+        for o in &store.opts {
+            args.extend(["--opt", o.as_str()]);
+        }
+        ok(home, &args);
+    }
+    let env: Vec<(&str, &str)> = store.env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let secret_name = "secret-plan-name.txt";
+    let secret = b"THE CONTENT THE STORE MUST NEVER SEE".repeat(50);
+    std::fs::create_dir_all(dir_a.join("sub")).unwrap();
+    std::fs::write(dir_a.join(secret_name), &secret).unwrap();
+    std::fs::write(dir_a.join("sub/big.bin"), noise(3, 900_000)).unwrap();
+
+    let a = Daemon::start_with_env(&home_a, &env);
+    wait_committed("a uploads its files", &home_a, 0);
+    a.stop();
+
+    let b = Daemon::start_with_env(&home_b, &env);
+    wait_for("b gets a's files from the store", SLOW, || {
+        files(&dir_b) == files(&dir_a)
+    });
+    let seen = wait_committed("b settles", &home_b, 0);
+    std::fs::write(dir_b.join(secret_name), b"edited on b").unwrap();
+    std::fs::remove_file(dir_b.join("sub/big.bin")).unwrap();
+    wait_committed("b uploads its edits", &home_b, seen);
+    b.stop();
+
+    let a = Daemon::start_with_env(&home_a, &env);
+    wait_for("a gets b's edits from the store", SLOW, || {
+        files(&dir_a) == files(&dir_b)
+    });
+    a.stop();
+    assert!(!dir_a.join("sub/big.bin").exists(), "the delete reached a");
+
+    let stored = files_in(&store.objects);
+    assert!(stored.len() > 2, "objects in {}", store.objects.display());
+    for path in stored {
+        let bytes = std::fs::read(&path).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        let name = path.to_string_lossy();
+        assert!(!text.contains("secret-plan") && !name.contains("secret-plan"));
+        assert!(!text.contains("NEVER SEE"), "content in the clear");
+    }
+    std::fs::remove_dir_all(&tmp).unwrap();
+}
+
+#[test]
+fn homes_never_running_together_sync_through_a_disk_store() {
+    let objects = temp("cloud-fs-store");
+    never_together(
+        "cloud-fs",
+        StoreConf {
+            scheme: "fs",
+            opts: vec![format!("root={}", objects.display())],
+            env: Vec::new(),
+            objects: objects.clone(),
+        },
+    );
+    std::fs::remove_dir_all(&objects).unwrap();
+}
+
+/// The rclone binary: on PATH, or where winget links it on Windows.
+fn rclone() -> Option<PathBuf> {
+    let on_path = Command::new("rclone")
+        .arg("version")
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|s| s.success());
+    if on_path {
+        return Some(PathBuf::from("rclone"));
+    }
+    let local = std::env::var_os("LOCALAPPDATA")?;
+    let p = Path::new(&local).join("Microsoft/WinGet/Links/rclone.exe");
+    p.exists().then_some(p)
+}
+
+/// An rclone server on loopback, stopped when dropped.
+struct Server(Child);
+
+impl Server {
+    fn start(rclone: &Path, args: &[&str], port: u16) -> Self {
+        let addr = format!("127.0.0.1:{port}");
+        let child = Command::new(rclone)
+            .args(args)
+            .args(["--addr", &addr])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let server = Self(child);
+        wait_for("rclone to listen", Duration::from_secs(20), || {
+            TcpStream::connect(&addr).is_ok()
+        });
+        server
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[test]
+fn homes_never_running_together_sync_through_rclone_webdav() {
+    let Some(rclone) = rclone() else {
+        eprintln!("SKIPPED: rclone not found; install it to run this test");
+        return;
+    };
+    let objects = temp("cloud-dav-store");
+    let port = free_port();
+    let _server = Server::start(
+        &rclone,
+        &[
+            "serve",
+            "webdav",
+            objects.to_str().unwrap(),
+            "--user",
+            "test",
+            "--pass",
+            "local-only",
+        ],
+        port,
+    );
+    never_together(
+        "cloud-dav",
+        StoreConf {
+            scheme: "webdav",
+            opts: vec![
+                format!("endpoint=http://127.0.0.1:{port}"),
+                "username=test".into(),
+                // Read from the environment, as a real password would be.
+                "password=$SYNCMAX_TEST_DAV_PASS".into(),
+            ],
+            env: vec![("SYNCMAX_TEST_DAV_PASS", "local-only".into())],
+            objects: objects.clone(),
+        },
+    );
+    drop(_server);
+    std::fs::remove_dir_all(&objects).unwrap();
+}
+
+#[test]
+fn homes_never_running_together_sync_through_rclone_s3() {
+    let Some(rclone) = rclone() else {
+        eprintln!("SKIPPED: rclone not found; install it to run this test");
+        return;
+    };
+    let root = temp("cloud-s3-store");
+    // rclone serves each top-level directory as a bucket.
+    let objects = root.join("syncmax-test");
+    std::fs::create_dir_all(&objects).unwrap();
+    let port = free_port();
+    let _server = Server::start(
+        &rclone,
+        &[
+            "serve",
+            "s3",
+            root.to_str().unwrap(),
+            "--auth-key",
+            "test,local-only-secret",
+        ],
+        port,
+    );
+    never_together(
+        "cloud-s3",
+        StoreConf {
+            scheme: "s3",
+            opts: vec![
+                format!("endpoint=http://127.0.0.1:{port}"),
+                "bucket=syncmax-test".into(),
+                "region=us-east-1".into(),
+                "access_key_id=test".into(),
+                "secret_access_key=$SYNCMAX_TEST_S3_SECRET".into(),
+                "disable_config_load=true".into(),
+                "disable_ec2_metadata=true".into(),
+            ],
+            env: vec![("SYNCMAX_TEST_S3_SECRET", "local-only-secret".into())],
+            objects,
+        },
+    );
+    drop(_server);
+    std::fs::remove_dir_all(&root).unwrap();
+}

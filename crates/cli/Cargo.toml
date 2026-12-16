@@ -12,7 +12,7 @@ name = "syncmax"
 path = "src/main.rs"
 
 [dependencies]
-syncmax-daemon.workspace = true
+syncmax-daemon = { workspace = true, features = ["cloud"] }
 serde_json = "1"
 tokio = { version = "1.54", features = ["io-util", "macros", "rt-multi-thread", "signal"] }
 

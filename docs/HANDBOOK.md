@@ -114,6 +114,19 @@ The `syncmax` command (the daemon is `syncmax run`; `--help` lists the rest):
 cargo run --release -p syncmax-cli -- --help
 ```
 
+A folder can also sync through a cloud store (M3): `fs`, `webdav`, `s3`,
+`gdrive` or `onedrive`, with OpenDAL's options; a value written `$VAR` is
+read from the environment when the daemon starts, so secrets stay in
+`.env`:
+
+```powershell
+cargo run --release -p syncmax-cli -- cloud add backup fs --opt root=D:\syncmax-store
+```
+
+Its end-to-end tests (`crates/cli/tests/cloud.rs`) also run against
+`rclone serve webdav` and `rclone serve s3` on loopback when rclone is
+installed, and skip those with a message when it is not.
+
 A wider simulator run (release build; prints failed seeds and exits 1 on any):
 
 ```powershell

@@ -39,7 +39,8 @@ pub enum Ev {
         peer: DeviceId,
         link_no: u64,
         out: UnboundedSender<Vec<u8>>,
-        closer: Closer,
+        /// None for a cloud store's link, which has no connection.
+        closer: Option<Closer>,
     },
     Down {
         peer: DeviceId,
@@ -113,7 +114,7 @@ pub fn create(spec: &Spec) -> Result<()> {
 struct Peer {
     link_no: u64,
     out: UnboundedSender<Vec<u8>>,
-    closer: Closer,
+    closer: Option<Closer>,
 }
 
 struct Worker {
@@ -208,16 +209,19 @@ impl Worker {
     }
 
     fn retire(&mut self, p: &Peer) {
-        let (tx, rx) = p.closer.udp_bytes();
+        let Some(c) = &p.closer else { return };
+        let (tx, rx) = c.udp_bytes();
         self.closed_bytes.0 += tx;
         self.closed_bytes.1 += rx;
-        p.closer.close("replaced");
+        c.close("replaced");
     }
 
     fn drop_peer(&mut self, peer: DeviceId, why: &str) {
         if let Some(p) = self.peers.remove(&peer) {
             self.retire(&p);
-            p.closer.close(why);
+            if let Some(c) = &p.closer {
+                c.close(why);
+            }
         }
         self.engine.disconnected(peer);
     }
@@ -309,8 +313,8 @@ impl Worker {
         self.last_status = Instant::now();
         let s = self.engine.status()?;
         let (mut tx, mut rx) = self.closed_bytes;
-        for p in self.peers.values() {
-            let (t, r) = p.closer.udp_bytes();
+        for c in self.peers.values().filter_map(|p| p.closer.as_ref()) {
+            let (t, r) = c.udp_bytes();
             tx += t;
             rx += r;
         }

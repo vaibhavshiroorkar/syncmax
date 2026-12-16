@@ -4,6 +4,30 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- M3 steps 8 and 9: the daemon syncs a folder through cloud stores.
+  `syncmax cloud add NAME SCHEME [--folder NAME] [--opt KEY=VALUE]...
+  [--gc]` adds a store (`fs`, `webdav`, `s3`, `gdrive`, `onedrive`); an
+  option written `$VAR` is read from the environment when the daemon
+  starts, so secrets stay in `.env`. One plain thread per folder and
+  store owns the `CloudPeer`, which the folder's engine sees as one more
+  peer; the store, its OpenDAL runtime and the cache are opened on that
+  thread, and a store that fails to open stops the start. `syncmax
+  status` shows one line per store, with `committed_upto` to compare with
+  the folder's `local_seq`. OpenDAL sits behind the daemon's `cloud`
+  feature, which only the CLI turns on: the app's build has no OpenDAL
+  (V: `cargo tree -p syncmax_bridge`). New end-to-end tests run two homes
+  that are never online together through a folder on disk, `rclone serve
+  webdav` and `rclone serve s3` (secrets passed as `$VAR`), and search
+  every stored byte for the file's name and content: 3 of 3 pass, 4 runs
+  in a row (V: `cargo test -p syncmax-cli --test cloud`, 2026-12-16; the
+  rclone ones skip with a message when rclone is missing). They found
+  one engine gap: versions that came from a peer are not sent back to
+  it, and when a whole batch was skipped the engine sent nothing, so a
+  device that only received never moved its cloud peer's committed
+  point. It now sends an empty batch with its progress (test
+  `a_device_that_only_received_reports_its_progress`, failed first).
+  After that engine change the step-7 seed sets pass again, 7,000 seeds,
+  0 failed (V: `syncmax-sim` seed runs, 2026-12-16).
 - M3 step 7: log compaction (D18 C1). Every 64 segments (the simulator:
   4) a device writes a snapshot of its log state: every entry, deleted
   ones too, with full chunk lists, and every pack its log recorded except

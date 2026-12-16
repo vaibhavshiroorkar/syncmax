@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use syncmax_daemon::config::Home;
+use syncmax_daemon::config::{CloudConf, Home};
 use syncmax_daemon::daemon::{self, RunOptions};
 use syncmax_daemon::opener::{Opener, StdOpener};
 use syncmax_daemon::{Error, Result, pairing, status};
@@ -19,6 +19,10 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
   pair listen [--folder NAME]          show a code; share a folder
   pair dial CODE [--folder NAME]       pair with a code that asks for a folder
   pair dial CODE --path DIR            pair with a code that shares a folder
+  cloud add NAME SCHEME [--folder NAME] [--opt KEY=VALUE]... [--gc]
+                                       sync a folder through a cloud store too;
+                                       SCHEME: fs, webdav, s3, gdrive, onedrive;
+                                       a VALUE of $VAR is read from the environment
   run [--stop-on-stdin-close]          run the daemon until Ctrl-C
   status                               what the running daemon reports
   scan [--folder NAME]                 scan once (daemon stopped)
@@ -119,6 +123,9 @@ fn print_status(home: &Home) -> Result<()> {
     for s in all {
         println!("{}", serde_json::to_string_pretty(&s).expect("serializes"));
     }
+    for c in status::read_clouds(&home.status_dir())? {
+        println!("{}", serde_json::to_string_pretty(&c).expect("serializes"));
+    }
     Ok(())
 }
 
@@ -182,6 +189,35 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
                 ready: None,
             };
             runtime()?.block_on(daemon::run(&home, opts, wait_for_stop(stdin_stop)))
+        }
+        ["cloud", "add", name, scheme, rest @ ..] => {
+            let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
+            let gc = take_flag(&mut rest, "--gc");
+            let mut options = std::collections::BTreeMap::new();
+            while let Some(kv) = take_opt(&mut rest, "--opt")? {
+                let (k, v) = kv
+                    .split_once('=')
+                    .ok_or_else(|| Error::Config(format!("--opt {kv}: want KEY=VALUE")))?;
+                options.insert(k.to_string(), v.to_string());
+            }
+            if !rest.is_empty() {
+                return Err(Error::Config(format!("cloud add: unexpected {rest:?}")));
+            }
+            let c = CloudConf {
+                name: name.to_string(),
+                scheme: scheme.to_string(),
+                options,
+                folders: Vec::new(),
+                gc,
+            };
+            let c = syncmax_daemon::cloud_add(&home, c, folder)?;
+            println!(
+                "cloud {} ({}) syncs {} folder(s)",
+                c.name,
+                c.scheme,
+                c.folders.len()
+            );
+            Ok(())
         }
         ["status"] => print_status(&home),
         ["scan"] => {
