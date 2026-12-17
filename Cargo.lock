@@ -4099,7 +4099,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "syncmax-daemon",
  "tempfile",
@@ -4109,7 +4109,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-chunker"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "fastcdc",
@@ -4119,7 +4119,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde_json",
  "syncmax-daemon",
@@ -4129,7 +4129,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-crypto"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "iroh-base",
@@ -4142,7 +4142,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-daemon"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "notify",
  "rand 0.9.5",
@@ -4163,7 +4163,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "prost",
@@ -4176,7 +4176,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-fs"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rand 0.9.5",
  "syncmax-types",
@@ -4185,7 +4185,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-index"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "rand 0.9.5",
  "rusqlite",
@@ -4194,7 +4194,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-net"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "iroh",
  "syncmax-crypto",
@@ -4205,7 +4205,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-sim"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "rand 0.9.5",
@@ -4220,7 +4220,7 @@ dependencies = [
 
 [[package]]
 name = "syncmax-store"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "blake3",
  "chacha20poly1305",
@@ -4240,14 +4240,14 @@ dependencies = [
 
 [[package]]
 name = "syncmax-types"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "proptest",
 ]
 
 [[package]]
 name = "syncmax_bridge"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "flutter_rust_bridge",

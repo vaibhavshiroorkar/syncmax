@@ -1,3 +1,5 @@
+<img src="app/icon/icon-256.png" width="96" alt="Syncmax icon: a white S on a black tile">
+
 # Syncmax
 
 One app to keep files the same on every device, send a file to any device in

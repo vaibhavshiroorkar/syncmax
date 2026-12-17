@@ -15,4 +15,6 @@ res="$root/app/android/app/src/main/res"
 cp -r "$out"/android/. "$res"/
 cp "$out/icon.ico" "$root/app/windows/runner/resources/app_icon.ico"
 cp "$out/icon.ico" "$root/app/assets/tray.ico"
-echo "icons written to app/android, app/windows and app/assets"
+# For the README pages here and in syncmax-releases.
+cp "$out/128x128@2x.png" "$root/app/icon/icon-256.png"
+echo "icons written to app/android, app/windows, app/assets and app/icon"

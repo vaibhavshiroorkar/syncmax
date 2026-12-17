@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.1 (2026-12-17)
+
 - The source repo is public (2026-12-17, MIT), so app builds now go to
   syncmax's own Releases (D22). v0.2.0 there is the latest release and
   its APK downloads without a login, byte for byte the one in
@@ -12,10 +14,13 @@ Finished work, grouped by version, newest first.
   builds and will be archived, never deleted, once Obtainium works with
   the new source. Docs: HANDBOOK's Release section, PENDING, SECURITY's
   reporting section.
+  The 0.2.1 APK went to both repos: to `syncmax-releases` before D22
+  reached this checkout, so Obtainium pointed there gets the new icon too.
 - The app takes the Max family look (D21): Readmax's monochrome colors
   in light and dark (following the system), the system font, pill
   buttons, flat rounded cards, line icons with words, the app's name in
-  text in the app bar (the S mark is the app icon only). One theme file, `app/lib/src/ui/theme.dart`, holds every
+  text in the app bar (the S mark is the app icon only). One theme
+  file, `app/lib/src/ui/theme.dart`, holds every
   color, gap and radius; the shared design language is written down in
   `docs/DESIGN.md` with its sources in the sibling repos. Every screen
   keeps its keys, texts and actions. New `test/screens_test.dart` draws
@@ -42,6 +47,10 @@ Finished work, grouped by version, newest first.
   Android gets an adaptive icon with a themed (monochrome) layer; Windows
   gets it for the app and the tray. Sources in `app/icon/`;
   `scripts/make_icons.sh` makes every size.
+  0.2.1 is the first APK with it: 0.2.0 still had Flutter's default
+  blue logo (V: its launcher image), which Obtainium showed. The README
+  pages show the icon too (`app/icon/icon-256.png`).
+- The Android launcher label reads "Syncmax" (was "syncmax").
 
 - First sync meets its target: bench scenario 1 at 7.26, 5.68 and 5.91 s
   (median 5.91 s) against 10.4 s; v0.2.0 gave 10.08 s in the same

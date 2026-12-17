@@ -45,6 +45,10 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   syncmax.selftest.start primary:SyncmaxTest` (make `/sdcard/SyncmaxTest`
   first), tap "Use this folder" and "Allow" (`adb shell input tap`; find
   them with `uiautomator dump`), then `adb logcat -s syncmax`.
+- A release APK packs every ABI folder in cargokit's output, so an older
+  x86_64 release build adds a stale 17 MB `libsyncmax_bridge.so`
+  (2026-12-17). Delete `app/build/syncmax_bridge/jniLibs/release/x86_64`
+  before an arm64 release build.
 - `flutter build apk --debug` takes about 10 minutes from cold here
   (cargokit builds the Rust core per ABI); run it in the background.
 - `emulator-5554` (AVD Medium_Phone_API_37.0) is not ours; leave it alone.

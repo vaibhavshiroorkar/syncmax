@@ -171,6 +171,10 @@ fetch them without a token. For each version with an app build:
 
 1. Build the APK (`flutter build apk --release --target-platform android-arm64`
    in `app/`) and name it `syncmax-X.Y.Z-arm64.apk`.
+   Check `unzip -l` shows `libsyncmax_bridge.so` for `arm64-v8a` only.
+   Gradle packs every ABI folder in cargokit's output, so an older
+   x86_64 build once added 17 MB (2026-12-17); delete
+   `app/build/syncmax_bridge/jniLibs/release/x86_64` and build again.
 2. Scan it: `python -I scripts/scan_apk.py syncmax-X.Y.Z-arm64.apk`. It
    exits 1 on any key, token, password or private address; publish nothing
    until it passes. Read its review list too (local paths, URL hosts).
@@ -184,8 +188,9 @@ fetch them without a token. For each version with an app build:
 
 The old releases repo,
 [vaibhavshiroorkar/syncmax-releases](https://github.com/vaibhavshiroorkar/syncmax-releases),
-holds only v0.2.0 (the same APK, same SHA-256). It gets no new builds and
-is archived, never deleted, so old links keep working.
+holds v0.2.0 and v0.2.1 (the same APKs, same SHA-256; 0.2.1 went there
+before D22 was merged). It gets no new builds and is archived,
+never deleted, so old links keep working.
 
 The app icon's sources are in `app/icon/` (a white S on a black tile, drawn
 like Readmax's R); `bash scripts/make_icons.sh` makes every size.

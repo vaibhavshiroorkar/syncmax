@@ -2,7 +2,7 @@
     <!-- Sync talks to the PC over the network (debug builds add it anyway). -->
     <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="syncmax"
+        android:label="Syncmax"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
