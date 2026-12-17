@@ -8,7 +8,7 @@ exclude = ["spikes"]
 version = "0.2.1"
 edition = "2024"
 rust-version = "1.91"
-license = "MPL-2.0"
+license = "MIT"
 publish = false
 
 [workspace.dependencies]

@@ -11,7 +11,8 @@ Finished work, grouped by version, newest first.
   0.2.1 entry below said it would never be deleted; that no longer holds.
 - License: MIT, the user's choice on 2026-12-17 (commit b65dfad). D9's
   MPL-2.0 proposal is closed, and the open license question is gone
-  from PENDING.
+  from PENDING. The Rust crates declare MIT too (workspace `license` in
+  `Cargo.toml`; V: `cargo metadata` lists only MIT).
 
 ## 0.2.1 (2026-12-17)
 
