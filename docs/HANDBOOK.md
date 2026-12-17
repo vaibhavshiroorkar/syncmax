@@ -147,8 +147,11 @@ script once enabled with `git config core.hooksPath .githooks`:
 bash scripts/ci_local.sh
 ```
 
-The one GitHub workflow, `ios-spike`, is manual because macOS minutes count
-10x against the private repo's free allowance (A). See
+The one GitHub workflow, `ios-spike`, is manual because macOS minutes
+counted 10x against the free allowance while the repo was private. The repo
+is public since 2026-12-17, and GitHub's standard runners are free for
+public repos (A: GitHub's billing docs; check the job's billing before
+relying on it). See
 [../spikes/ios_fileprovider/README.md](../spikes/ios_fileprovider/README.md).
 
 The bench needs Syncthing, rclone and Unison on PATH. See
@@ -159,26 +162,30 @@ The bench needs Syncthing, rclone and Unison on PATH. See
 Semantic versions; `0.x` until the first real delivery. To end a stage: rename
 the Unreleased section of [CHANGELOG.md](CHANGELOG.md) to the version and date,
 set the same version in `lab/pyproject.toml` (and in the Rust workspace once it
-exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to the private repo
-[vaibhavshiroorkar/syncmax](https://github.com/vaibhavshiroorkar/syncmax).
+exists), commit, and tag `vX.Y.Z`. Push the commit and the tag to
+[vaibhavshiroorkar/syncmax](https://github.com/vaibhavshiroorkar/syncmax)
+(public since 2026-12-17, MIT).
 
-App builds go to the public repo
-[vaibhavshiroorkar/syncmax-releases](https://github.com/vaibhavshiroorkar/syncmax-releases),
-where Obtainium and phones can fetch them without a token. For each version
-with an app build:
+App builds are release assets in the same repo (D22). Obtainium and phones
+fetch them without a token. For each version with an app build:
 
 1. Build the APK (`flutter build apk --release --target-platform android-arm64`
    in `app/`) and name it `syncmax-X.Y.Z-arm64.apk`.
 2. Scan it: `python -I scripts/scan_apk.py syncmax-X.Y.Z-arm64.apk`. It
    exits 1 on any key, token, password or private address; publish nothing
    until it passes. Read its review list too (local paths, URL hosts).
-3. Publish it with the same tag, as a normal release marked latest
-   (Obtainium skips prereleases):
-   `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk --repo vaibhavshiroorkar/syncmax-releases --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
-   The notes hold version and install facts only: file name, size,
-   SHA-256, package name, minimum Android version and ABI, the signing key,
-   and how to install. No changelog, no source links: the source repo is
-   private.
+3. Publish it on the version's tag, as a normal release marked latest
+   (Obtainium skips prereleases and drafts):
+   `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
+   The notes hold the install facts (file name, size, SHA-256, package
+   name, minimum Android version and ABI, the signing key, how to
+   install), then the version's CHANGELOG entry and a link to the source
+   at the tag.
+
+The old releases repo,
+[vaibhavshiroorkar/syncmax-releases](https://github.com/vaibhavshiroorkar/syncmax-releases),
+holds only v0.2.0 (the same APK, same SHA-256). It gets no new builds and
+is archived, never deleted, so old links keep working.
 
 The app icon's sources are in `app/icon/` (a white S on a black tile, drawn
 like Readmax's R); `bash scripts/make_icons.sh` makes every size.

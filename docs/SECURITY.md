@@ -59,6 +59,7 @@ A countermeasure stays **assumed** until a test or review proves it.
 
 ## Reporting a problem
 
-Until the repository is public, report problems to the maintainer directly.
-After that, use GitHub's private vulnerability reporting on the repository.
-Please do not open a public issue for a security bug.
+The repository is public since 2026-12-17, but GitHub's private
+vulnerability reporting is not turned on yet (V: the repo's API said
+`enabled: false`, 2026-12-17). Until it is, report problems to the
+maintainer directly. Please do not open a public issue for a security bug.

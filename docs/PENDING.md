@@ -7,22 +7,19 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 ## Waiting on the user
 
 1. **Confirm the license** (MPL-2.0 proposed, D9 in DECISIONS.md).
-2. **Public or private**: the source repo is private for now. Make it
-   public at Preview 1? App builds are already public, in
-   `vaibhavshiroorkar/syncmax-releases` (HANDBOOK, Release).
-3. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
-4. **M1 spikes (a), (c)** each need something from you; the M1 section
+2. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
+3. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
-5. **Tray menu check (M4 step 6), about 30 seconds**: run
+4. **Tray menu check (M4 step 6), about 30 seconds**: run
    `app\build\windows\x64\runner\Release\syncmax.exe`, right-click the
    Syncmax tray icon (it may sit under the ^ overflow), check the two
    items, click Quit, and check the icon goes away.
-6. **M4 setup-time check**: a non-technical tester sets up phone and PC
+5. **M4 setup-time check**: a non-technical tester sets up phone and PC
    sync in under 3 minutes (the M4 goal in plans/syncmax-plan.md). Needs a
    tester, a real Android phone and your OK to install a debug build on
    it. Also the first check of the camera QR scan and of a real phone's
    SAF provider.
-7. **M3 real-provider check**: test-only logins in a `.env` in the repo
+6. **M3 real-provider check**: test-only logins in a `.env` in the repo
    root (gitignored; never in chat). Copy
    `scripts/cloud-real.env.example` and fill in what you have, dropping
    the other targets from `SYNCMAX_CLOUD_TARGETS`:
@@ -38,8 +35,14 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    Then run `bash scripts/cloud_real.sh` (or tell me the `.env` is ready).
    It writes under `<root>/syncmax-e2e-<time>/` and deletes it afterwards
    (on WebDAV the empty folders stay). This also covers M1 spike (c).
+7. **Obtainium's new source (D22)**: on the phone, change the Syncmax
+   app's source URL in Obtainium to
+   `https://github.com/vaibhavshiroorkar/syncmax` and check it finds
+   v0.2.0. Once that works, and on your OK, `syncmax-releases` gets a
+   README note pointing here and is archived with `gh repo archive`
+   (never deleted).
 
-## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 7)
+## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 6)
 
 Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two
 devices that are never online together converge through the local WebDAV
@@ -63,7 +66,7 @@ listed as waiting on the user; the docs say what is verified.
 
 Outcome: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md), "Outcome".
 Everything in the done-when is met on the disk, WebDAV and S3 stand-ins;
-the real-provider run is item 7 above.
+the real-provider run is item 6 above.
 
 M3 follow-ups (suggestions, not started):
 - A snapshot keeps the record of every pack its device's log recorded,
@@ -75,7 +78,7 @@ M3 follow-ups (suggestions, not started):
 ## M4: Windows tray app and Android app (done 2026-12-15)
 
 Plan and outcome: [plans/m4-apps.md](plans/m4-apps.md); finished steps are
-in the CHANGELOG. Still waiting on the user: items 5 and 6 above.
+in the CHANGELOG. Still waiting on the user: items 4 and 5 above.
 Follow-ups found in M4 (suggestions, not started):
 - `.syncmax/stage` leftovers after a crash are never moved back or
   wiped (A: rare; a crash between the two SAF calls of a move).
@@ -91,7 +94,7 @@ Follow-ups found in M4 (suggestions, not started):
   means one uninstall. The key must stay out of git (`.gitignore` covers
   `*.key`; a `.jks` keystore needs adding).
 - A release workflow that builds and attaches the APK, so a release does
-  not depend on this PC. Costs Actions minutes on a private repo.
+  not depend on this PC. Free on a public repo's standard runners (A).
 - Strip the builder's folders from release builds. The v0.2.0 APK holds
   `C:\Users\vaibh\.cargo\registry\...` in 1,578 Rust panic paths and one
   Flutter plugin-registrant URI with the project folder (V:
@@ -182,7 +185,7 @@ instances on one machine, and (c) matters from M3.
       (Cloudflare asks for a payment method to turn R2 on even on the free
       tier, A); a WebDAV account (Nextcloud, Koofr or a NAS); Google Drive and
       OneDrive OAuth apps (free, in Google Cloud console and Azure app
-      registrations) with a refresh token each (item 7 lists them; one
+      registrations) with a refresh token each (item 6 lists them; one
       `.env` serves both). The local part is done (D12):
       `spikes/storage` passes against rclone's WebDAV and S3 servers, and runs
       against the real ones with only env vars changed (see its README).
@@ -205,7 +208,9 @@ instances on one machine, and (c) matters from M3.
       past the 2,000 free minutes of GitHub Free (A: docs, and a third-party
       report says the allowance became $12 of usage in October 2026). One
       run is about 8 macOS minutes, 80 weighted (A), capped at 15 (150).
-      Next step once the user OKs a run: `gh workflow run ios-spike.yml`,
+      Since 2026-12-17 syncmax is public, where standard runners cost no
+      minutes (A: GitHub's billing docs, not checked against a real run).
+      The user still decides whether to start one. Next step once the user OKs a run: `gh workflow run ios-spike.yml`,
       fix what fails, write `lab/results/` and a decision entry.
       Change from the brief: the job pins `macos-26`, which is what
       `macos-latest` points to today (V, runner-images README), so a later
@@ -224,7 +229,7 @@ instances on one machine, and (c) matters from M3.
 - Seed the FastCDC gear table from the folder key (`with_level_and_seed`), so
   chunk boundaries cannot fingerprint a known file. Measure the speed cost.
 - Measure chunk-and-hash speed on a real Android phone: run the
-  `spikes/frb_hello` test on it (needs the phone from item 3, USB debugging
+  `spikes/frb_hello` test on it (needs the phone from item 2, USB debugging
   on). The emulator result (1,322 MiB/s) runs on the desktop CPU.
 
 ## UI follow-ups (suggestions, not started)

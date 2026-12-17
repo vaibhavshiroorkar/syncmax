@@ -9,6 +9,36 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-17 D22: App releases move into the source repo; syncmax-releases is archived
+
+**Question**: the source repo went public on 2026-12-17 (the user's call;
+MIT license, commit b65dfad). App builds lived in a separate public repo,
+`syncmax-releases`, only because the source was private. Where do builds
+go now?
+
+**Criteria**: Obtainium and phones fetch without a token (must); old
+links keep working (must); one place to publish and look (high); release
+notes can link the changelog and source (medium).
+
+| Option | No token | Old links | One place | Notes can link source |
+|---|---|---|---|---|
+| **(a) Releases in `syncmax`; archive `syncmax-releases`** | Yes (V, below) | Yes: archived repos keep serving releases (A: GitHub docs) | Yes | Yes |
+| (b) Keep publishing to `syncmax-releases` | Yes | Yes | No: two repos per release | Yes, by cross-link |
+| (c) Delete `syncmax-releases` | Yes | No | Yes | Yes |
+
+**Decision**: (a). V: syncmax's v0.2.0 release is public, a normal
+release marked latest, and its APK downloaded without a login at
+50,593,844 bytes with SHA-256 `0fc9acc4...05aa`, the same as the asset in
+`syncmax-releases` (curl with no token, and the API's asset digests,
+2026-12-17). Release notes now carry the CHANGELOG entry and a source
+link. Steps: HANDBOOK, Release. Archiving waits until the user's
+Obtainium works with the new source URL (PENDING, waiting on the user).
+
+**Would change if**: the source goes private again; then builds go back
+to a separate public repo.
+
+---
+
 ## 2026-12-16 D21: Syncmax takes the family look: Readmax's monochrome
 
 **Question**: Syncmax, Readmax and NoteMax should look like one family.

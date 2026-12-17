@@ -4,6 +4,14 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- The source repo is public (2026-12-17, MIT), so app builds now go to
+  syncmax's own Releases (D22). v0.2.0 there is the latest release and
+  its APK downloads without a login, byte for byte the one in
+  `syncmax-releases` (V: same SHA-256, 2026-12-17). Release notes may now
+  carry the changelog and source links. `syncmax-releases` takes no new
+  builds and will be archived, never deleted, once Obtainium works with
+  the new source. Docs: HANDBOOK's Release section, PENDING, SECURITY's
+  reporting section.
 - The app takes the Max family look (D21): Readmax's monochrome colors
   in light and dark (following the system), the system font, pill
   buttons, flat rounded cards, line icons with words, the app's name in
