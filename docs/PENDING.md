@@ -35,12 +35,6 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    Then run `bash scripts/cloud_real.sh` (or tell me the `.env` is ready).
    It writes under `<root>/syncmax-e2e-<time>/` and deletes it afterwards
    (on WebDAV the empty folders stay). This also covers M1 spike (c).
-7. **Obtainium's new source (D22)**: on the phone, change the Syncmax
-   app's source URL in Obtainium to
-   `https://github.com/vaibhavshiroorkar/syncmax` and check it finds
-   v0.2.0. Once that works, and on your OK, `syncmax-releases` gets a
-   README note pointing here and is archived with `gh repo archive`
-   (never deleted).
 
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 6)
 

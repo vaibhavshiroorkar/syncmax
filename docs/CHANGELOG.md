@@ -4,6 +4,11 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- `syncmax-releases` is archived (D22): the user's Obtainium now
+  updates from `vaibhavshiroorkar/syncmax`, the old repo's README points
+  there, and its v0.2.0 and v0.2.1 links still download (V: HTTP 200
+  after archiving, 2026-12-17).
+
 ## 0.2.1 (2026-12-17)
 
 - The source repo is public (2026-12-17, MIT), so app builds now go to

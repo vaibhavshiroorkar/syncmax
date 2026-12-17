@@ -189,8 +189,9 @@ fetch them without a token. For each version with an app build:
 The old releases repo,
 [vaibhavshiroorkar/syncmax-releases](https://github.com/vaibhavshiroorkar/syncmax-releases),
 holds v0.2.0 and v0.2.1 (the same APKs, same SHA-256; 0.2.1 went there
-before D22 was merged). It gets no new builds and is archived,
-never deleted, so old links keep working.
+before D22 was merged). It was archived on 2026-12-17, once the user's
+Obtainium updated from this repo; its README points here, and old
+download links still work (V: HTTP 200 after archiving). Never delete it.
 
 The app icon's sources are in `app/icon/` (a white S on a black tile, drawn
 like Readmax's R); `bash scripts/make_icons.sh` makes every size.
