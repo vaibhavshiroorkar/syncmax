@@ -6,20 +6,19 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 
 ## Waiting on the user
 
-1. **Confirm the license** (MPL-2.0 proposed, D9 in DECISIONS.md).
-2. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
-3. **M1 spikes (a), (c)** each need something from you; the M1 section
+1. **Test devices**: which Android phone (and iPhone, if any) to use from M1.
+2. **M1 spikes (a), (c)** each need something from you; the M1 section
    below says exactly what.
-4. **Tray menu check (M4 step 6), about 30 seconds**: run
+3. **Tray menu check (M4 step 6), about 30 seconds**: run
    `app\build\windows\x64\runner\Release\syncmax.exe`, right-click the
    Syncmax tray icon (it may sit under the ^ overflow), check the two
    items, click Quit, and check the icon goes away.
-5. **M4 setup-time check**: a non-technical tester sets up phone and PC
+4. **M4 setup-time check**: a non-technical tester sets up phone and PC
    sync in under 3 minutes (the M4 goal in plans/syncmax-plan.md). Needs a
    tester, a real Android phone and your OK to install a debug build on
    it. Also the first check of the camera QR scan and of a real phone's
    SAF provider.
-6. **M3 real-provider check**: test-only logins in a `.env` in the repo
+5. **M3 real-provider check**: test-only logins in a `.env` in the repo
    root (gitignored; never in chat). Copy
    `scripts/cloud-real.env.example` and fill in what you have, dropping
    the other targets from `SYNCMAX_CLOUD_TARGETS`:
@@ -36,7 +35,7 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    It writes under `<root>/syncmax-e2e-<time>/` and deletes it afterwards
    (on WebDAV the empty folders stay). This also covers M1 spike (c).
 
-## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 6)
+## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 
 Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two
 devices that are never online together converge through the local WebDAV
@@ -60,7 +59,7 @@ listed as waiting on the user; the docs say what is verified.
 
 Outcome: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md), "Outcome".
 Everything in the done-when is met on the disk, WebDAV and S3 stand-ins;
-the real-provider run is item 6 above.
+the real-provider run is item 5 above.
 
 M3 follow-ups (suggestions, not started):
 - A snapshot keeps the record of every pack its device's log recorded,
@@ -72,7 +71,7 @@ M3 follow-ups (suggestions, not started):
 ## M4: Windows tray app and Android app (done 2026-12-15)
 
 Plan and outcome: [plans/m4-apps.md](plans/m4-apps.md); finished steps are
-in the CHANGELOG. Still waiting on the user: items 4 and 5 above.
+in the CHANGELOG. Still waiting on the user: items 3 and 4 above.
 Follow-ups found in M4 (suggestions, not started):
 - `.syncmax/stage` leftovers after a crash are never moved back or
   wiped (A: rare; a crash between the two SAF calls of a move).
@@ -179,7 +178,7 @@ instances on one machine, and (c) matters from M3.
       (Cloudflare asks for a payment method to turn R2 on even on the free
       tier, A); a WebDAV account (Nextcloud, Koofr or a NAS); Google Drive and
       OneDrive OAuth apps (free, in Google Cloud console and Azure app
-      registrations) with a refresh token each (item 6 lists them; one
+      registrations) with a refresh token each (item 5 lists them; one
       `.env` serves both). The local part is done (D12):
       `spikes/storage` passes against rclone's WebDAV and S3 servers, and runs
       against the real ones with only env vars changed (see its README).
@@ -223,7 +222,7 @@ instances on one machine, and (c) matters from M3.
 - Seed the FastCDC gear table from the folder key (`with_level_and_seed`), so
   chunk boundaries cannot fingerprint a known file. Measure the speed cost.
 - Measure chunk-and-hash speed on a real Android phone: run the
-  `spikes/frb_hello` test on it (needs the phone from item 2, USB debugging
+  `spikes/frb_hello` test on it (needs the phone from item 1, USB debugging
   on). The emulator result (1,322 MiB/s) runs on the desktop CPU.
 
 ## UI follow-ups (suggestions, not started)

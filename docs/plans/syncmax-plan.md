@@ -58,7 +58,7 @@ reviewer can check:
 | Transparent | Per-file "why" explainer, honest status, clear conflict and history views |
 | Recoverable | Recovery phrase plus cloud peer restores everything on a new device |
 | Cheap to run | USD 0 a month for the first users (D10) |
-| Durable as a project | Open source (MPL-2.0 proposed), documented formats, versioned protocol |
+| Durable as a project | Open source (MIT, D9), documented formats, versioned protocol |
 | Accessible | Screen reader labels, keyboard navigation, readable at large text sizes, from the first UI milestone |
 
 ## Non-goals for 1.0
@@ -131,7 +131,7 @@ three weeks, L four to six (assumed; the M1 spikes refine them).
 
 None of these block M1. Defaults are in brackets.
 
-1. License [MPL-2.0, D9].
+1. License [MIT, D9; decided 2026-12-17].
 2. Approve the unavoidable costs in D10 when their milestone arrives [ask at M4
    for Google Play, M7 for Apple].
 3. Public GitHub repository now or at Preview 1 [at Preview 1].

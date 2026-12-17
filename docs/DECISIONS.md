@@ -9,7 +9,7 @@ cannot bend to fit a favorite.
 
 ---
 
-## 2026-12-17 D22: App releases move into the source repo; syncmax-releases is archived
+## 2026-12-17 D22: App releases move into the source repo; syncmax-releases is deleted
 
 **Question**: the source repo went public on 2026-12-17 (the user's call;
 MIT license, commit b65dfad). App builds lived in a separate public repo,
@@ -31,8 +31,13 @@ release marked latest, and its APK downloaded without a login at
 50,593,844 bytes with SHA-256 `0fc9acc4...05aa`, the same as the asset in
 `syncmax-releases` (curl with no token, and the API's asset digests,
 2026-12-17). Release notes now carry the CHANGELOG entry and a source
-link. Steps: HANDBOOK, Release. Archiving waits until the user's
-Obtainium works with the new source URL (PENDING, waiting on the user).
+link. Steps: HANDBOOK, Release.
+
+**Update, same day**: `syncmax-releases` was archived once the user's
+Obtainium updated from syncmax, then deleted at the user's request: they
+chose (c) over (a) for the old repo. Its old links fail (V: HTTP 404,
+2026-12-17); nothing is lost, since syncmax's Releases hold the same
+APKs.
 
 **Would change if**: the source goes private again; then builds go back
 to a separate public repo.
@@ -646,7 +651,7 @@ passes 10 TB, the fallback is a second free relay elsewhere, then a small paid V
 
 ---
 
-## 2026-12-14 D9: License: MPL-2.0 (proposed, user to confirm)
+## 2026-12-14 D9: License: MIT (the user's choice, 2026-12-17; MPL-2.0 was proposed)
 
 **Criteria**: open source so users can trust the encryption claims; allowed in
 the Apple App Store; lets the project sell an optional hosted service later.
@@ -662,6 +667,11 @@ the Apple App Store; lets the project sell an optional hosted service later.
 **Pick**: MPL-2.0. **Runner-up**: Apache-2.0. **Would change if**: the user
 wants a closed commercial product, or wants anyone who forks it to publish
 everything (then GPL plus a separate App Store build).
+
+**Decided** (2026-12-17): MIT, the user's choice when the repo went
+public (commit b65dfad adds `LICENSE`). It also meets the criteria above
+(open source, App Store, a hosted service later); it does not keep
+others' changes open.
 
 ---
 
@@ -757,7 +767,7 @@ maintained in the last 6 months (must).
 |---|---|---|---|---|---|---|
 | Wrap Syncthing (simplest) | Partly: needs an always-on encrypted node, mode still beta (V); cannot use Drive or Dropbox as a peer (A) | Go runtime in a memory-capped extension (U) | Upstream's rules; we patch (A) | Fastest | MPL-2.0 (A) | v2.2.0, Dec 2026 (V) |
 | Fork Ouisync | Blind peers yes, but a running node, not dumb storage (A) | Rust (A) | Partly | Medium | MPL-2.0 or GPL-3.0, sources conflict (V) | Last push 2025-07 per one listing (V) |
-| New Rust core on iroh, OpenDAL, FastCDC, BLAKE3 | Yes, by design | Rust, no GC; to measure in M1 | Full | Slowest | MPL-2.0 (D9) | Libraries active (V, D5, D6) |
+| New Rust core on iroh, OpenDAL, FastCDC, BLAKE3 | Yes, by design | Rust, no GC; to measure in M1 | Full | Slowest | MIT (D9) | Libraries active (V, D5, D6) |
 | New Go core | Yes | GC memory risk in the extension (A) | Full | Slow | Any | n/a |
 
 **Pick**: new Rust core. Syncmax's main gap-fillers (cloud peer on dumb

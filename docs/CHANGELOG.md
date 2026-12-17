@@ -4,10 +4,14 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
-- `syncmax-releases` is archived (D22): the user's Obtainium now
-  updates from `vaibhavshiroorkar/syncmax`, the old repo's README points
-  there, and its v0.2.0 and v0.2.1 links still download (V: HTTP 200
-  after archiving, 2026-12-17).
+- `syncmax-releases` is deleted (D22): archived first, then deleted on
+  2026-12-17 at the user's request. Its download links now fail (V:
+  HTTP 404 for its v0.2.0 APK); the same APKs stay in syncmax's own
+  Releases (V: v0.2.1's APK downloads without a login, HTTP 200). The
+  0.2.1 entry below said it would never be deleted; that no longer holds.
+- License: MIT, the user's choice on 2026-12-17 (commit b65dfad). D9's
+  MPL-2.0 proposal is closed, and the open license question is gone
+  from PENDING.
 
 ## 0.2.1 (2026-12-17)
 

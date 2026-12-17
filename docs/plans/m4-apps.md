@@ -19,7 +19,7 @@ scanning a QR code that the PC shows.
 - Relays and internet discovery: n0's public relays need the user's OK
   (PENDING, spike a). Phone and PC must share a network.
 - A real phone. Tests run on the AVD `syncmax_spike_api34`; a real phone
-  needs the user's OK and is PENDING item 2.
+  needs the user's OK and is PENDING item 1.
 - Google Play. The APK is sideloaded; the Play fee is not needed yet.
 - Files on demand, the DocumentsProvider, quick send, the share sheet (M5,
   M6), the Conflicts view and history UI beyond a list (later).
@@ -128,6 +128,6 @@ PENDING.
 M4's done-when is met on the emulator: the Windows app and the AVD
 `syncmax_spike_api34` pair by QR and sync a file both ways, once through
 a WorkManager job (V: `app/e2e/run.sh` passed at 14:35). Two checks wait
-on the user (PENDING items 4 and 5): the tray's right-click menu, and the
+on the user (PENDING items 3 and 4): the tray's right-click menu, and the
 3-minute setup by a non-technical tester on a real phone. Not covered: the
 camera scan, a real phone's SAF provider, two machines on a real network.
