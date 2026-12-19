@@ -11,6 +11,7 @@ pub mod daemon;
 pub mod folder;
 pub mod opener;
 pub mod pairing;
+pub mod places;
 pub mod status;
 
 use std::net::SocketAddr;

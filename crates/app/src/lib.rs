@@ -28,6 +28,7 @@ pub use syncmax_daemon::default_home;
 pub use syncmax_daemon::engine::Keep;
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
+pub use syncmax_daemon::places::{Parent, default_parent};
 pub use view::{FolderView, PeerView};
 
 /// The port a desktop listens on unless told otherwise. Fixed, so a phone
@@ -158,6 +159,20 @@ impl App {
             .into_iter()
             .find(|f| f.id == fc.id)
             .ok_or_else(|| Error::State("the new folder is missing".into()))
+    }
+
+    /// Start syncing a new folder called `name` at `parent/name`, made if
+    /// missing (the default folder, D26). Refused before anything is made
+    /// if the name is taken or cannot be a folder name.
+    pub fn add_folder_in(&self, parent: &Path, name: &str) -> Result<FolderView> {
+        if self.home.load()?.folders.iter().any(|f| f.name == name) {
+            return Err(Error::State(format!("a folder named {name} already syncs")));
+        }
+        let dir = syncmax_daemon::places::new_folder_dir(parent, name)?;
+        let location = dir
+            .to_str()
+            .ok_or_else(|| Error::State(format!("{} is not valid text", dir.display())))?;
+        self.add_folder(location, Some(name))
     }
 
     /// Every folder with its latest status.

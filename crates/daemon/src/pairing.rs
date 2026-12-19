@@ -20,6 +20,7 @@ use crate::config::{Config, FolderConf, Home, PeerConf, hex};
 use crate::daemon;
 use crate::folder::{self, now};
 use crate::opener::Opener;
+use crate::places;
 use crate::{Error, Result};
 
 /// What this device brings to a pairing.
@@ -30,13 +31,26 @@ pub enum Offer {
     /// Receive a folder and keep it here (a path, or a location the opener
     /// understands).
     Take(PathBuf),
+    /// Receive a folder into a new folder under this parent, named after
+    /// the folder (`places::received_dir`, D26). A desktop path only.
+    TakeInto(PathBuf),
 }
 
 impl Offer {
+    /// Where a received folder goes. Under a `TakeInto` parent this makes
+    /// the folder, so call it only once the folder is known to be new.
+    fn place(&self, folder_name: &str) -> Result<PathBuf> {
+        match self {
+            Offer::Take(path) => Ok(path.clone()),
+            Offer::TakeInto(parent) => places::received_dir(parent, folder_name),
+            Offer::Give(_) => Err(Error::Config("this side gives a folder".into())),
+        }
+    }
+
     fn mode(&self) -> Mode {
         match self {
             Offer::Give(_) => Mode::Gives,
-            Offer::Take(_) => Mode::Takes,
+            Offer::Take(_) | Offer::TakeInto(_) => Mode::Takes,
         }
     }
 }
@@ -109,17 +123,21 @@ fn record(
     let me = home.key()?.id();
     let fc = match (offer, p.grant) {
         (Offer::Give(name), None) => find_folder(&cfg, name.as_deref())?.clone(),
-        (Offer::Take(path), Some(g)) => {
+        (Offer::Take(_) | Offer::TakeInto(_), Some(g)) => {
+            let id = g.folder.to_string();
+            if cfg.folders.iter().any(|f| f.id == id) {
+                return Err(Error::Config(format!(
+                    "folder {} is already here",
+                    g.folder_name
+                )));
+            }
             let fc = FolderConf {
-                id: g.folder.to_string(),
+                id,
                 key: hex(&g.folder_key.0),
                 name: g.folder_name.clone(),
-                path: path.clone(),
+                path: offer.place(&g.folder_name)?,
                 paused: false,
             };
-            if cfg.folders.iter().any(|f| f.id == fc.id) {
-                return Err(Error::Config(format!("folder {} is already here", fc.name)));
-            }
             cfg.folders.push(fc.clone());
             let i = cfg.folders.len() - 1;
             folder::create(&daemon::spec(home, &cfg, me, i, opener)?)?;
@@ -165,7 +183,7 @@ pub async fn answer(
                 make_grant(&key, &my_name, &fc, peer, peer_name)
             }))
         }
-        Offer::Take(_) => None,
+        Offer::Take(_) | Offer::TakeInto(_) => None,
     };
     let p = pair::listen(link, me, secret, &cfg.name, give).await?;
     let dial = should_dial(&me, &p.peer, p.peer_addr.is_some());
@@ -244,7 +262,7 @@ pub async fn dial(
     let key = home.key()?;
     let fc = match offer {
         Offer::Give(name) => Some(find_folder(&cfg, name.as_deref())?.clone()),
-        Offer::Take(_) => None,
+        Offer::Take(_) | Offer::TakeInto(_) => None,
     };
     let make = |peer_name: &str| {
         let fc = fc.as_ref().expect("asked only when this side gives");
