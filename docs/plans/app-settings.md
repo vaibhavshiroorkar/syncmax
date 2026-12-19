@@ -46,13 +46,14 @@ Resilio also list paired devices with "remove".
 | G6 | Network | Upload and download limits; LAN only (no relay); local discovery on or off | M | Bandwidth moved here from folder-options 3g. Relays: the own `iroh-relay` (D-log) |
 | G7 | Phone and battery | Defaults for new folders: Wi-Fi only, not on metered data, only while charging; ask to skip battery optimisation | S to M | Per-folder overrides are folder-options 3b |
 | G8 | Storage | Default location for new folders; stop syncing below a minimum free disk space; default history days | M | Free-space stop protects data: engine change, simulator test first |
-| G9 | Updates and about | Version, "what's new" (CHANGELOG), check GitHub Releases for a newer version, open source licenses (Flutter's license page) | S | Android users may update through Obtainium |
+| G9 | Updates and about | Version, "what's new" (CHANGELOG), open source licenses (Flutter's license page); a daily check of GitHub Releases with a notification and a home-screen banner; skip a version; turn the check off | S to M | The check is the app's only call to a server the user does not run: the privacy statement (G11) says so. Android users may still update through Obtainium |
 | G10 | Help and diagnostics | Open the log folder; export a diagnostic bundle with keys and paths removed; link to report a bug | S to M | The bundle must never carry keys (SECURITY.md) |
 | G11 | Privacy | A plain statement: no telemetry, no account | S | Nothing to switch off; say so |
 | G12 | Language | English first; strings already sit in `words.dart` | M | Translations later |
 | G13 | Cloud storage | Add, check and remove a cloud peer (R2, WebDAV, Drive, OneDrive) in the app | L | The plan puts cloud providers in Preview 2 (0.5) |
 | G14 | Recovery phrase | Show and confirm the phrase; restore a device from it | L | The plan puts this in Beta (0.9) |
 | G15 | Reset | Leave all folders (files stay); erase this device's Syncmax data | S | Confirm twice; files on disk are never deleted |
+| G16 | In-app update | One tap: download, verify the signature, install. Android: hand the APK to the system installer ("install unknown apps" permission; the user confirms). Windows: download, verify, swap on restart | M to L | Needs a release signing key the app pins (SECURITY.md row 19), a real Android signing key (an update must carry the same key), and a Windows package. Packaging and updater are costly to reverse: run the tech-decision skill first |
 
 ## Where they fit
 
@@ -62,13 +63,16 @@ Folder settings stay on each folder card.
 
 Proposed releases:
 
-- **Preview 1 (0.3)**: G1, G3, G4, G5, G9, G10, G11, G15, and G2 without
+- **Preview 1 (0.3)**: G1, G3, G4, G5, G9 (with the update notice), G10,
+  G11, G15, and G2 without
   key rotation (list and rename only; "remove" waits for rotation).
-- **0.4**: G2 remove with key rotation, G6, G7, G8.
+- **0.4**: G2 remove with key rotation, G6, G7, G8, G16 (after the
+  signing keys and the Windows package).
 - **Preview 2 (0.5)**: G13, with the cloud providers.
 - **Beta (0.9)**: G14 and G12.
 
-Open for the user: whether that split is right.
+The user accepted this split on 2026-12-19, and asked for the update
+notice and the in-app update (G9, G16) the same day.
 
 ## Order
 
@@ -78,3 +82,5 @@ After the folder-options steps (they share the home screen app bar):
 2. Notifications (G5) and diagnostics (G10).
 3. Devices list (G2), then remove with key rotation (tests first).
 4. Network, phone and storage (G6, G7, G8).
+5. In-app update (G16): release signing, Android signing key, Windows
+   package, then the updater.

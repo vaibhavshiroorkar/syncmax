@@ -12,7 +12,10 @@ Finished work, grouped by version, newest first.
 - Plan for app settings (`docs/plans/app-settings.md`): the standard
   app-wide options, grouped G1 to G15, with a proposed release for
   each. Start with Windows, notifications and bandwidth limits moved
-  there from the folder options plan. Not built yet.
+  there from the folder options plan. Not built yet. The user accepted
+  the release split, and added an update notice (G9, Preview 1) and a
+  one-tap in-app update (G16, 0.4) with signed releases (SECURITY.md
+  row 19).
 - History and conflicts in the app, for Preview 1 (D23, plan
   `docs/plans/history-and-conflicts.md`). Each folder card has a
   History button (kept versions by file, newest first, with a filter and

@@ -99,15 +99,18 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
 Plan: [plans/app-settings.md](plans/app-settings.md). The standard
 app-wide options (G1 to G15): device name, devices list, theme, start
 with Windows, notifications, network, storage, updates, diagnostics,
-reset, and later cloud storage, recovery phrase and language. Runs after
-the folder options. Which groups go into Preview 1 is the user's call
-(the plan proposes a split).
+reset, update notice and in-app update, and later cloud storage,
+recovery phrase and language. Runs after the folder options. Release
+split accepted by the user on 2026-12-19: Preview 1 gets G1, G2 (list
+and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 
 - [ ] 1. Settings screen: G1, G3, G4, G9, G11, G15.
 - [ ] 2. Notifications (G5) and diagnostics (G10).
 - [ ] 3. Devices list (G2), then remove with key rotation (tests
       first).
 - [ ] 4. Network, phone and storage (G6, G7, G8).
+- [ ] 5. In-app update (G16): release signing, Android signing key,
+      Windows package, then the updater.
 
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 
