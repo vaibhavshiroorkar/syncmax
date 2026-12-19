@@ -79,6 +79,22 @@ Follow-ups (suggestions, not started):
   listed either (A: from reading the code; `apply_delete` has the same
   window since M2). A start-up sweep could list such files again.
 
+## Folder options (planned 2026-12-19, not started)
+
+Plan: [plans/folder-options.md](plans/folder-options.md). The user asked
+for auto sync (live, or paused) and a sync direction per folder. The plan
+adds the rest a folder needs. Each step runs in its own session, one at a
+time, after the files-list session (all of them edit the folder card).
+Which steps go into Preview 1 is the user's call.
+
+- [ ] 1. Folder settings sheet: auto sync and pause, Pause all, start
+      with Windows.
+- [ ] 2. Direction: send only, receive only, keep files deleted
+      elsewhere. Simulator tests first.
+- [ ] 3. Ignore patterns. Simulator tests first.
+- [ ] 4. Network and power rules, history settings, notifications,
+      folder management, in the order the user picks.
+
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 
 Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two

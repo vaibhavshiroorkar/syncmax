@@ -4,6 +4,11 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Plan for folder options (`docs/plans/folder-options.md`): auto sync
+  (live or paused) and sync direction (two-way, send only, receive only,
+  keep files deleted elsewhere), as the user asked, then ignore
+  patterns, network and power rules, history settings, notifications,
+  folder management and start with Windows. Not built yet.
 - History and conflicts in the app, for Preview 1 (D23, plan
   `docs/plans/history-and-conflicts.md`). Each folder card has a
   History button (kept versions by file, newest first, with a filter and
