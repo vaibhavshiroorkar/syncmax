@@ -114,6 +114,37 @@ class _FolderCard extends StatelessWidget {
   void _open(BuildContext context, Widget page) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
+  /// Every action on the folder card, in button order. The one place to
+  /// add one (the folder settings sheet goes here next,
+  /// docs/plans/folder-options.md).
+  List<_CardAction> _cardActions(BuildContext context) => [
+    _CardAction(
+      key: 'files',
+      icon: LinePaths.file,
+      label: 'Files',
+      onPressed: () => _open(context, FilesPage(c: c, folder: f)),
+    ),
+    _CardAction(
+      key: 'history',
+      icon: LinePaths.history,
+      label: 'History',
+      onPressed: () => _open(context, HistoryPage(c: c, folder: f)),
+    ),
+    _CardAction(
+      key: 'conflicts',
+      icon: LinePaths.copies,
+      label: f.conflicts > 0 ? 'Conflicts ${f.conflicts}' : 'Conflicts',
+      onPressed: () => _open(context, ConflictsPage(c: c, folder: f)),
+    ),
+    _CardAction(
+      key: 'open',
+      icon: LinePaths.external,
+      label: 'Open folder',
+      tooltip: c.host.isPhone ? 'Open in the Files app' : 'Open in Explorer',
+      onPressed: () => _openOutside(context),
+    ),
+  ];
+
   /// Hand the folder to Explorer or the Files app (D24).
   Future<void> _openOutside(BuildContext context) async {
     try {
@@ -189,44 +220,50 @@ class _FolderCard extends StatelessWidget {
               spacing: Space.s,
               runSpacing: Space.s,
               children: [
-                OutlinedButton.icon(
-                  key: Key('files-${f.id}'),
-                  icon: const LineIcon(LinePaths.file, size: 20),
-                  label: const Text('Files'),
-                  onPressed: () => _open(context, FilesPage(c: c, folder: f)),
-                ),
-                OutlinedButton.icon(
-                  key: Key('history-${f.id}'),
-                  icon: const LineIcon(LinePaths.history, size: 20),
-                  label: const Text('History'),
-                  onPressed: () => _open(context, HistoryPage(c: c, folder: f)),
-                ),
-                OutlinedButton.icon(
-                  key: Key('conflicts-${f.id}'),
-                  icon: const LineIcon(LinePaths.copies, size: 20),
-                  label: Text(
-                    f.conflicts > 0 ? 'Conflicts ${f.conflicts}' : 'Conflicts',
-                  ),
-                  onPressed: () =>
-                      _open(context, ConflictsPage(c: c, folder: f)),
-                ),
-                Tooltip(
-                  message: c.host.isPhone
-                      ? 'Open in the Files app'
-                      : 'Open in Explorer',
-                  child: OutlinedButton.icon(
-                    key: Key('open-${f.id}'),
-                    icon: const LineIcon(LinePaths.external, size: 20),
-                    label: const Text('Open folder'),
-                    onPressed: () => _openOutside(context),
-                  ),
-                ),
+                for (final a in _cardActions(context))
+                  _CardButton(a: a, folderId: f.id),
               ],
             ),
           ],
         ),
       ),
     );
+  }
+}
+
+/// One button on a folder card. Its widget key is `<key>-<folder id>`.
+class _CardAction {
+  const _CardAction({
+    required this.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.tooltip,
+  });
+
+  final String key;
+  final String icon;
+  final String label;
+  final VoidCallback onPressed;
+  final String? tooltip;
+}
+
+class _CardButton extends StatelessWidget {
+  const _CardButton({required this.a, required this.folderId});
+
+  final _CardAction a;
+  final String folderId;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = OutlinedButton.icon(
+      key: Key('${a.key}-$folderId'),
+      icon: LineIcon(a.icon, size: 20),
+      label: Text(a.label),
+      onPressed: a.onPressed,
+    );
+    final tip = a.tooltip;
+    return tip == null ? button : Tooltip(message: tip, child: button);
   }
 }
 
