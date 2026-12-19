@@ -59,6 +59,10 @@ pub struct FolderInfo {
     /// Open conflicts, as of the last status.
     pub conflicts: u32,
     pub peers: Vec<PeerInfo>,
+    /// Auto sync is off on this device (D25).
+    pub paused: bool,
+    /// A "sync now" runs on this paused folder.
+    pub syncing_once: bool,
 }
 
 /// One kept version of a file (history).
@@ -307,11 +311,40 @@ impl SyncmaxApp {
             Duration::from_secs(budget_secs.into()),
             Duration::from_secs(connect_secs.into()),
         )?;
-        Ok(SyncResult {
-            synced: r.synced,
-            reason: r.reason,
-            seconds: r.seconds,
-        })
+        Ok(sync_result(r))
+    }
+
+    /// Turn auto sync off (`paused`) or back on for a folder (D25).
+    pub fn set_paused(&self, folder_id: String, paused: bool) -> Result<()> {
+        Ok(self.0.set_paused(&folder_id, paused)?)
+    }
+
+    /// Pause or resume every folder.
+    pub fn set_all_paused(&self, paused: bool) -> Result<()> {
+        Ok(self.0.set_all_paused(paused)?)
+    }
+
+    /// Sync one folder until it settles; a paused folder stays paused.
+    pub fn sync_folder_now(
+        &self,
+        folder_id: String,
+        budget_secs: u32,
+        connect_secs: u32,
+    ) -> Result<SyncResult> {
+        let r = self.0.sync_folder_now(
+            &folder_id,
+            Duration::from_secs(budget_secs.into()),
+            Duration::from_secs(connect_secs.into()),
+        )?;
+        Ok(sync_result(r))
+    }
+}
+
+fn sync_result(r: syncmax_app::SyncReport) -> SyncResult {
+    SyncResult {
+        synced: r.synced,
+        reason: r.reason,
+        seconds: r.seconds,
     }
 }
 
@@ -377,5 +410,7 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
                 caught_up: p.caught_up,
             })
             .collect(),
+        paused: f.paused,
+        syncing_once: f.syncing_once,
     }
 }

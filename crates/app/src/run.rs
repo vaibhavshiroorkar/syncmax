@@ -49,7 +49,7 @@ impl App {
     /// stops it when it ends. Returns whether it was running.
     pub fn stop(&self) -> Result<bool> {
         self.wanted.store(false, Ordering::SeqCst);
-        if self.busy.load(Ordering::SeqCst) {
+        if self.busy.load(Ordering::SeqCst) > 0 {
             return Ok(self.is_running());
         }
         self.stop_daemon()
@@ -69,6 +69,7 @@ impl App {
             opener: self.opener.clone(),
             pair_inbox: self.pair_inbox.clone(),
             calls: Some(self.calls.clone()),
+            gates: Some(self.gates.clone()),
             ready: Some(ready),
         };
         let home = self.home.clone();
@@ -117,38 +118,49 @@ impl App {
             .unwrap_or_default()
     }
 
-    /// Sync until every folder is idle and caught up with every peer, or
-    /// `budget` runs out, or no peer answers within `connect_wait`. Starts
-    /// the daemon for the run and stops it after, unless the UI wants it
-    /// running ([`App::start`]). This is a phone's background job.
+    /// Sync until every live folder is idle and caught up with every peer,
+    /// or `budget` runs out, or no peer answers within `connect_wait`.
+    /// Paused folders stay paused (D25). Starts the daemon for the run and
+    /// stops it after, unless the UI wants it running ([`App::start`]).
+    /// This is a phone's background job.
     pub fn sync_once(&self, budget: Duration, connect_wait: Duration) -> Result<SyncReport> {
-        let started = Instant::now();
-        self.busy.store(true, Ordering::SeqCst);
-        let r = self.sync_until_settled(started, budget, connect_wait);
-        self.busy.store(false, Ordering::SeqCst);
+        self.bounded(|| {
+            self.start_daemon()?;
+            self.sync_until_settled(Run::Live, budget, connect_wait)
+        })
+    }
+
+    /// Run `f` with the daemon kept up for it, then stop the daemon unless
+    /// the UI wants it or another bounded run still needs it.
+    pub(crate) fn bounded<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.busy.fetch_add(1, Ordering::SeqCst);
+        let r = f();
+        let others = self.busy.fetch_sub(1, Ordering::SeqCst) - 1;
         // Leave the daemon to the UI if it asked for it meanwhile.
-        if !self.wanted.load(Ordering::SeqCst) {
+        if others == 0 && !self.wanted.load(Ordering::SeqCst) {
             self.stop_daemon()?;
         }
         r
     }
 
-    fn sync_until_settled(
+    /// Wait until the folders of `run` settle; the daemon runs already.
+    pub(crate) fn sync_until_settled(
         &self,
-        started: Instant,
+        run: Run<'_>,
         budget: Duration,
         connect_wait: Duration,
     ) -> Result<SyncReport> {
-        self.start_daemon()?;
+        let started = Instant::now();
         let since = syncmax_daemon::folder::now();
         let mut calm_from: Option<Instant> = None;
         // A peer that answered and then left is not "no answer".
         let mut seen_link = false;
         let reason = loop {
             std::thread::sleep(POLL);
-            let folders = self.folders()?;
+            let all = self.folders()?;
+            let folders = run.pick(&all);
             match settled(&folders, since) {
-                Settled::Nothing => break Ok("nothing to sync: no folder is shared"),
+                Settled::Nothing => break Ok(run.nothing(&all)),
                 Settled::Yes => {
                     let t = *calm_from.get_or_insert_with(Instant::now);
                     if t.elapsed() >= SETTLED_FOR {
@@ -178,6 +190,38 @@ impl App {
     }
 }
 
+/// Which folders a bounded run waits for.
+#[derive(Clone, Copy)]
+pub(crate) enum Run<'a> {
+    /// Every folder that is not paused (the background job).
+    Live,
+    /// One folder by id, paused or not ("sync now", D25).
+    Folder(&'a str),
+}
+
+impl Run<'_> {
+    fn pick(self, all: &[FolderView]) -> Vec<FolderView> {
+        all.iter()
+            .filter(|f| match self {
+                Run::Live => !f.paused,
+                Run::Folder(id) => f.id == id,
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// Why a run has nothing to wait for.
+    fn nothing(self, all: &[FolderView]) -> &'static str {
+        match self {
+            Run::Folder(_) => "nothing to sync: the folder is not shared",
+            Run::Live if all.iter().any(|f| f.paused && !f.peers.is_empty()) => {
+                "nothing to sync: every shared folder is paused"
+            }
+            Run::Live => "nothing to sync: no folder is shared",
+        }
+    }
+}
+
 enum Settled {
     Nothing,
     No,
@@ -185,7 +229,9 @@ enum Settled {
 }
 
 /// Whether every shared folder reported, since `since`, that it is idle,
-/// linked to every peer and caught up with each.
+/// linked to every peer and caught up with each, and no peer has sent a
+/// frame for [`SETTLED_FOR`]: a peer still fetching from this device asks
+/// for chunks, so its quiet means it has what it asked for.
 fn settled(folders: &[FolderView], since: i64) -> Settled {
     let shared: Vec<&FolderView> = folders.iter().filter(|f| !f.peers.is_empty()).collect();
     if shared.is_empty() {
@@ -196,6 +242,7 @@ fn settled(folders: &[FolderView], since: i64) -> Settled {
             && f.idle
             && f.stopped.is_none()
             && f.peers.iter().all(|p| p.connected && p.caught_up)
+            && f.updated_at - f.last_frame_at >= SETTLED_FOR.as_nanos() as i64
     });
     if done { Settled::Yes } else { Settled::No }
 }

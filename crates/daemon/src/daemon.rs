@@ -21,7 +21,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::cloud;
 use crate::config::{Config, Home};
-use crate::folder::{self, Ev, Spec};
+use crate::folder::{self, Ev, Gate, Spec};
 use crate::opener::Opener;
 use crate::{Error, Result};
 
@@ -30,6 +30,8 @@ use crate::{Error, Result};
 const BACKOFF_MIN: Duration = Duration::from_millis(200);
 const BACKOFF_MAX: Duration = Duration::from_secs(2);
 const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
+/// How often a dial loop looks whether its paused folder was resumed.
+const PAUSED_POLL: Duration = Duration::from_millis(200);
 
 /// Where pairing links go while the daemon runs. The app puts a sender
 /// here while it shows a pairing code; with none set, pairing is refused.
@@ -40,11 +42,19 @@ pub type PairInbox = Arc<Mutex<Option<mpsc::UnboundedSender<Link>>>>;
 /// once every folder runs, emptied before they stop.
 pub type FolderCalls = Arc<Mutex<HashMap<String, Sender<Ev>>>>;
 
+/// The running daemon's folder gates, by folder id (as in the config), so
+/// the app can pause, resume or sync a folder once without a restart
+/// (D25). Filled once every folder runs, emptied before they stop.
+pub type FolderGates = Arc<Mutex<HashMap<String, Arc<Gate>>>>;
+
 pub struct RunOptions {
     pub opener: Arc<dyn Opener>,
     pub pair_inbox: PairInbox,
     /// Where to publish the folder threads; None if nobody calls in (CLI).
     pub calls: Option<FolderCalls>,
+    /// Where to publish the folder gates; None if nobody changes them
+    /// while the daemon runs (CLI).
+    pub gates: Option<FolderGates>,
     /// Told the bound socket addresses once the node listens.
     pub ready: Option<oneshot::Sender<Vec<SocketAddr>>>,
 }
@@ -52,12 +62,18 @@ pub struct RunOptions {
 /// Folder senders by id, and which folders each peer shares.
 struct Routes {
     folders: HashMap<FolderId, Sender<Ev>>,
+    gates: HashMap<FolderId, Arc<Gate>>,
     shared: HashMap<DeviceId, Vec<FolderId>>,
     link_no: AtomicU64,
     pair_inbox: PairInbox,
 }
 
 impl Routes {
+    /// The folder is paused now (D25).
+    fn held(&self, folder: &FolderId) -> bool {
+        self.gates.get(folder).is_some_and(|g| g.held())
+    }
+
     fn route(&self, peer: &DeviceId, opening: &[u8]) -> Option<(FolderId, Sender<Ev>)> {
         let folder = FolderId::from_slice(opening)?;
         if !self.shared.get(peer)?.contains(&folder) {
@@ -114,19 +130,23 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     let mut threads = Vec::new();
     let mut folders = HashMap::new();
     let mut by_conf_id = HashMap::new();
+    let mut gates = HashMap::new();
+    let mut gates_by_conf_id = HashMap::new();
     let mut watchers = Vec::new();
     for i in 0..cfg.folders.len() {
         let spec = spec(home, &cfg, me, i, opts.opener.clone())?;
         let (tx, rx) = std::sync::mpsc::channel();
         let id = spec.folder;
         let name = spec.name.clone();
+        let gate = Arc::new(Gate::new(cfg.folders[i].paused));
+        let folder_gate = gate.clone();
         // The engine holds open temp files, which are not Send, so it is
         // opened on its own thread; the thread reports what to watch.
         let (opened_tx, opened_rx) = std::sync::mpsc::channel();
         let thread = std::thread::spawn(move || match folder::open(&spec) {
             Ok((engine, watch_dir)) => {
                 let _ = opened_tx.send(Ok(watch_dir));
-                folder::run(spec, engine, rx)
+                folder::run(spec, engine, rx, folder_gate)
             }
             Err(e) => {
                 let _ = opened_tx.send(Err(e.to_string()));
@@ -141,6 +161,8 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
             watchers.push(watch(dir, tx.clone())?);
         }
         by_conf_id.insert(cfg.folders[i].id.clone(), tx.clone());
+        gates_by_conf_id.insert(cfg.folders[i].id.clone(), gate.clone());
+        gates.insert(id, gate);
         folders.insert(id, tx);
         threads.push((name, thread));
     }
@@ -157,9 +179,10 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         shared.insert(p.device_id()?, ids);
     }
     let cloud_stop = Arc::new(AtomicBool::new(false));
-    let clouds = cloud::start(home, &cfg, &key, &folders, &cloud_stop)?;
+    let clouds = cloud::start(home, &cfg, &key, &folders, &gates, &cloud_stop)?;
     let routes = Arc::new(Routes {
         folders,
+        gates,
         shared,
         link_no: AtomicU64::new(0),
         pair_inbox: opts.pair_inbox,
@@ -183,6 +206,9 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     if let Some(calls) = &opts.calls {
         *calls.lock().expect("folder calls lock") = by_conf_id;
     }
+    if let Some(g) = &opts.gates {
+        *g.lock().expect("folder gates lock") = gates_by_conf_id;
+    }
     if let Some(ready) = opts.ready {
         let _ = ready.send(node.local_addrs());
     }
@@ -199,6 +225,9 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     }
     if let Some(calls) = &opts.calls {
         calls.lock().expect("folder calls lock").clear();
+    }
+    if let Some(g) = &opts.gates {
+        g.lock().expect("folder gates lock").clear();
     }
     for tx in routes.folders.values() {
         let _ = tx.send(Ev::Stop);
@@ -264,7 +293,7 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
             link.closer().close("not accepted");
             continue;
         }
-        let Some((_, tx)) = routes.route(&link.remote, &link.opening) else {
+        let Some((folder, tx)) = routes.route(&link.remote, &link.opening) else {
             eprintln!(
                 "syncmax: refused {}: not a paired device for that folder",
                 link.remote.short()
@@ -272,6 +301,10 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
             link.closer().close("unknown device or folder");
             continue;
         };
+        if routes.held(&folder) {
+            link.closer().close("paused");
+            continue;
+        }
         let link_no = routes.link_no.fetch_add(1, Ordering::Relaxed);
         tokio::spawn(serve(link, tx, link_no));
     }
@@ -289,6 +322,11 @@ async fn dial_loop(
     // Log the first failure of each outage, not every retry.
     let mut quiet = false;
     loop {
+        if routes.held(&folder) {
+            tokio::time::sleep(PAUSED_POLL).await;
+            backoff = BACKOFF_MIN;
+            continue;
+        }
         let dialed = tokio::time::timeout(
             DIAL_TIMEOUT,
             node.dial(peer, addr, SYNC_ALPN, folder.as_bytes()),

@@ -115,6 +115,7 @@ fn record(
                 key: hex(&g.folder_key.0),
                 name: g.folder_name.clone(),
                 path: path.clone(),
+                paused: false,
             };
             if cfg.folders.iter().any(|f| f.id == fc.id) {
                 return Err(Error::Config(format!("folder {} is already here", fc.name)));

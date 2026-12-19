@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `side`
+// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `side`, `sync_result`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -83,6 +83,12 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// first. Returns the path.
   Future<String> restore({required String folderId, required PlatformInt64 id});
 
+  /// Pause or resume every folder.
+  Future<void> setAllPaused({required bool paused});
+
+  /// Turn auto sync off (`paused`) or back on for a folder (D25).
+  Future<void> setPaused({required String folderId, required bool paused});
+
   /// Set the device up. `port` makes a desktop that listens on all
   /// interfaces at that port; None makes a phone, which only dials.
   Future<DeviceInfo> setUp({required String name, int? port});
@@ -90,6 +96,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<void> start();
 
   Future<bool> stop();
+
+  /// Sync one folder until it settles; a paused folder stays paused.
+  Future<SyncResult> syncFolderNow({
+    required String folderId,
+    required int budgetSecs,
+    required int connectSecs,
+  });
 
   Future<SyncResult> syncOnce({
     required int budgetSecs,
@@ -265,6 +278,12 @@ class FolderInfo {
   final int conflicts;
   final List<PeerInfo> peers;
 
+  /// Auto sync is off on this device (D25).
+  final bool paused;
+
+  /// A "sync now" runs on this paused folder.
+  final bool syncingOnce;
+
   const FolderInfo({
     required this.id,
     required this.name,
@@ -280,6 +299,8 @@ class FolderInfo {
     required this.updatedMs,
     required this.conflicts,
     required this.peers,
+    required this.paused,
+    required this.syncingOnce,
   });
 
   @override
@@ -297,7 +318,9 @@ class FolderInfo {
       lastError.hashCode ^
       updatedMs.hashCode ^
       conflicts.hashCode ^
-      peers.hashCode;
+      peers.hashCode ^
+      paused.hashCode ^
+      syncingOnce.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -317,7 +340,9 @@ class FolderInfo {
           lastError == other.lastError &&
           updatedMs == other.updatedMs &&
           conflicts == other.conflicts &&
-          peers == other.peers;
+          peers == other.peers &&
+          paused == other.paused &&
+          syncingOnce == other.syncingOnce;
 }
 
 /// Which side of a conflict to keep.

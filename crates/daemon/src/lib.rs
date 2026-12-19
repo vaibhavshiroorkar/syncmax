@@ -91,6 +91,7 @@ pub fn folder_add(
         key: hex(&FolderKey::generate().0),
         name,
         path: location.to_path_buf(),
+        paused: false,
     };
     cfg.folders.push(fc.clone());
     folder::create(&daemon::spec(
@@ -102,6 +103,17 @@ pub fn folder_add(
     )?)?;
     home.save(&cfg)?;
     Ok(fc)
+}
+
+/// Turn auto sync off (`paused`) or on for a folder on this device, by
+/// name (None if there is one). A running daemon reads it at its next
+/// start; the app also flips the running folder's gate (D25).
+pub fn folder_set_paused(home: &Home, name: Option<&str>, paused: bool) -> Result<FolderConf> {
+    let mut cfg = home.load()?;
+    let i = folder_index(&cfg, name)?;
+    cfg.folders[i].paused = paused;
+    home.save(&cfg)?;
+    Ok(cfg.folders[i].clone())
 }
 
 /// Open one folder's engine for an offline command.

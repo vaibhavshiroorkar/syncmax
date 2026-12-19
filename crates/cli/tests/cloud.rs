@@ -151,6 +151,40 @@ fn homes_never_running_together_sync_through_a_disk_store() {
     std::fs::remove_dir_all(&objects).unwrap();
 }
 
+/// A paused folder does no cloud work (D25): the daemon runs, the store
+/// gets nothing; after `folder resume` the waiting files go up.
+#[test]
+fn a_paused_folder_does_no_cloud_work() {
+    let tmp = temp("cloud-paused");
+    let objects = tmp.join("store");
+    let (home, dir) = (tmp.join("home"), tmp.join("docs"));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.txt"), b"waits for resume").unwrap();
+    let listen = format!("127.0.0.1:{}", free_port());
+    ok(&home, &["init", "--name", "desk", "--listen", &listen]);
+    ok(&home, &["folder", "add", dir.to_str().unwrap()]);
+    let root = format!("root={}", objects.display());
+    ok(&home, &["cloud", "add", "cloud1", "fs", "--opt", &root]);
+    assert!(ok(&home, &["folder", "pause"]).contains("paused"));
+
+    let d = Daemon::start(&home);
+    std::thread::sleep(Duration::from_secs(4));
+    d.stop();
+    assert!(
+        files_in(&objects).is_empty(),
+        "a paused folder wrote to the store"
+    );
+    let status = json_in(&home.join("status")).expect("a paused folder writes status");
+    assert_eq!(status["paused"], true);
+
+    assert!(ok(&home, &["folder", "resume"]).contains("live"));
+    let d = Daemon::start(&home);
+    wait_committed("the waiting file goes up", &home, 0);
+    d.stop();
+    assert!(!files_in(&objects).is_empty());
+    std::fs::remove_dir_all(&tmp).unwrap();
+}
+
 /// The rclone binary: on PATH, or where winget links it on Windows.
 fn rclone() -> Option<PathBuf> {
     let on_path = Command::new("rclone")

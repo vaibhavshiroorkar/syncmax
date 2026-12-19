@@ -24,7 +24,7 @@ use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 use crate::config::{CloudConf, Config, Home, PeerConf, write_atomic};
-use crate::folder::{Ev, now};
+use crate::folder::{Ev, Gate, now};
 use crate::{Error, Result};
 
 const TICK: Duration = Duration::from_millis(50);
@@ -71,6 +71,7 @@ struct Worker {
     peer: CloudPeer,
     vid: DeviceId,
     ev: Sender<Ev>,
+    gate: Arc<Gate>,
     link: Option<Link>,
     links: u64,
     retry_at: Instant,
@@ -78,14 +79,22 @@ struct Worker {
     last_error: Option<String>,
 }
 
-/// Run until `stop` is set or the folder thread is gone.
-pub fn run(spec: CloudSpec, peer: CloudPeer, ev: Sender<Ev>, stop: Arc<AtomicBool>) -> Result<()> {
+/// Run until `stop` is set or the folder thread is gone. While `gate` is
+/// held (the folder is paused, D25) the store sees no call.
+pub fn run(
+    spec: CloudSpec,
+    peer: CloudPeer,
+    ev: Sender<Ev>,
+    gate: Arc<Gate>,
+    stop: Arc<AtomicBool>,
+) -> Result<()> {
     let vid = peer.peer_id();
     let mut w = Worker {
         spec,
         peer,
         vid,
         ev,
+        gate,
         link: None,
         links: 0,
         retry_at: Instant::now(),
@@ -101,6 +110,14 @@ pub fn run(spec: CloudSpec, peer: CloudPeer, ev: Sender<Ev>, stop: Arc<AtomicBoo
 impl Worker {
     fn run(&mut self, stop: &AtomicBool) -> Result<()> {
         while !stop.load(Ordering::Relaxed) {
+            if self.gate.held() {
+                // As a stop: an upload cut short is redone on the next link.
+                if self.link.is_some() {
+                    self.disconnect();
+                }
+                self.idle()?;
+                continue;
+            }
             if self.link.is_none() && Instant::now() >= self.retry_at && !self.connect()? {
                 return Ok(());
             }
@@ -114,14 +131,22 @@ impl Worker {
                             self.spec.folder_name, self.spec.store_name
                         )));
                     }
+                    // The folder thread dropped the link as it paused.
+                    Err(_) if self.gate.held() => self.disconnect(),
                     Err(e) => self.link_failed(&e.to_string()),
                 }
             }
-            if self.last_status.elapsed() >= STATUS_EVERY {
-                self.write_status()?;
-            }
-            std::thread::sleep(TICK);
+            self.idle()?;
         }
+        Ok(())
+    }
+
+    /// Write status when due, then wait one tick.
+    fn idle(&mut self) -> Result<()> {
+        if self.last_status.elapsed() >= STATUS_EVERY {
+            self.write_status()?;
+        }
+        std::thread::sleep(TICK);
         Ok(())
     }
 
@@ -256,6 +281,7 @@ pub fn start(
     cfg: &Config,
     key: &DeviceKey,
     folders: &HashMap<FolderId, Sender<Ev>>,
+    gates: &HashMap<FolderId, Arc<Gate>>,
     stop: &Arc<AtomicBool>,
 ) -> Result<Vec<(String, JoinHandle<Result<()>>)>> {
     let mut threads = Vec::new();
@@ -299,11 +325,12 @@ pub fn start(
             };
             let name = format!("{} cloud {}", f.name, c.name);
             let (tx, stop) = (tx.clone(), stop.clone());
+            let gate = gates.get(&folder).cloned().unwrap_or_default();
             let (opened_tx, opened_rx) = std::sync::mpsc::channel();
             let thread = std::thread::spawn(move || match open.peer() {
                 Ok(Some(peer)) => {
                     let _ = opened_tx.send(Ok(()));
-                    run(spec, peer, tx, stop)
+                    run(spec, peer, tx, gate, stop)
                 }
                 Ok(None) => {
                     let _ = opened_tx.send(Ok(()));

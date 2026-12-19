@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -61,6 +62,49 @@ pub enum Ev {
     /// conflict calls ([`crate::daemon::FolderCalls`]).
     Call(EngineCall),
     Stop,
+}
+
+/// Whether a folder may sync now (D25). The folder's thread, its dial
+/// loops, the accept loop and its cloud threads all read it, so a pause
+/// stops every way in and out within one tick.
+#[derive(Debug, Default)]
+pub struct Gate {
+    /// The user's setting: auto sync is off.
+    paused: AtomicBool,
+    /// "Sync now" runs on a paused folder; open while any is running.
+    once: AtomicUsize,
+}
+
+impl Gate {
+    pub fn new(paused: bool) -> Self {
+        Self {
+            paused: AtomicBool::new(paused),
+            once: AtomicUsize::new(0),
+        }
+    }
+
+    /// Nothing may go in or out now.
+    pub fn held(&self) -> bool {
+        self.paused.load(Ordering::SeqCst) && self.once.load(Ordering::SeqCst) == 0
+    }
+
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::SeqCst);
+    }
+
+    /// Open a paused folder for one sync; [`Gate::end_once`] closes it.
+    pub fn begin_once(&self) {
+        self.once.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub fn end_once(&self) {
+        self.once.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    /// A "sync now" is running.
+    pub fn syncing_once(&self) -> bool {
+        self.once.load(Ordering::SeqCst) > 0
+    }
 }
 
 /// A folder's files, whatever kind of folder it is.
@@ -130,11 +174,17 @@ struct Peer {
 struct Worker {
     spec: Spec,
     engine: Engine<FolderFs>,
+    gate: Arc<Gate>,
+    /// The gate was closed at the last look.
+    held: bool,
     peers: BTreeMap<DeviceId, Peer>,
     dirty: Option<Instant>,
     last_scan: Instant,
     last_status: Instant,
     last_error: Option<String>,
+    /// When a peer's frame last came in (0: never), so a run can tell a
+    /// peer that still fetches from one that is done.
+    last_frame_at: Mtime,
     /// UDP bytes of links that closed, so totals survive reconnects.
     closed_bytes: (u64, u64),
     /// Open conflicts, with the local sequence and time they were counted
@@ -142,16 +192,21 @@ struct Worker {
     conflicts: Option<(u64, u64, Instant)>,
 }
 
-/// Run the folder until `Stop` arrives or every sender is gone.
-pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>) -> Result<()> {
+/// Run the folder until `Stop` arrives or every sender is gone. While
+/// `gate` is held the folder scans nothing, takes no link and sends
+/// nothing; app calls (history, restore) still run.
+pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gate>) -> Result<()> {
     let mut w = Worker {
         spec,
         engine,
+        held: gate.held(),
+        gate,
         peers: BTreeMap::new(),
         dirty: Some(Instant::now()),
         last_scan: Instant::now(),
         last_status: Instant::now() - STATUS_EVERY,
         last_error: None,
+        last_frame_at: 0,
         closed_bytes: (0, 0),
         conflicts: None,
     };
@@ -174,6 +229,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>) -> Result<()>
             w.write_status()?;
             return Ok(());
         }
+        w.follow_gate();
         w.work()?;
     }
 }
@@ -188,6 +244,13 @@ impl Worker {
                 out,
                 closer,
             } => {
+                if self.held {
+                    // Refused like a closed connection; the dialer retries.
+                    if let Some(c) = closer {
+                        c.close("paused");
+                    }
+                    return Ok(false);
+                }
                 if let Some(old) = self.peers.remove(&peer) {
                     self.retire(&old);
                 }
@@ -213,6 +276,7 @@ impl Worker {
                 data,
             } => {
                 if self.peers.get(&peer).is_some_and(|p| p.link_no == link_no) {
+                    self.last_frame_at = now();
                     self.frame(peer, &data)?;
                 }
             }
@@ -226,6 +290,27 @@ impl Worker {
             Ev::Stop => return Ok(true),
         }
         Ok(false)
+    }
+
+    /// Act on a change of the gate. A pause drops every link as a network
+    /// loss does: the engine is between calls here, so no apply is cut
+    /// short, and a half-fetched file stays a temp file (rules 1 and 2).
+    /// A resume scans at once for what changed meanwhile.
+    fn follow_gate(&mut self) {
+        let held = self.gate.held();
+        if held == self.held {
+            return;
+        }
+        self.held = held;
+        if held {
+            let peers: Vec<DeviceId> = self.peers.keys().copied().collect();
+            for p in peers {
+                self.drop_peer(p, "paused");
+            }
+        } else {
+            self.dirty = Some(Instant::now() - SETTLE);
+        }
+        self.last_status = Instant::now() - STATUS_EVERY;
     }
 
     fn retire(&mut self, p: &Peer) {
@@ -301,6 +386,12 @@ impl Worker {
     }
 
     fn work(&mut self) -> Result<()> {
+        if self.held {
+            if self.last_status.elapsed() >= STATUS_EVERY {
+                self.write_status()?;
+            }
+            return Ok(());
+        }
         let due = self.dirty.is_some_and(|t| t.elapsed() >= SETTLE)
             || self.last_scan.elapsed() >= RESCAN
             || self.engine.status()?.rescan;
@@ -350,10 +441,14 @@ impl Worker {
         status::write(
             &self.spec,
             &s,
-            &connected,
-            (tx, rx),
-            self.last_error.clone(),
-            conflicts,
+            status::Extra {
+                connected,
+                bytes: (tx, rx),
+                last_error: self.last_error.clone(),
+                conflicts,
+                paused: self.held,
+                last_frame_at: self.last_frame_at,
+            },
         )
     }
 }

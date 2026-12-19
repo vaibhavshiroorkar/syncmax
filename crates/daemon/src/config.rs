@@ -41,6 +41,10 @@ pub struct FolderConf {
     pub key: String,
     pub name: String,
     pub path: PathBuf,
+    /// Auto sync is off on this device: nothing goes in or out until the
+    /// user resumes it or asks for one sync (D25).
+    #[serde(default)]
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

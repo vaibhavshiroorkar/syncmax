@@ -15,6 +15,8 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
 
   init --name NAME [--listen ADDR]     make this device's key and config
   folder add PATH [--name NAME]        start syncing a folder
+  folder pause [--folder NAME]         stop syncing a folder until resumed
+  folder resume [--folder NAME]        sync a paused folder live again
   pair listen --path DIR               show a code; receive a folder into DIR
   pair listen [--folder NAME]          show a code; share a folder
   pair dial CODE [--folder NAME]       pair with a code that asks for a folder
@@ -164,6 +166,12 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             println!("folder {} ({}) at {}", f.name, f.id, f.path.display());
             Ok(())
         }
+        ["folder", which @ ("pause" | "resume")] => {
+            let f = syncmax_daemon::folder_set_paused(&home, folder, *which == "pause")?;
+            let state = if f.paused { "paused" } else { "live" };
+            println!("folder {} is {state}", f.name);
+            Ok(())
+        }
         ["pair", "listen", rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
             let offer = offer(take_opt(&mut rest, "--path")?, folder)?;
@@ -185,6 +193,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             let stdin_stop = rest.contains(&"--stop-on-stdin-close");
             let opts = RunOptions {
                 calls: None,
+                gates: None,
                 opener: opener(),
                 pair_inbox: Arc::new(Mutex::new(None)),
                 ready: None,

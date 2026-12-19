@@ -2,8 +2,10 @@
 //! status file the daemon wrote.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use syncmax_daemon::config::Home;
+use syncmax_daemon::folder::Gate;
 use syncmax_daemon::status::{self, FolderStatus};
 
 use crate::Result;
@@ -43,9 +45,18 @@ pub struct FolderView {
     pub conflicts: u64,
     /// The devices this folder is shared with.
     pub peers: Vec<PeerView>,
+    /// Auto sync is off on this device (D25); from the config, so it shows
+    /// while the daemon is stopped too.
+    pub paused: bool,
+    /// A "sync now" runs on this paused folder.
+    pub syncing_once: bool,
+    /// When a peer's frame last came in, nanoseconds since 1970 (0 if
+    /// none this run).
+    pub last_frame_at: i64,
 }
 
-pub(crate) fn folders(home: &Home) -> Result<Vec<FolderView>> {
+/// `gates` are the running daemon's (empty while it is stopped).
+pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result<Vec<FolderView>> {
     let cfg = home.load()?;
     let mut by_id: HashMap<String, FolderStatus> = status::read_all(&home.status_dir())?
         .into_iter()
@@ -95,6 +106,9 @@ pub(crate) fn folders(home: &Home) -> Result<Vec<FolderView>> {
                 updated_at: s.as_ref().map_or(0, |s| s.updated_at),
                 conflicts: s.as_ref().map_or(0, |s| s.conflicts),
                 peers,
+                paused: f.paused,
+                syncing_once: gates.get(&f.id).is_some_and(|g| g.syncing_once()),
+                last_frame_at: s.as_ref().map_or(0, |s| s.last_frame_at),
             }
         })
         .collect())

@@ -79,6 +79,7 @@ impl App {
             Ok(None) => return Err(Error::State("pairing cancelled".into())),
             Err(_) => return Err(Error::State("no device used the code in time".into())),
         };
+        let config = self.config.lock().expect("config lock");
         let out = self.rt.block_on(pairing::answer(
             &self.home,
             &mut link,
@@ -90,6 +91,7 @@ impl App {
         // restart can bind the same port.
         drop(link);
         self.restarting(|| Ok(()))?;
+        drop(config);
         Ok(out?)
     }
 
@@ -104,6 +106,7 @@ impl App {
         let code: PairCode = code
             .parse()
             .map_err(|e: syncmax_daemon::net::Error| Error::State(e.to_string()))?;
+        let config = self.config.lock().expect("config lock");
         let cfg = self.home.load()?;
         let key = self.home.key()?;
         let my_addr = match cfg.listen.port() {
@@ -127,6 +130,7 @@ impl App {
             r
         });
         self.restarting(|| Ok(()))?;
+        drop(config);
         Ok(out?)
     }
 }

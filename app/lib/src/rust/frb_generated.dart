@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1976950668;
+  int get rustContentHash => -577659657;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -155,6 +155,17 @@ abstract class RustLibApi extends BaseApi {
     required PlatformInt64 id,
   });
 
+  Future<void> crateApiAppSyncmaxAppSetAllPaused({
+    required SyncmaxApp that,
+    required bool paused,
+  });
+
+  Future<void> crateApiAppSyncmaxAppSetPaused({
+    required SyncmaxApp that,
+    required String folderId,
+    required bool paused,
+  });
+
   Future<DeviceInfo> crateApiAppSyncmaxAppSetUp({
     required SyncmaxApp that,
     required String name,
@@ -164,6 +175,13 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiAppSyncmaxAppStart({required SyncmaxApp that});
 
   Future<bool> crateApiAppSyncmaxAppStop({required SyncmaxApp that});
+
+  Future<SyncResult> crateApiAppSyncmaxAppSyncFolderNow({
+    required SyncmaxApp that,
+    required String folderId,
+    required int budgetSecs,
+    required int connectSecs,
+  });
 
   Future<SyncResult> crateApiAppSyncmaxAppSyncOnce({
     required SyncmaxApp that,
@@ -784,6 +802,84 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiAppSyncmaxAppSetAllPaused({
+    required SyncmaxApp that,
+    required bool paused,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncmaxApp(
+            that,
+            serializer,
+          );
+          sse_encode_bool(paused, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppSyncmaxAppSetAllPausedConstMeta,
+        argValues: [that, paused],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppSyncmaxAppSetAllPausedConstMeta =>
+      const TaskConstMeta(
+        debugName: "SyncmaxApp_set_all_paused",
+        argNames: ["that", "paused"],
+      );
+
+  @override
+  Future<void> crateApiAppSyncmaxAppSetPaused({
+    required SyncmaxApp that,
+    required String folderId,
+    required bool paused,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncmaxApp(
+            that,
+            serializer,
+          );
+          sse_encode_String(folderId, serializer);
+          sse_encode_bool(paused, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppSyncmaxAppSetPausedConstMeta,
+        argValues: [that, folderId, paused],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppSyncmaxAppSetPausedConstMeta =>
+      const TaskConstMeta(
+        debugName: "SyncmaxApp_set_paused",
+        argNames: ["that", "folderId", "paused"],
+      );
+
+  @override
   Future<DeviceInfo> crateApiAppSyncmaxAppSetUp({
     required SyncmaxApp that,
     required String name,
@@ -802,7 +898,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -835,7 +931,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -866,7 +962,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 21,
             port: port_,
           );
         },
@@ -883,6 +979,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiAppSyncmaxAppStopConstMeta =>
       const TaskConstMeta(debugName: "SyncmaxApp_stop", argNames: ["that"]);
+
+  @override
+  Future<SyncResult> crateApiAppSyncmaxAppSyncFolderNow({
+    required SyncmaxApp that,
+    required String folderId,
+    required int budgetSecs,
+    required int connectSecs,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncmaxApp(
+            that,
+            serializer,
+          );
+          sse_encode_String(folderId, serializer);
+          sse_encode_u_32(budgetSecs, serializer);
+          sse_encode_u_32(connectSecs, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_sync_result,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppSyncmaxAppSyncFolderNowConstMeta,
+        argValues: [that, folderId, budgetSecs, connectSecs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppSyncmaxAppSyncFolderNowConstMeta =>
+      const TaskConstMeta(
+        debugName: "SyncmaxApp_sync_folder_now",
+        argNames: ["that", "folderId", "budgetSecs", "connectSecs"],
+      );
 
   @override
   Future<SyncResult> crateApiAppSyncmaxAppSyncOnce({
@@ -903,7 +1041,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 23,
             port: port_,
           );
         },
@@ -931,7 +1069,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(code, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 21)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -953,7 +1091,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -975,7 +1113,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 23)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_16,
@@ -1001,7 +1139,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1160,8 +1298,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FolderInfo dco_decode_folder_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return FolderInfo(
       id: dco_decode_String(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -1177,6 +1315,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       updatedMs: dco_decode_i_64(arr[11]),
       conflicts: dco_decode_u_32(arr[12]),
       peers: dco_decode_list_peer_info(arr[13]),
+      paused: dco_decode_bool(arr[14]),
+      syncingOnce: dco_decode_bool(arr[15]),
     );
   }
 
@@ -1518,6 +1658,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_updatedMs = sse_decode_i_64(deserializer);
     var var_conflicts = sse_decode_u_32(deserializer);
     var var_peers = sse_decode_list_peer_info(deserializer);
+    var var_paused = sse_decode_bool(deserializer);
+    var var_syncingOnce = sse_decode_bool(deserializer);
     return FolderInfo(
       id: var_id,
       name: var_name,
@@ -1533,6 +1675,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       updatedMs: var_updatedMs,
       conflicts: var_conflicts,
       peers: var_peers,
+      paused: var_paused,
+      syncingOnce: var_syncingOnce,
     );
   }
 
@@ -1923,6 +2067,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.updatedMs, serializer);
     sse_encode_u_32(self.conflicts, serializer);
     sse_encode_list_peer_info(self.peers, serializer);
+    sse_encode_bool(self.paused, serializer);
+    sse_encode_bool(self.syncingOnce, serializer);
   }
 
   @protected
@@ -2266,6 +2412,18 @@ class SyncmaxAppImpl extends RustOpaque implements SyncmaxApp {
     id: id,
   );
 
+  /// Pause or resume every folder.
+  Future<void> setAllPaused({required bool paused}) => RustLib.instance.api
+      .crateApiAppSyncmaxAppSetAllPaused(that: this, paused: paused);
+
+  /// Turn auto sync off (`paused`) or back on for a folder (D25).
+  Future<void> setPaused({required String folderId, required bool paused}) =>
+      RustLib.instance.api.crateApiAppSyncmaxAppSetPaused(
+        that: this,
+        folderId: folderId,
+        paused: paused,
+      );
+
   /// Set the device up. `port` makes a desktop that listens on all
   /// interfaces at that port; None makes a phone, which only dials.
   Future<DeviceInfo> setUp({required String name, int? port}) => RustLib
@@ -2278,6 +2436,18 @@ class SyncmaxAppImpl extends RustOpaque implements SyncmaxApp {
 
   Future<bool> stop() =>
       RustLib.instance.api.crateApiAppSyncmaxAppStop(that: this);
+
+  /// Sync one folder until it settles; a paused folder stays paused.
+  Future<SyncResult> syncFolderNow({
+    required String folderId,
+    required int budgetSecs,
+    required int connectSecs,
+  }) => RustLib.instance.api.crateApiAppSyncmaxAppSyncFolderNow(
+    that: this,
+    folderId: folderId,
+    budgetSecs: budgetSecs,
+    connectSecs: connectSecs,
+  );
 
   Future<SyncResult> syncOnce({
     required int budgetSecs,

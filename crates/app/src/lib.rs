@@ -9,6 +9,7 @@
 mod files;
 mod history;
 mod pair;
+mod pause;
 mod run;
 mod view;
 
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use syncmax_daemon::config::Home;
-use syncmax_daemon::daemon::{FolderCalls, PairInbox};
+use syncmax_daemon::daemon::{FolderCalls, FolderGates, PairInbox};
 
 pub use files::{FileItem, FilePage, MAX_PAGE};
 pub use history::{ConflictView, SideView, VersionView};
@@ -74,11 +75,17 @@ pub struct App {
     /// The UI asked for the daemon to run (start without a later stop).
     /// A background `sync_once` then leaves it running when it ends.
     wanted: std::sync::atomic::AtomicBool,
-    /// A `sync_once` is running.
-    busy: std::sync::atomic::AtomicBool,
+    /// Bounded runs (`sync_once`, `sync_folder_now`) going on now.
+    busy: std::sync::atomic::AtomicUsize,
     pair_inbox: PairInbox,
     /// The running daemon's folder threads, for history and conflict calls.
     calls: FolderCalls,
+    /// The running daemon's folder gates, to pause and resume (D25).
+    gates: FolderGates,
+    /// Held while a call reads, changes and saves the config, so two such
+    /// calls (a pairing and a pause) cannot lose each other's change.
+    /// Taken before the daemon lock, never after it.
+    config: Mutex<()>,
     pending: Mutex<Option<pair::Pending>>,
 }
 
@@ -98,9 +105,11 @@ impl App {
             opener,
             daemon: Mutex::new(None),
             wanted: std::sync::atomic::AtomicBool::new(false),
-            busy: std::sync::atomic::AtomicBool::new(false),
+            busy: std::sync::atomic::AtomicUsize::new(0),
             pair_inbox: Arc::new(Mutex::new(None)),
             calls: FolderCalls::default(),
+            gates: FolderGates::default(),
+            config: Mutex::new(()),
             pending: Mutex::new(None),
         })
     }
@@ -135,6 +144,7 @@ impl App {
     /// opener understands (a SAF tree URI). Restarts a running daemon so it
     /// picks the folder up.
     pub fn add_folder(&self, location: &str, name: Option<&str>) -> Result<FolderView> {
+        let config = self.config.lock().expect("config lock");
         let fc = self.restarting(|| {
             Ok(syncmax_daemon::folder_add(
                 &self.home,
@@ -143,6 +153,7 @@ impl App {
                 self.opener.clone(),
             )?)
         })?;
+        drop(config);
         self.folders()?
             .into_iter()
             .find(|f| f.id == fc.id)
@@ -151,7 +162,8 @@ impl App {
 
     /// Every folder with its latest status.
     pub fn folders(&self) -> Result<Vec<FolderView>> {
-        view::folders(&self.home)
+        let gates = self.gates.lock().expect("folder gates lock").clone();
+        view::folders(&self.home, &gates)
     }
 
     /// Run `f` with the daemon stopped, and start it again afterwards if it

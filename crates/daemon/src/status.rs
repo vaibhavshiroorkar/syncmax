@@ -40,6 +40,14 @@ pub struct FolderStatus {
     /// Open conflicts (rule 4). Absent in files from before 0.3.
     #[serde(default)]
     pub conflicts: u64,
+    /// The folder is paused now: nothing goes in or out (D25). Absent in
+    /// files from before 0.3.
+    #[serde(default)]
+    pub paused: bool,
+    /// When a peer's frame last came in, nanoseconds since 1970; 0 if
+    /// none this run. Absent in files from before 0.3.
+    #[serde(default)]
+    pub last_frame_at: i64,
     /// iroh's UDP byte counters over every link this run, headers included.
     pub udp_tx: u64,
     pub udp_rx: u64,
@@ -47,20 +55,24 @@ pub struct FolderStatus {
     pub updated_at: i64,
 }
 
-pub fn write(
-    spec: &Spec,
-    s: &Status,
-    connected: &BTreeSet<DeviceId>,
-    bytes: (u64, u64),
-    last_error: Option<String>,
-    conflicts: u64,
-) -> Result<()> {
+/// What the folder thread knows beyond the engine's status.
+pub struct Extra {
+    pub connected: BTreeSet<DeviceId>,
+    /// UDP bytes (sent, received) over every link this run.
+    pub bytes: (u64, u64),
+    pub last_error: Option<String>,
+    pub conflicts: u64,
+    pub paused: bool,
+    pub last_frame_at: i64,
+}
+
+pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
     let peers = s
         .peers
         .iter()
         .map(|p| PeerLine {
             device: p.device.to_string(),
-            connected: connected.contains(&p.device),
+            connected: x.connected.contains(&p.device),
             caught_up: p.caught_up,
         })
         .collect();
@@ -78,10 +90,12 @@ pub fn write(
         guard_waiting: s.guard_waiting,
         stopped: s.stopped.clone(),
         peers,
-        conflicts,
-        udp_tx: bytes.0,
-        udp_rx: bytes.1,
-        last_error,
+        conflicts: x.conflicts,
+        paused: x.paused,
+        last_frame_at: x.last_frame_at,
+        udp_tx: x.bytes.0,
+        udp_rx: x.bytes.1,
+        last_error: x.last_error,
         updated_at: now(),
     };
     let json = serde_json::to_vec_pretty(&out).expect("status serializes");
