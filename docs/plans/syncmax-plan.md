@@ -78,10 +78,11 @@ reviewer can check:
 | Release | Version | What users get |
 |---|---|---|
 | Preview 1 | 0.3 | Desktop folder sync (Windows first, then Linux, macOS), CLI and tray app, history, conflicts view, files list per folder, folder options (auto sync, direction, ignores, network rules; [folder-options.md](folder-options.md)), app settings and update notice ([app-settings.md](app-settings.md)) |
+| Preview 1.1 | 0.4 | Quick send between own devices (share sheet, right-click, text, images, files) and clipboard sync, off by default ([quick-send.md](quick-send.md)); pairing, devices and archive ([pairing-and-backup.md](pairing-and-backup.md)); the 0.4 app settings ([app-settings.md](app-settings.md)). Crowded: may split |
 | Preview 2 | 0.5 | Cloud peer on S3/R2/B2, WebDAV, Google Drive, OneDrive, Dropbox; Android app |
-| Preview 3 | 0.7 | Quick send (own devices and share links); Windows and Android files on demand |
+| Preview 3 | 0.7 | Share links that open in a browser; Windows and Android files on demand |
 | Beta | 0.9 | iOS and macOS apps with File Provider; recovery phrase restore |
-| 1.0 | 1.0.0 | Device link basics (clipboard, Android notifications on PC, browse phone from PC), security review done |
+| 1.0 | 1.0.0 | Device link basics (Android notifications on PC, browse phone from PC), security review done |
 
 ## Milestones
 
@@ -96,10 +97,10 @@ three weeks, L four to six (assumed; the M1 spikes refine them).
 | M2 | Core engine, desktop to desktop | done, gaps in PENDING | Two Windows machines (or two instances) sync over iroh; Syncmax passes all six bench scenarios with targets met; simulator runs 1 million seeds with no invariant broken |
 | M3 | Cloud peer | L | Two devices that are never online together converge through R2, WebDAV and Google Drive; GC never deletes a chunk a device still needs (simulator) |
 | M4 | Desktop app and Android app | done on the emulator; tester check waits | Tray app on Windows; Android app with WorkManager and SAF folders; pairing by QR; a non-technical tester sets up phone and PC sync in under 3 minutes |
-| M5 | Quick send | M | Share sheet and right-click send between own devices; share link opens and decrypts in a browser; resumes after a network drop |
+| M5 | Quick send | M | Share sheet and right-click send between own devices, and clipboard sync (0.4, [quick-send.md](quick-send.md)); share link opens and decrypts in a browser (0.7); resumes after a network drop |
 | M6 | Files on demand, Windows and Android | L | Placeholders in Explorer hydrate on open from a peer or the cloud; Android picker shows Syncmax folders |
 | M7 | Apple platforms | L | Spike (e) first: Rust core memory inside an iOS File Provider extension, built on a macOS runner (`spikes/ios_fileprovider`, D14). Then iOS and macOS apps with File Provider; iPhone photo folder syncs to the PC through the cloud peer overnight |
-| M8 | Device link basics | M | Clipboard sync, Android notifications on the PC, browse phone storage from the PC |
+| M8 | Device link basics | M | Android notifications on the PC, browse phone storage from the PC |
 | M9 | Beta and 1.0 | M | 20+ beta users for 4 weeks with zero data-loss reports; security review findings fixed; v1.0.0 tagged |
 
 ## How success is measured

@@ -149,6 +149,20 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - [ ] 5. In-app update (G16): release signing, Android signing key,
       Windows package, then the updater.
 
+## Quick send and clipboard (0.4, planned 2026-12-19, not started)
+
+Plan: [plans/quick-send.md](plans/quick-send.md). The user moved
+share-sheet send (text, images, any file, from the gallery or Explorer)
+and clipboard sync (off by default) to 0.4 on 2026-12-19. Share links
+stay in 0.7.
+
+- [ ] 1. Send and receive between paired devices, resume after a drop;
+      tests first.
+- [ ] 2. Android share target and device picker; text as a
+      notification.
+- [ ] 3. Windows right-click send and the in-app Send button.
+- [ ] 4. Clipboard sync, off by default.
+
 ## Pairing, devices and archive (planned 2026-12-19, not started)
 
 Plan: [plans/pairing-and-backup.md](plans/pairing-and-backup.md).

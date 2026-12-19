@@ -35,6 +35,11 @@ Finished work, grouped by version, newest first.
   row 19). New folders will default to `Documents/Syncmax/<name>` on
   the PC and the phone (Preview 1; `%USERPROFILE%\Syncmax` when
   Documents sits inside OneDrive).
+- Plan for quick send and clipboard in 0.4 (`docs/plans/quick-send.md`):
+  Share from the gallery or any app, right-click send on Windows, text
+  as a notification with Copy, and clipboard sync off by default. Moved
+  from 0.7 (M5) and 1.0 (M8) at the user's request; share links stay
+  in 0.7. The release table gains a 0.4 row. Not built yet.
 - History and conflicts in the app, for Preview 1 (D23, plan
   `docs/plans/history-and-conflicts.md`). Each folder card has a
   History button (kept versions by file, newest first, with a filter and
