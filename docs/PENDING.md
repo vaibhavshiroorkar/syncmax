@@ -87,13 +87,27 @@ adds the rest a folder needs. Each step runs in its own session, one at a
 time, after the files-list session (all of them edit the folder card).
 All four steps go into Preview 1 (the user's call, 2026-12-19).
 
-- [ ] 1. Folder settings sheet: auto sync and pause, Pause all, start
-      with Windows.
+- [ ] 1. Folder settings sheet: auto sync and pause, Pause all.
 - [ ] 2. Direction: send only, receive only, keep files deleted
       elsewhere. Simulator tests first.
 - [ ] 3. Ignore patterns. Simulator tests first.
-- [ ] 4. Network and power rules, history settings, notifications,
-      folder management, in the order the user picks.
+- [ ] 4. Network and power rules, history settings, folder
+      management, in the order the user picks.
+
+## App settings (planned 2026-12-19, not started)
+
+Plan: [plans/app-settings.md](plans/app-settings.md). The standard
+app-wide options (G1 to G15): device name, devices list, theme, start
+with Windows, notifications, network, storage, updates, diagnostics,
+reset, and later cloud storage, recovery phrase and language. Runs after
+the folder options. Which groups go into Preview 1 is the user's call
+(the plan proposes a split).
+
+- [ ] 1. Settings screen: G1, G3, G4, G9, G11, G15.
+- [ ] 2. Notifications (G5) and diagnostics (G10).
+- [ ] 3. Devices list (G2), then remove with key rotation (tests
+      first).
+- [ ] 4. Network, phone and storage (G6, G7, G8).
 
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 

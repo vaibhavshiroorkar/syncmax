@@ -9,6 +9,10 @@ Finished work, grouped by version, newest first.
   keep files deleted elsewhere), as the user asked, then ignore
   patterns, network and power rules, history settings, notifications,
   folder management and start with Windows. Not built yet.
+- Plan for app settings (`docs/plans/app-settings.md`): the standard
+  app-wide options, grouped G1 to G15, with a proposed release for
+  each. Start with Windows, notifications and bandwidth limits moved
+  there from the folder options plan. Not built yet.
 - History and conflicts in the app, for Preview 1 (D23, plan
   `docs/plans/history-and-conflicts.md`). Each folder card has a
   History button (kept versions by file, newest first, with a filter and

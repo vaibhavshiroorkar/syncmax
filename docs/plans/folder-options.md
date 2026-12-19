@@ -98,9 +98,10 @@ none of them built (V: grep, 2026-12-19):
 | 3b | Network and power rules: Wi-Fi only, not on metered data, only while charging | Phone data and battery; ARCHITECTURE promises them | S to M |
 | 3c | History settings: keep for N days, a disk budget, "empty history" | 30 days is fixed today; already a Preview 1 follow-up | S |
 | 3d | Folder management: remove from this device (files stay), rename, list the devices that share it | Today a folder can only be added | M |
-| 3e | Start with Windows, in the tray | A sync app has to run after a reboot | S |
-| 3f | Notifications: a new conflict, a folder error, a guard pause | Today you only see them by opening the app | S |
-| 3g | Bandwidth cap | Slow home links | S to M, low priority |
+
+Start with Windows, notifications and bandwidth limits apply to the
+whole app, so they moved to [app-settings.md](app-settings.md) (G4, G5,
+G6).
 
 Selective sync (choosing subfolders) is left for M6, where placeholder
 files do the same job better.
@@ -112,13 +113,13 @@ Each step gets its own session, after the files-list session ends. Steps
 run one at a time, not side by side.
 
 1. **Folder settings sheet** on each folder card (DESIGN: tools live in
-   bottom sheets), with auto sync and pause, "Pause all", and start with
-   Windows (Part 1, 3e). No engine rule changes.
+   bottom sheets), with auto sync and pause, and "Pause all" (Part 1).
+   No engine rule changes.
 2. **Direction**: send only, receive only, keep files deleted elsewhere
    (Part 2). Simulator tests first.
 3. **Ignore patterns** (3a). Simulator tests first.
-4. **Network and power rules, history settings, notifications, folder
-   management** (3b, 3c, 3f, 3d), in the order the user picks.
+4. **Network and power rules, history settings, folder management**
+   (3b, 3c, 3d), in the order the user picks.
 
 Scope: all four steps go into Preview 1 (0.3), with the files list per
 folder (the user's call, 2026-12-19).
