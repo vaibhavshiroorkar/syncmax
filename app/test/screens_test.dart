@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/ui/conflicts_page.dart';
+import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/history_page.dart';
 import 'package:syncmax/src/ui/home_page.dart';
 import 'package:syncmax/src/ui/pair_join_page.dart';
@@ -56,8 +57,8 @@ Future<void> loadFonts() async {
 
 typedef Screen = Widget Function(AppController c, bool phone);
 
-/// Screens that need the fake to hold history or conflicts.
-const _withData = {'history', 'conflicts'};
+/// Screens that need the fake to hold history, conflicts or files.
+const _withData = {'history', 'conflicts', 'files', 'files-sub'};
 
 final screens = <String, Screen>{
   'setup': (c, phone) =>
@@ -69,6 +70,10 @@ final screens = <String, Screen>{
   'history': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'history-empty': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'conflicts': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
+  'files': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  'files-sub': (c, phone) =>
+      FilesPage(c: c, folder: c.folders.first, dir: 'Reports'),
+  'files-empty': (c, phone) => FilesPage(c: c, folder: c.folders.first),
   'conflicts-empty': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
 };
 
@@ -98,6 +103,7 @@ void main() {
             phone: phone,
             versions: data ? sampleHistory : const [],
             open: data ? sampleConflicts : const [],
+            files: data ? sampleFiles : const {},
           );
           await tester.pumpWidget(
             MaterialApp(

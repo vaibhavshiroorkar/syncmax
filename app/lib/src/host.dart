@@ -39,6 +39,16 @@ abstract class Host {
   /// Run one background sync job now (Android); returns at once.
   Future<void> syncNowInBackground();
 
+  /// Hand `path` (folder-relative with `/`; '' for the folder itself) in
+  /// folder `location` to the OS: a file opens in its default app, a
+  /// directory in the file manager. The only disk access the UI does, and
+  /// it is the OS's (D24).
+  Future<void> open(String location, String path, {required bool dir});
+
+  /// Show `path` in the OS file manager: Explorer with the file selected
+  /// on Windows, the containing folder in the Files app on Android.
+  Future<void> showInFolder(String location, String path);
+
   static Host forPlatform() => Platform.isAndroid ? AndroidHost() : DesktopHost();
 }
 
@@ -63,6 +73,64 @@ class DesktopHost implements Host {
 
   @override
   Future<void> syncNowInBackground() async {}
+
+  @override
+  Future<void> open(String location, String path, {required bool dir}) =>
+      _run(openCommand(_os, location, path));
+
+  @override
+  Future<void> showInFolder(String location, String path) =>
+      _run(showCommand(_os, location, path));
+
+  static String get _os => Platform.operatingSystem;
+
+  /// Detached: Explorer stays open after the app closes, and its exit
+  /// code means nothing (it returns 1 after opening a window).
+  Future<void> _run(List<String> cmd) async {
+    await Process.start(
+      cmd.first,
+      cmd.sublist(1),
+      mode: ProcessStartMode.detached,
+    );
+  }
+}
+
+/// A folder-relative path under a desktop folder, with the OS's separator.
+String localPath(String os, String location, String path) {
+  if (path.isEmpty) return location;
+  final sep = os == 'windows' ? r'\' : '/';
+  final trimmed = location.endsWith(sep)
+      ? location.substring(0, location.length - 1)
+      : location;
+  return '$trimmed$sep${path.replaceAll('/', sep)}';
+}
+
+/// The command that opens a file or directory with the OS default.
+List<String> openCommand(String os, String location, String path) {
+  final p = localPath(os, location, path);
+  return switch (os) {
+    'windows' => ['explorer.exe', p],
+    'macos' => ['open', p],
+    _ => ['xdg-open', p],
+  };
+}
+
+/// The command that shows a file in the file manager, selected where the
+/// OS allows it. Explorer's documented form is `/select, <path>`, as two
+/// arguments, so a path with spaces is quoted on its own.
+List<String> showCommand(String os, String location, String path) {
+  final p = localPath(os, location, path);
+  return switch (os) {
+    'windows' => ['explorer.exe', '/select,', p],
+    'macos' => ['open', '-R', p],
+    // No common way to select a file on Linux: open its folder.
+    _ => ['xdg-open', localPath(os, location, _parent(path))],
+  };
+}
+
+String _parent(String path) {
+  final i = path.lastIndexOf('/');
+  return i < 0 ? '' : path.substring(0, i);
 }
 
 /// Talks to `MainActivity.kt` over a method channel.
@@ -96,4 +164,24 @@ class AndroidHost implements Host {
 
   @override
   Future<void> syncNowInBackground() => _channel.invokeMethod<void>('syncNow');
+
+  @override
+  Future<void> open(String location, String path, {required bool dir}) =>
+      _ask('openDocument', {'tree': location, 'path': path, 'dir': dir});
+
+  /// SAF cannot select a file in the Files app, so this opens the folder
+  /// that holds it (D24).
+  @override
+  Future<void> showInFolder(String location, String path) => _ask(
+    'openDocument',
+    {'tree': location, 'path': _parent(path), 'dir': true},
+  );
+
+  Future<void> _ask(String method, Map<String, Object> args) async {
+    try {
+      await _channel.invokeMethod<void>(method, args);
+    } on PlatformException catch (e) {
+      throw HostError(e.message ?? e.code);
+    }
+  }
 }

@@ -29,7 +29,9 @@ encrypted packs and signed logs, so two devices never online together
 still sync; verified on a disk folder and rclone's WebDAV and S3
 servers, with real providers waiting on test logins. Since 2026-12-19
 the app shows each folder's history (restore a version) and open
-conflicts (pick the side to keep), which Preview 1 needs (D23). What is
+conflicts (pick the side to keep), which Preview 1 needs (D23), and a
+files list per folder that opens files in their app or shows them in
+Explorer (D24); Explorer and the Files app stay the file browser. What is
 verified and what waits is in [PENDING.md](PENDING.md).
 
 ## Read in this order
@@ -70,7 +72,8 @@ syncmax/
     net/             iroh endpoint (relays off), framed links, pairing over a link
     daemon/          the daemon, home config, pairing, status files; used by the CLI and the app
     cli/             the `syncmax` command over `daemon`; end-to-end test in tests/
-    app/             what the app calls: setup, folders, daemon in-process, pairing, status
+    app/             what the app calls: setup, folders, daemon in-process, pairing, status,
+                     history, conflicts, the files list
   sim/               deterministic simulator, invariants and rule tests
   app/               Flutter app (Windows tray, Android) over crates/app; see app/README.md
     rust/            the flutter_rust_bridge crate (a workspace member); src/android/ is JNI

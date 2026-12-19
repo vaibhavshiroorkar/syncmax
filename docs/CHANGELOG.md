@@ -4,6 +4,23 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- A files list per synced folder in the app (D24). Each folder card has
+  Files and Open folder. Files lists one directory at a time, subfolders
+  first, with each file's size, change time and the device that made
+  it, and a line when a peer's newer version or delete is on its way.
+  A file opens in its default app; its menu shows it in Explorer (the
+  file selected) or the Files app (its folder, on Android), or opens
+  its history. The list comes from the index through a new
+  `syncmax-app` call, `list_files`, 200 items a page; a page never reads
+  a subfolder's contents. Reading only: no upload, rename or delete.
+  V: index tests for directories, pages, tombstones and non-ASCII
+  names, and a test that every listing query searches the path index;
+  a page at the top of a million-file folder took 0.3 ms (release,
+  in-memory index, 2026-12-19); `crates/app/tests/files.rs` lists a
+  real folder with the daemon running and stopped; 7 widget tests for
+  the screen and both actions and 3 for the Explorer commands; the
+  screens drawn light and dark at phone and PC size. Not checked:
+  Explorer and the Android Files app by hand (PENDING, item 7).
 - Plan for folder options (`docs/plans/folder-options.md`): auto sync
   (live or paused) and sync direction (two-way, send only, receive only,
   keep files deleted elsewhere), as the user asked, then ignore

@@ -80,13 +80,101 @@ final sampleConflicts = [
   ),
 ];
 
+FileInfo fileItem(
+  String path, {
+  bool dir = false,
+  int size = 12800,
+  Duration changedAgo = const Duration(hours: 1),
+  String? madeOn = 'Pixel 8',
+  String? incomingFrom,
+  bool incomingDeleted = false,
+}) => FileInfo(
+  name: path.substring(path.lastIndexOf('/') + 1),
+  path: path,
+  isDir: dir,
+  size: dir ? 0 : size,
+  modifiedMs: dir ? 0 : ago(changedAgo),
+  local: true,
+  madeOn: dir ? null : madeOn,
+  madeHere: !dir && madeOn == null,
+  incomingFrom: incomingFrom,
+  incomingDeleted: incomingDeleted,
+);
+
+/// A folder's tree as the index would list it: directory -> items,
+/// subdirectories first.
+final sampleFiles = <String, List<FileInfo>>{
+  '': [
+    fileItem('Photos', dir: true),
+    fileItem('Reports', dir: true),
+    fileItem('budget-notes.md', size: 2100, madeOn: null),
+    fileItem(
+      'notes.txt',
+      size: 2100,
+      changedAgo: const Duration(hours: 3),
+      incomingFrom: 'Pixel 8',
+    ),
+    fileItem(
+      'old-plan.docx',
+      size: 48000,
+      changedAgo: const Duration(days: 9),
+      madeOn: 'DESK-PC',
+      incomingFrom: 'Pixel 8',
+      incomingDeleted: true,
+    ),
+  ],
+  'Reports': [
+    fileItem('Reports/2026', dir: true),
+    fileItem('Reports/plan.docx', size: 1840),
+  ],
+  'Reports/2026': [
+    fileItem('Reports/2026/budget.xlsx', changedAgo: const Duration(hours: 1)),
+  ],
+  'Photos': [
+    fileItem(
+      'Photos/beach-trip-with-a-rather-long-file-name.jpg',
+      size: 3400000,
+      changedAgo: const Duration(days: 9),
+    ),
+  ],
+};
+
 /// Answers the calls the screens make; never finishes a pairing.
 class FakeApp implements SyncmaxApp {
-  FakeApp({this.versions = const [], this.open = const []});
+  FakeApp({
+    this.versions = const [],
+    this.open = const [],
+    this.files = const {},
+    this.pageSize,
+  });
 
   final List<VersionInfo> versions;
   final List<ConflictInfo> open;
+
+  /// Directory -> its items, in list order.
+  final Map<String, List<FileInfo>> files;
+
+  /// If set, pages hold at most this many items, whatever is asked.
+  final int? pageSize;
   final calls = <String>[];
+
+  @override
+  Future<FileListing> listFiles({
+    required String folderId,
+    required String dir,
+    String? cursor,
+    required int limit,
+  }) async {
+    calls.add('list $folderId "$dir" ${cursor ?? '-'}');
+    final all = files[dir] ?? const <FileInfo>[];
+    final start = cursor == null ? 0 : int.parse(cursor);
+    final n = pageSize ?? limit;
+    final end = (start + n).clamp(0, all.length);
+    return FileListing(
+      items: all.sublist(start, end),
+      next: end < all.length ? '$end' : null,
+    );
+  }
 
   @override
   Future<List<VersionInfo>> history({required String folderId}) async =>
@@ -133,6 +221,17 @@ class FakeHost implements Host {
   @override
   final bool isPhone;
 
+  /// What the screens handed to the OS.
+  final calls = <String>[];
+
+  @override
+  Future<void> open(String location, String path, {required bool dir}) async =>
+      calls.add('open${dir ? ' dir' : ''} $location "$path"');
+
+  @override
+  Future<void> showInFolder(String location, String path) async =>
+      calls.add('show $location "$path"');
+
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -168,9 +267,11 @@ AppController controller({
   required bool phone,
   List<VersionInfo> versions = const [],
   List<ConflictInfo> open = const [],
+  Map<String, List<FileInfo>> files = const {},
+  int? pageSize,
 }) {
   final c = AppController(
-    FakeApp(versions: versions, open: open),
+    FakeApp(versions: versions, open: open, files: files, pageSize: pageSize),
     FakeHost(isPhone: phone),
   );
   c.device = DeviceInfo(

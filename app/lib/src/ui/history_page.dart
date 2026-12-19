@@ -9,11 +9,20 @@ import 'theme.dart';
 
 /// A folder's kept versions, one card per file, newest first. Restore puts
 /// a version back at its path; the file there goes to history first.
+/// With [path], only that file's versions (from the files list, D24).
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key, required this.c, required this.folder});
+  const HistoryPage({
+    super.key,
+    required this.c,
+    required this.folder,
+    this.path,
+  });
 
   final AppController c;
   final FolderInfo folder;
+
+  /// Show only this file's versions (folder-relative, with `/`).
+  final String? path;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -80,13 +89,21 @@ class _HistoryPageState extends State<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final all = versions;
+    final only = widget.path;
+    final all = only == null
+        ? versions
+        : versions?.where((v) => v.path == only).toList();
     final shown = all == null
         ? null
         : _byPath(all.where((v) => _matches(v.path)).toList());
     return Scaffold(
       appBar: ColumnAppBar(
-        title: PageTitle('History', subtitle: widget.folder.name),
+        title: PageTitle(
+          'History',
+          subtitle: only == null
+              ? widget.folder.name
+              : '${widget.folder.name}/$only',
+        ),
       ),
       body: PageList(
         children: [
@@ -96,13 +113,20 @@ class _HistoryPageState extends State<HistoryPage> {
           ],
           if (all == null && error == null) const LoadingBar(),
           if (all != null && all.isEmpty)
-            const EmptyHint(
-              'Nothing kept yet. When a file here is replaced or deleted, '
-              'its old version is kept for 30 days and shows up here.',
+            EmptyHint(
+              only == null
+                  ? 'Nothing kept yet. When a file here is replaced or '
+                        'deleted, its old version is kept for 30 days and '
+                        'shows up here.'
+                  : 'No kept versions of ${baseName(only)} yet. When it is '
+                        'replaced or deleted, its old version is kept for 30 '
+                        'days and shows up here.',
             ),
           if (all != null && all.isNotEmpty) ...[
-            _Filter(onChanged: (t) => setState(() => filter = t)),
-            const SizedBox(height: Space.l),
+            if (only == null) ...[
+              _Filter(onChanged: (t) => setState(() => filter = t)),
+              const SizedBox(height: Space.l),
+            ],
             SectionTitle('Files', count: '${shown!.length}'),
             if (shown.isEmpty) EmptyHint('No kept file matches "$filter".'),
             for (final entry in shown.entries) ...[

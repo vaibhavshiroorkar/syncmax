@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:syncmax/src/words.dart';
 
+import 'fakes.dart';
+
 void main() {
   test('sizes use 1024 units with one decimal below 10', () {
     expect(sizeText(0), '0 bytes');
@@ -38,5 +40,32 @@ void main() {
     expect(baseName('c.txt'), 'c.txt');
     expect(dirName('a/b/c.txt'), 'a/b');
     expect(dirName('c.txt'), '');
+  });
+
+  test('a file line names its size, time and device', () {
+    clock = () => now;
+    expect(
+      fileMeta(fileItem('a.txt', size: 2100)),
+      '2.1 KB, changed today 09:30 on Pixel 8',
+    );
+    expect(
+      fileMeta(fileItem('a.txt', size: 1, madeOn: null)),
+      '1 byte, changed today 09:30 on this device',
+    );
+    expect(fileMeta(fileItem('Reports', dir: true)), 'Folder');
+  });
+
+  test('what waits to arrive for a file', () {
+    expect(incomingText(fileItem('a.txt')), isNull);
+    expect(
+      incomingText(fileItem('a.txt', incomingFrom: 'DESK-PC')),
+      'A newer version from DESK-PC is on its way',
+    );
+    expect(
+      incomingText(
+        fileItem('a.txt', incomingFrom: 'DESK-PC', incomingDeleted: true),
+      ),
+      'DESK-PC deleted it; that change is on its way',
+    );
   });
 }

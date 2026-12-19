@@ -37,6 +37,10 @@ class FakeHost implements Host {
   Future<void> scheduleBackgroundSync() async {}
   @override
   Future<void> syncNowInBackground() async {}
+  @override
+  Future<void> open(String location, String path, {required bool dir}) async {}
+  @override
+  Future<void> showInFolder(String location, String path) async {}
 }
 
 Future<void> pumpUntil(

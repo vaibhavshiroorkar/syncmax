@@ -220,6 +220,12 @@ sibling file):
   folder is the main item of Syncmax's one list.
 - No ripple: pressed and hovered states are flat overlays, as on the web
   siblings (`NoSplash`).
+- The files list (D24) is plain rows with a line between them, not a
+  card per file, since a folder can hold thousands: a line icon, the
+  name in `titleSmall`, a `bodySmall` line for size, time and device,
+  and a chevron (folder) or the three-dot `more` icon (file) at the
+  right. Opening something outside the app uses the `external` icon (a
+  box with an arrow leaving it).
 
 Screenshots of every screen, light and dark, at phone and PC size:
 `flutter test --update-goldens --dart-define=SHOTS=true

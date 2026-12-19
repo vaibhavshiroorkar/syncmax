@@ -1,5 +1,6 @@
 package dev.syncmax.syncmax
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -54,8 +55,38 @@ class MainActivity : FlutterActivity() {
                     SyncJobs.syncNow(this)
                     result.success(null)
                 }
+                "openDocument" -> openDocument(
+                    call.argument<String>("tree")!!,
+                    call.argument<String>("path")!!,
+                    call.argument<Boolean>("dir")!!,
+                    result,
+                )
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    /**
+     * Hand a document of a synced tree to another app (D24): a file to the
+     * app that opens its type, a directory to the Files app. Android has no
+     * way to show a file selected in its folder, so "Show in folder" opens
+     * the folder (A: DocumentsUI answers VIEW of a directory; not yet
+     * checked on a device).
+     */
+    private fun openDocument(tree: String, path: String, dir: Boolean, result: MethodChannel.Result) {
+        val uri = SafBridge.uriOf(tree, path)
+        val type = if (dir) DocumentsContract.Document.MIME_TYPE_DIR else contentResolver.getType(uri)
+        val view = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, type ?: "application/octet-stream")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(view)
+            result.success(null)
+        } catch (e: ActivityNotFoundException) {
+            val what = if (dir) "folders" else "this kind of file"
+            result.error("no-app", "No app on this phone opens $what.", null)
+        } catch (e: SecurityException) {
+            result.error("denied", "Android refused to open it: ${e.message}", null)
         }
     }
 

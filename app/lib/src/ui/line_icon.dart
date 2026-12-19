@@ -41,6 +41,13 @@ abstract final class LinePaths {
 
   /// Two sheets, one behind the other: a file and its conflict copy.
   static const copies = 'M9 3h7l3 3v11H9zM16 3v3h3M6 7v14h9';
+
+  /// Three dots: more actions for a row.
+  static const more = 'M5 12h.01M12 12h.01M19 12h.01';
+  static const chevronRight = 'M9.5 6l6 6-6 6';
+
+  /// A box with an arrow leaving it: hand something to another app.
+  static const external = 'M13 4h7v7M20 4l-9 9M18 14v6H4V6h6';
 }
 
 /// A line icon from [LinePaths]. Takes its color and size from the

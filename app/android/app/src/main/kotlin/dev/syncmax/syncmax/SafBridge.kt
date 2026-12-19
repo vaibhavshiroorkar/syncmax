@@ -56,7 +56,7 @@ object SafBridge {
         return id.substring(prefix.length)
     }
 
-    private fun uriOf(t: String, path: String): Uri =
+    fun uriOf(t: String, path: String): Uri =
         DocumentsContract.buildDocumentUriUsingTree(Uri.parse(t), idOf(t, path))
 
     private fun parent(path: String) = path.substringBeforeLast('/', "")

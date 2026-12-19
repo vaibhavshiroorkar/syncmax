@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../rust/api/app.dart';
 import 'conflicts_page.dart';
+import 'files_page.dart';
 import 'history_page.dart';
 import 'pair_join_page.dart';
 import 'line_icon.dart';
@@ -113,6 +114,15 @@ class _FolderCard extends StatelessWidget {
   void _open(BuildContext context, Widget page) =>
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
+  /// Hand the folder to Explorer or the Files app (D24).
+  Future<void> _openOutside(BuildContext context) async {
+    try {
+      await c.host.open(f.location, '', dir: true);
+    } catch (e) {
+      if (context.mounted) _say(context, errorText(e));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = folderState(f);
@@ -180,6 +190,12 @@ class _FolderCard extends StatelessWidget {
               runSpacing: Space.s,
               children: [
                 OutlinedButton.icon(
+                  key: Key('files-${f.id}'),
+                  icon: const LineIcon(LinePaths.file, size: 20),
+                  label: const Text('Files'),
+                  onPressed: () => _open(context, FilesPage(c: c, folder: f)),
+                ),
+                OutlinedButton.icon(
                   key: Key('history-${f.id}'),
                   icon: const LineIcon(LinePaths.history, size: 20),
                   label: const Text('History'),
@@ -193,6 +209,17 @@ class _FolderCard extends StatelessWidget {
                   ),
                   onPressed: () =>
                       _open(context, ConflictsPage(c: c, folder: f)),
+                ),
+                Tooltip(
+                  message: c.host.isPhone
+                      ? 'Open in the Files app'
+                      : 'Open in Explorer',
+                  child: OutlinedButton.icon(
+                    key: Key('open-${f.id}'),
+                    icon: const LineIcon(LinePaths.external, size: 20),
+                    label: const Text('Open folder'),
+                    onPressed: () => _openOutside(context),
+                  ),
                 ),
               ],
             ),

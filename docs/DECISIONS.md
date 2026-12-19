@@ -9,6 +9,72 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-19 D24: A files list in the app; Explorer and the Android picker stay the file browser
+
+**Question**: the user asked whether the app should have a place to see,
+upload and download a folder's content. The plan leaves browsing to
+Explorer and the Android Files app, puts sending in M5 and download on
+demand in M6, and lists a web file browser as a non-goal. What, if
+anything, does the app show of a folder's files before then?
+
+**Criteria**: the UI never touches disk or network itself, except to
+hand a path to the OS (must); it shows what the engine knows, which a
+file manager cannot: which device made a version, what is on its way
+(high); it stays fast at the plan's million files per folder (high); M6
+can add "download" to files that are not on this device (medium); it
+keeps 1.0's scope (high).
+
+| Option | UI off disk | Engine's view | 1M files | Room for M6 | Scope |
+|---|---|---|---|---|---|
+| (a) Nothing: Explorer and the Files app only | Yes | No | n/a | No place for it | Same |
+| **(b) A files list from the index, plus "Open folder" and "Show in folder"** | Yes | Yes | Yes, paged (V, below) | Yes: `local` per file | Small |
+| (c) A full file manager: upload, rename, move, delete | Yes, through Rust | Yes | Yes | Yes | Large: a second Explorer, and more ways to lose data |
+| (d) The list from a disk walk in Dart | No | No: misses incoming and held changes | Slow on big folders | No | Small |
+
+**Decision**: (b), the middle path the user agreed to on 2026-12-19.
+
+1. Each folder card gets **Files** and **Open folder**. Files lists one
+   directory at a time, subfolders first, from a new `syncmax-app` call,
+   `list_files(folder, dir, cursor, limit)`, over two index queries
+   (`Index::list_dirs`, `Index::list_files`). A subfolder opens as its
+   own page, so Back goes up a level.
+2. A file shows its size, when it changed and on which device ("on this
+   device" for its own), and a line when a different version from a peer
+   waits to be applied ("A newer version from Pixel 8 is on its way").
+   That is all the index knows about other devices: it does not record
+   which peers hold a copy now (V: `files` and `needs` tables,
+   `crates/index/src/schema.rs`).
+3. Tapping a file opens it in its default app. Its menu has "Show in
+   Explorer" (`explorer.exe /select, <path>`, A: the form Microsoft's
+   Explorer switches article gives; checked by hand in PENDING item 7)
+   and "History", which opens D23's history page for that file
+   only. On Android, "Show in Files app" opens the folder that holds the
+   file: SAF has no way to select a file in the Files app (A: no such
+   intent in `DocumentsContract`; not checked on a device). Opening a
+   folder sends `ACTION_VIEW` with the directory MIME type, which the
+   system Files app answers (A: not checked on a device yet).
+4. Pages hold 200 items. A page never reads a subfolder's contents: it
+   seeks past `dir/sub/` to `dir/sub0` in the path index ("/" sorts right
+   before "0"). V: with a million files under one subfolder plus 20,000
+   in another, a page of the folder's top took 0.3 ms, 200 subfolder
+   names 1.0 ms, and a page in the middle of the 20,000 took 1.2 ms
+   (`a_page_of_a_million_file_folder_is_fast` in
+   `crates/index/tests/list.rs`, release build, in-memory index,
+   2026-12-19). A test pins every listing query to the path index.
+5. Order is the index's byte order: `B.txt` lists before `a.txt`, and
+   `docs-old` before `docs`. A case-blind order would need a second
+   index or a sort per page (A: not needed for a preview; PENDING).
+6. Reading only. No upload, rename or delete; sending stays in M5 and
+   download on demand in M6, which adds an action to files whose `local`
+   is false. A file that arrives new from a peer shows once it is
+   applied: needs for paths the index has no entry for are not listed.
+
+**Would change if**: testers try to manage files in the app instead of
+Explorer (then reconsider (c) after 1.0), or M6's placeholders make
+Explorer show cloud files well enough that the list adds nothing.
+
+---
+
 ## 2026-12-19 D23: History and conflicts in the app: calls on the folder thread, restore replaces
 
 **Question**: Preview 1 needs a history view and a conflicts view in the

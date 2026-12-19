@@ -1,5 +1,7 @@
-// How the history and conflicts screens put sizes, times and reasons into
-// words. Pure functions, so tests can pin them down.
+// How the files, history and conflicts screens put sizes, times and
+// reasons into words. Pure functions, so tests can pin them down.
+
+import 'rust/api/app.dart';
 
 const _months = [
   'Jan',
@@ -70,4 +72,23 @@ String baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 String dirName(String path) {
   final i = path.lastIndexOf('/');
   return i < 0 ? '' : path.substring(0, i);
+}
+
+/// A file's size, when it changed and on which device:
+/// `12 KB, changed today 09:30 on Pixel 8`. A directory has none.
+String fileMeta(FileInfo f) {
+  if (f.isDir) return 'Folder';
+  final where = f.madeHere
+      ? ' on this device'
+      : (f.madeOn == null ? '' : ' on ${f.madeOn}');
+  return '${sizeText(f.size)}, changed ${whenText(f.modifiedMs)}$where';
+}
+
+/// What waits to arrive for a file, if anything.
+String? incomingText(FileInfo f) {
+  final from = f.incomingFrom;
+  if (from == null) return null;
+  return f.incomingDeleted
+      ? '$from deleted it; that change is on its way'
+      : 'A newer version from $from is on its way';
 }

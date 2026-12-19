@@ -40,6 +40,13 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    restore the first version, and check the file and that the other
    version is listed. For a conflict, edit one file on the PC and the
    phone while one is offline, then pick a side under Conflicts.
+7. **Files list on the Windows app, about 3 minutes**, once the branch
+   is merged: on a folder card, click Open folder (Explorer opens the
+   folder); click Files, open a subfolder, go Back; click a file (it
+   opens in its app); in its menu, Show in Explorer (Explorer opens with
+   the file selected, also for a name with spaces or a comma) and History.
+   On the phone, Open folder and a file's Show in Files app should open
+   the Files app at that folder (A: not checked on a device or emulator).
 
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
@@ -78,6 +85,33 @@ Follow-ups (suggestions, not started):
   index commit leaves it there with no history row: not lost, but not
   listed either (A: from reading the code; `apply_delete` has the same
   window since M2). A start-up sweep could list such files again.
+
+## Files list in the app (done 2026-12-19; hand check waits on item 7)
+
+D24. Done when: from each folder card a user can list the folder's files
+and subfolders, open a file, show it in Explorer, jump to its history,
+and open the folder, with widget tests, Rust tests and screenshots.
+
+- [x] 1. Index: `list_dirs` and `list_files`, paged, skipping subfolder
+      contents; tests, and a million-file timing test (`--ignored`).
+- [x] 2. `syncmax-app` `list_files` and the bridge call.
+- [x] 3. Host: open and show in folder (Explorer; Android `ACTION_VIEW`).
+- [x] 4. Files page, folder card buttons, history for one file; tests
+      and screenshots.
+- [x] 5. Docs and `ci_local.sh`.
+
+Follow-ups (suggestions, not started):
+- Case-blind order (`a.txt` next to `B.txt`), as Explorer sorts. Needs
+  a sort-friendly index or a sort per page (D24, point 5).
+- List files that arrive new from a peer (a need with no entry yet) as
+  "on its way", not only once applied.
+- Folder sizes and item counts: a sum over every file under it, so it
+  needs a stored total to stay fast at a million files.
+- A search box over the whole folder (the index has every path).
+- M6: a Download action on files whose `local` is false.
+- Check Android's Open folder and Show in Files app on a real phone:
+  whether the Files app answers `ACTION_VIEW` of a directory may differ
+  by maker (A).
 
 ## Folder options (planned 2026-12-19, not started)
 
