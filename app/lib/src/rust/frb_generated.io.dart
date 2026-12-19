@@ -71,6 +71,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  FileInfo dco_decode_file_info(dynamic raw);
+
+  @protected
+  FileListing dco_decode_file_listing(dynamic raw);
+
+  @protected
   FolderInfo dco_decode_folder_info(dynamic raw);
 
   @protected
@@ -87,6 +93,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ConflictInfo> dco_decode_list_conflict_info(dynamic raw);
+
+  @protected
+  List<FileInfo> dco_decode_list_file_info(dynamic raw);
 
   @protected
   List<FolderInfo> dco_decode_list_folder_info(dynamic raw);
@@ -188,6 +197,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
+  FileInfo sse_decode_file_info(SseDeserializer deserializer);
+
+  @protected
+  FileListing sse_decode_file_listing(SseDeserializer deserializer);
+
+  @protected
   FolderInfo sse_decode_folder_info(SseDeserializer deserializer);
 
   @protected
@@ -206,6 +221,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ConflictInfo> sse_decode_list_conflict_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  List<FileInfo> sse_decode_list_file_info(SseDeserializer deserializer);
 
   @protected
   List<FolderInfo> sse_decode_list_folder_info(SseDeserializer deserializer);
@@ -319,6 +337,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
+  void sse_encode_file_info(FileInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_file_listing(FileListing self, SseSerializer serializer);
+
+  @protected
   void sse_encode_folder_info(FolderInfo self, SseSerializer serializer);
 
   @protected
@@ -338,6 +362,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<ConflictInfo> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_file_info(List<FileInfo> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_folder_info(

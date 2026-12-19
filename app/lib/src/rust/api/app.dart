@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `folder`, `opener`, `pair_result`, `side`
+// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `side`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -41,6 +41,16 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   bool isRunning();
 
   bool isSetUp();
+
+  /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
+  /// subdirectories first, from the index. `cursor` is the last page's
+  /// `next`, or None for the first page.
+  Future<FileListing> listFiles({
+    required String folderId,
+    required String dir,
+    String? cursor,
+    required int limit,
+  });
 
   void pairCancel();
 
@@ -142,6 +152,97 @@ class DeviceInfo {
           id == other.id &&
           name == other.name &&
           listens == other.listens;
+}
+
+/// A file or subdirectory in a folder's files list (D24).
+class FileInfo {
+  final String name;
+
+  /// Folder-relative, with `/`.
+  final String path;
+  final bool isDir;
+
+  /// Zero for a directory.
+  final PlatformInt64 size;
+
+  /// When it was last changed, milliseconds since 1970; 0 for a directory.
+  final PlatformInt64 modifiedMs;
+
+  /// The bytes are on this device. Always true until download on demand
+  /// (M6) lists files kept elsewhere.
+  final bool local;
+
+  /// The device that made this version; None for a directory.
+  final String? madeOn;
+  final bool madeHere;
+
+  /// A different version from this device waits to be applied here.
+  final String? incomingFrom;
+
+  /// That waiting version deletes the file.
+  final bool incomingDeleted;
+
+  const FileInfo({
+    required this.name,
+    required this.path,
+    required this.isDir,
+    required this.size,
+    required this.modifiedMs,
+    required this.local,
+    this.madeOn,
+    required this.madeHere,
+    this.incomingFrom,
+    required this.incomingDeleted,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      path.hashCode ^
+      isDir.hashCode ^
+      size.hashCode ^
+      modifiedMs.hashCode ^
+      local.hashCode ^
+      madeOn.hashCode ^
+      madeHere.hashCode ^
+      incomingFrom.hashCode ^
+      incomingDeleted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FileInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          path == other.path &&
+          isDir == other.isDir &&
+          size == other.size &&
+          modifiedMs == other.modifiedMs &&
+          local == other.local &&
+          madeOn == other.madeOn &&
+          madeHere == other.madeHere &&
+          incomingFrom == other.incomingFrom &&
+          incomingDeleted == other.incomingDeleted;
+}
+
+/// A page of a files list; pass `next` back for the page after (None: the
+/// list is complete).
+class FileListing {
+  final List<FileInfo> items;
+  final String? next;
+
+  const FileListing({required this.items, this.next});
+
+  @override
+  int get hashCode => items.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FileListing &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          next == other.next;
 }
 
 class FolderInfo {

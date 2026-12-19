@@ -6,6 +6,7 @@
 //! `syncmax` command or a second app cannot change the home under it. The
 //! calls block; the bridge runs them off the UI thread.
 
+mod files;
 mod history;
 mod pair;
 mod run;
@@ -18,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use syncmax_daemon::config::Home;
 use syncmax_daemon::daemon::{FolderCalls, PairInbox};
 
+pub use files::{FileItem, FilePage, MAX_PAGE};
 pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;

@@ -95,6 +95,35 @@ pub struct ConflictInfo {
     pub current: Option<SideInfo>,
 }
 
+/// A file or subdirectory in a folder's files list (D24).
+pub struct FileInfo {
+    pub name: String,
+    /// Folder-relative, with `/`.
+    pub path: String,
+    pub is_dir: bool,
+    /// Zero for a directory.
+    pub size: i64,
+    /// When it was last changed, milliseconds since 1970; 0 for a directory.
+    pub modified_ms: i64,
+    /// The bytes are on this device. Always true until download on demand
+    /// (M6) lists files kept elsewhere.
+    pub local: bool,
+    /// The device that made this version; None for a directory.
+    pub made_on: Option<String>,
+    pub made_here: bool,
+    /// A different version from this device waits to be applied here.
+    pub incoming_from: Option<String>,
+    /// That waiting version deletes the file.
+    pub incoming_deleted: bool,
+}
+
+/// A page of a files list; pass `next` back for the page after (None: the
+/// list is complete).
+pub struct FileListing {
+    pub items: Vec<FileInfo>,
+    pub next: Option<String>,
+}
+
 /// Which side of a conflict to keep.
 pub enum KeepSide {
     /// The file at the path; the copy goes to history.
@@ -254,6 +283,25 @@ impl SyncmaxApp {
         Ok(self.0.resolve(&folder_id, &copy_path, keep)?)
     }
 
+    /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
+    /// subdirectories first, from the index. `cursor` is the last page's
+    /// `next`, or None for the first page.
+    pub fn list_files(
+        &self,
+        folder_id: String,
+        dir: String,
+        cursor: Option<String>,
+        limit: u32,
+    ) -> Result<FileListing> {
+        let p = self
+            .0
+            .list_files(&folder_id, &dir, cursor.as_deref(), limit as usize)?;
+        Ok(FileListing {
+            items: p.items.into_iter().map(file_info).collect(),
+            next: p.next,
+        })
+    }
+
     pub fn sync_once(&self, budget_secs: u32, connect_secs: u32) -> Result<SyncResult> {
         let r = self.0.sync_once(
             Duration::from_secs(budget_secs.into()),
@@ -279,6 +327,21 @@ fn pair_result(o: syncmax_app::Outcome) -> PairResult {
     PairResult {
         peer_name: o.peer_name,
         folder_name: o.folder_name,
+    }
+}
+
+fn file_info(f: syncmax_app::FileItem) -> FileInfo {
+    FileInfo {
+        name: f.name,
+        path: f.path,
+        is_dir: f.is_dir,
+        size: f.size as i64,
+        modified_ms: f.mtime / 1_000_000,
+        local: f.local,
+        made_on: f.made_on,
+        made_here: f.made_here,
+        incoming_from: f.incoming_from,
+        incoming_deleted: f.incoming_deleted,
     }
 }
 

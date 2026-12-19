@@ -37,7 +37,7 @@ pub struct Location {
     pub len: u32,
 }
 
-const FILE_COLS: &str = "id, path, size, mtime, version, deleted, origin, list_hash, chunk_count, \
+pub(crate) const FILE_COLS: &str = "id, path, size, mtime, version, deleted, origin, list_hash, chunk_count, \
      seq, source, base_path, base_hash, sp_start, sp_removed, sp_added";
 
 pub(crate) fn delta_at(row: &Row, at: usize) -> Result<Option<Delta>> {
@@ -54,7 +54,7 @@ pub(crate) fn delta_at(row: &Row, at: usize) -> Result<Option<Delta>> {
     })
 }
 
-fn file_row(row: &Row) -> Result<FileRow> {
+pub(crate) fn file_row(row: &Row) -> Result<FileRow> {
     let source: Option<Vec<u8>> = row.get(10)?;
     Ok(FileRow {
         id: row.get(0)?,

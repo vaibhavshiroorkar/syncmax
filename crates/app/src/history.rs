@@ -113,7 +113,7 @@ impl App {
     /// daemon runs, `f` runs on the folder's thread between polls. Otherwise
     /// the engine is opened here, with the daemon slot held so the daemon
     /// cannot start and open the same folder meanwhile.
-    fn with_engine<T: Send + 'static>(&self, folder: &str, f: Call<T>) -> Result<T> {
+    pub(crate) fn with_engine<T: Send + 'static>(&self, folder: &str, f: Call<T>) -> Result<T> {
         let slot = self.daemon.lock().expect("daemon lock");
         if slot.is_none() {
             let mut e = syncmax_daemon::open_folder(&self.home, folder, self.opener.clone())?;

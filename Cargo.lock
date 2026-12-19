@@ -4102,6 +4102,7 @@ name = "syncmax-app"
 version = "0.2.1"
 dependencies = [
  "syncmax-daemon",
+ "syncmax-index",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

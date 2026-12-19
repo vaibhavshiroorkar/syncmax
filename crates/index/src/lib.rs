@@ -15,6 +15,7 @@
 mod codec;
 mod files;
 mod history;
+mod list;
 mod needs;
 mod schema;
 
