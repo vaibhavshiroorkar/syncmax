@@ -112,6 +112,16 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - [ ] 5. In-app update (G16): release signing, Android signing key,
       Windows package, then the updater.
 
+## Pairing, devices and archive (planned 2026-12-19, not started)
+
+Plan: [plans/pairing-and-backup.md](plans/pairing-and-backup.md).
+
+- [ ] 1. Device type in pairing and the devices list.
+- [ ] 2. Nearby pairing with a 6-digit confirm.
+- [ ] 3. Pair once per group (membership log; tests first).
+- [ ] 4. 3-device simulator scenario and end-to-end test.
+- [ ] 5. Archive role (simulator tests first).
+
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 
 Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two

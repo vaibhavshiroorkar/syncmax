@@ -39,7 +39,7 @@ Resilio also list paired devices with "remove".
 | # | Group | Settings | Size (A) | Notes |
 |---|---|---|---|---|
 | G1 | This device | Rename; show its device ID; port | S | |
-| G2 | Devices | List paired devices with last seen and shared folders; rename locally; remove | M to L | Remove must rotate folder keys (SECURITY.md threat 8): security work, tests first |
+| G2 | Devices | List paired devices with type icon (phone, laptop...), last seen and shared folders; rename locally; remove | M to L | Remove must rotate folder keys (SECURITY.md threat 8): security work, tests first |
 | G3 | Appearance | Theme (system, light, dark); follows the OS text size | S | Large text is in the plan's "Accessible" row |
 | G4 | Startup and tray | Start with Windows; start minimised to tray; close to tray or quit | S | Moved here from folder-options 3e |
 | G5 | Notifications | On or off per kind: new conflict, folder error, mass-change guard pause, first sync done | S to M | Moved here from folder-options 3f. Windows toasts and Android notifications |
@@ -68,7 +68,8 @@ Proposed releases:
   key rotation (list and rename only; "remove" waits for rotation).
 - **0.4**: G2 remove with key rotation, G6, G7, G8, G16 (after the
   signing keys and the Windows package).
-- **Preview 2 (0.5)**: G13, with the cloud providers.
+- **0.4 also**: G13 (moved up from Preview 2 at the user's wish,
+  2026-12-19; see [pairing-and-backup.md](pairing-and-backup.md)).
 - **Beta (0.9)**: G14 and G12.
 
 The user accepted this split on 2026-12-19, and asked for the update
