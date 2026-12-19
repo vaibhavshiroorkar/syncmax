@@ -120,6 +120,5 @@ run one at a time, not side by side.
 4. **Network and power rules, history settings, notifications, folder
    management** (3b, 3c, 3f, 3d), in the order the user picks.
 
-Open for the user: which steps go into Preview 1 (0.3). A: steps 1 and 2
-belong there, since Preview 1 is about desktop folder sync; the rest can
-follow in 0.4.
+Scope: all four steps go into Preview 1 (0.3), with the files list per
+folder (the user's call, 2026-12-19).

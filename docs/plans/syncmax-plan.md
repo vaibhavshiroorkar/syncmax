@@ -74,7 +74,7 @@ reviewer can check:
 
 | Release | Version | What users get |
 |---|---|---|
-| Preview 1 | 0.3 | Desktop folder sync (Windows first, then Linux, macOS), CLI and tray app, history, conflicts view |
+| Preview 1 | 0.3 | Desktop folder sync (Windows first, then Linux, macOS), CLI and tray app, history, conflicts view, files list per folder, folder options (auto sync, direction, ignores, network rules; [folder-options.md](folder-options.md)) |
 | Preview 2 | 0.5 | Cloud peer on S3/R2/B2, WebDAV, Google Drive, OneDrive, Dropbox; Android app |
 | Preview 3 | 0.7 | Quick send (own devices and share links); Windows and Android files on demand |
 | Beta | 0.9 | iOS and macOS apps with File Provider; recovery phrase restore |

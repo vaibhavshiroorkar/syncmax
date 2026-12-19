@@ -85,7 +85,7 @@ Plan: [plans/folder-options.md](plans/folder-options.md). The user asked
 for auto sync (live, or paused) and a sync direction per folder. The plan
 adds the rest a folder needs. Each step runs in its own session, one at a
 time, after the files-list session (all of them edit the folder card).
-Which steps go into Preview 1 is the user's call.
+All four steps go into Preview 1 (the user's call, 2026-12-19).
 
 - [ ] 1. Folder settings sheet: auto sync and pause, Pause all, start
       with Windows.
