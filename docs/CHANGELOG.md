@@ -32,7 +32,9 @@ Finished work, grouped by version, newest first.
   there from the folder options plan. Not built yet. The user accepted
   the release split, and added an update notice (G9, Preview 1) and a
   one-tap in-app update (G16, 0.4) with signed releases (SECURITY.md
-  row 19).
+  row 19). New folders will default to `Documents/Syncmax/<name>` on
+  the PC and the phone (Preview 1; `%USERPROFILE%\Syncmax` when
+  Documents sits inside OneDrive).
 - History and conflicts in the app, for Preview 1 (D23, plan
   `docs/plans/history-and-conflicts.md`). Each folder card has a
   History button (kept versions by file, newest first, with a filter and

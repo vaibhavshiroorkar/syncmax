@@ -122,6 +122,9 @@ time, after the files-list session (all of them edit the folder card).
 All four steps go into Preview 1 (the user's call, 2026-12-19).
 
 - [ ] 1. Folder settings sheet: auto sync and pause, Pause all.
+- [ ] 1b. Default folder `Documents/Syncmax/<name>` on PC and phone
+      ([plans/app-settings.md](plans/app-settings.md), "Default
+      folder"), with "Choose another folder".
 - [ ] 2. Direction: send only, receive only, keep files deleted
       elsewhere. Simulator tests first.
 - [ ] 3. Ignore patterns. Simulator tests first.

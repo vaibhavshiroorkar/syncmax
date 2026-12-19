@@ -45,7 +45,7 @@ Resilio also list paired devices with "remove".
 | G5 | Notifications | On or off per kind: new conflict, folder error, mass-change guard pause, first sync done | S to M | Moved here from folder-options 3f. Windows toasts and Android notifications |
 | G6 | Network | Upload and download limits; LAN only (no relay); local discovery on or off | M | Bandwidth moved here from folder-options 3g. Relays: the own `iroh-relay` (D-log) |
 | G7 | Phone and battery | Defaults for new folders: Wi-Fi only, not on metered data, only while charging; ask to skip battery optimisation | S to M | Per-folder overrides are folder-options 3b |
-| G8 | Storage | Default location for new folders; stop syncing below a minimum free disk space; default history days | M | Free-space stop protects data: engine change, simulator test first |
+| G8 | Storage | Change the default location for new folders; stop syncing below a minimum free disk space; default history days | M | Free-space stop protects data: engine change, simulator test first |
 | G9 | Updates and about | Version, "what's new" (CHANGELOG), open source licenses (Flutter's license page); a daily check of GitHub Releases with a notification and a home-screen banner; skip a version; turn the check off | S to M | The check is the app's only call to a server the user does not run: the privacy statement (G11) says so. Android users may still update through Obtainium |
 | G10 | Help and diagnostics | Open the log folder; export a diagnostic bundle with keys and paths removed; link to report a bug | S to M | The bundle must never carry keys (SECURITY.md) |
 | G11 | Privacy | A plain statement: no telemetry, no account | S | Nothing to switch off; say so |
@@ -55,6 +55,27 @@ Resilio also list paired devices with "remove".
 | G15 | Reset | Leave all folders (files stay); erase this device's Syncmax data | S | Confirm twice; files on disk are never deleted |
 | G16 | In-app update | One tap: download, verify the signature, install. Android: hand the APK to the system installer ("install unknown apps" permission; the user confirms). Windows: download, verify, swap on restart | M to L | Needs a release signing key the app pins (SECURITY.md row 19), a real Android signing key (an update must carry the same key), and a Windows package. Packaging and updater are costly to reverse: run the tech-decision skill first |
 
+## Default folder: Documents/Syncmax (the user's call, 2026-12-19)
+
+New folders go under `Documents/Syncmax/<folder name>` on the PC and the
+phone, so all of Syncmax sits in one place people know. Preview 1; G8
+later lets the user pick another parent.
+
+- **Windows**: the Documents known folder (`FOLDERID_Documents`), not a
+  hardcoded `%USERPROFILE%\Documents`. If Documents lives inside
+  OneDrive (Known Folder Move) or another sync tool's folder, use
+  `%USERPROFILE%\Syncmax` and say why: two sync tools on the same files
+  fight over them (A: the usual advice for Syncthing and Dropbox; not
+  tested here).
+- **Android**: the app cannot read a folder the user has not granted
+  (SAF), so it opens the system picker already at `Documents/Syncmax`
+  (`EXTRA_INITIAL_URI`, used today with `primary:Documents`) and the
+  user taps "Use this folder" once. U: whether the app can make the
+  `Syncmax` folder first without a storage permission (MediaStore may
+  allow it on Android 10 and later); if not, the picker's "new folder"
+  button does it.
+- The folder picker stays: "Choose another folder" next to the default.
+
 ## Where they fit
 
 One Settings screen, opened from the home screen's app bar and from the
@@ -63,7 +84,7 @@ Folder settings stay on each folder card.
 
 Proposed releases:
 
-- **Preview 1 (0.3)**: G1, G3, G4, G5, G9 (with the update notice), G10,
+- **Preview 1 (0.3)**: the default folder above, G1, G3, G4, G5, G9 (with the update notice), G10,
   G11, G15, and G2 without
   key rotation (list and rename only; "remove" waits for rotation).
 - **0.4**: G2 remove with key rotation, G6, G7, G8, G16 (after the
