@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../rust/api/app.dart';
+import 'add_folder_sheet.dart';
 import 'conflicts_page.dart';
 import 'files_page.dart';
 import 'folder_settings_sheet.dart';
@@ -344,7 +345,11 @@ class _Actions extends StatelessWidget {
           label: const Text('Add folder'),
           onPressed: () async {
             try {
-              final name = await c.addFolder();
+              // A PC names the folder and gets Documents/Syncmax/<name>; a
+              // phone's picker opens at Documents/Syncmax (D26).
+              final name = phone
+                  ? await c.addFolder()
+                  : await showAddFolder(context, c);
               if (name != null && context.mounted) {
                 _say(context, 'Syncing $name');
               }

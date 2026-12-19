@@ -6,12 +6,14 @@ import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     /** The Dart call waiting for the folder picker. */
@@ -39,7 +41,7 @@ class MainActivity : FlutterActivity() {
                         result.error("busy", "a folder picker is already open", null)
                     } else {
                         pendingPick = result
-                        pickTree(PICK_REQUEST, null)
+                        pickTree(PICK_REQUEST, pickerStart())
                     }
                 }
                 "grantedTrees" -> result.success(
@@ -93,6 +95,23 @@ class MainActivity : FlutterActivity() {
     private fun deviceName(): String =
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+
+    /**
+     * Where the folder picker opens (D26): Documents/Syncmax, made first.
+     * Android 11 and later let any app make a folder under Documents
+     * without a storage permission; Android 10 and older do not, and there
+     * the picker opens at Documents, where its "new folder" button can
+     * make Syncmax.
+     */
+    @Suppress("DEPRECATION")
+    private fun pickerStart(): String {
+        val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        val dir = File(docs, DEFAULT_DIR)
+        val made = dir.isDirectory ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && dir.mkdirs())
+        if (!made) Log.i(TAG, "could not make ${dir.path}; the picker opens at Documents")
+        return if (made) "primary:Documents/$DEFAULT_DIR" else "primary:Documents"
+    }
 
     /** The system folder picker; `start` is a document id such as
      *  "primary:Documents". */
@@ -166,6 +185,8 @@ class MainActivity : FlutterActivity() {
 
     companion object {
         const val TAG = "syncmax"
+        /** The folder under Documents that holds Syncmax's folders (D26). */
+        const val DEFAULT_DIR = "Syncmax"
         const val CHANNEL = "dev.syncmax/host"
         const val SELFTEST_EXTRA = "syncmax.selftest"
         const val SELFTEST_START = "syncmax.selftest.start"

@@ -9,6 +9,99 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-19 D26: Default folder: Documents/Syncmax, found in Rust; OneDrive and Dropbox found by their paths
+
+**Question**: the user asked (2026-12-19) for all of Syncmax to live under
+`Documents/Syncmax` on the PC and the phone (design:
+[plans/app-settings.md](plans/app-settings.md), "Default folder"). How does
+the PC find Documents, how does it tell that another sync tool already
+syncs Documents, and how does a folder received in pairing get its name
+before the user knows it?
+
+**Criteria**: the Documents known folder, never a hardcoded
+`%USERPROFILE%\Documents` (must); never put Syncmax's folders inside
+another sync tool's folder (must); a received folder never mixes with
+files already there (must); one function that later work (quick send's
+`Received`, 0.4) reuses (high); no `unsafe` code (the workspace denies
+it) (high); no new UI step for the user (medium).
+
+Finding Documents:
+
+| Option | Known folder | No `unsafe` | Reusable from Rust |
+|---|---|---|---|
+| (a) Dart `path_provider` | Yes | Yes | No |
+| (b) Our own `SHGetKnownFolderPath` call | Yes | No: needs an `allow(unsafe_code)` | Yes |
+| **(c) The `dirs` crate (`document_dir`)** | Yes: `FOLDERID_Documents` | Yes | Yes |
+
+Telling that Documents is synced:
+
+| Option | Catches | Misses |
+|---|---|---|
+| (a) OneDrive's registry keys (`HKCU\Software\Microsoft\OneDrive\Accounts\*\UserFolder`) | Every OneDrive account | Dropbox; needs registry code |
+| **(b) The env vars OneDrive sets, OneDrive's folder names, Dropbox's `info.json`** | OneDrive personal and the first business account (env), any "OneDrive - Org" folder (name), Dropbox Backup | A tool that syncs Documents in place (below) |
+| (c) Ask the user | Everything | Adds a question every user must answer |
+
+**Decision**: (c) for Documents, (b) for the check.
+
+1. `syncmax_daemon::places::default_parent()` is the one answer to "where
+   do Syncmax's folders go on this PC": `dirs::document_dir()`, which
+   calls `SHGetKnownFolderPath(FOLDERID_Documents)` on Windows (V: read
+   in `dirs-sys` 0.5.0, `src/lib.rs`), joined with `Syncmax`. The app
+   reads it through the bridge (`default_parent`), and the Dart `Host`
+   passes it on as `defaultParent()`. Quick send (0.4) puts received
+   files in its `Received` folder.
+2. Documents counts as synced when it is inside one of: `%OneDrive%`,
+   `%OneDriveConsumer%`, `%OneDriveCommercial%`; a folder named
+   `OneDrive` or `OneDrive - <org>`; a Dropbox folder named in
+   `%APPDATA%` or `%LOCALAPPDATA%` `\Dropbox\info.json`. Then new
+   folders go in `<home>\Syncmax` (`FOLDERID_Profile`), and the add-folder
+   sheet and the join page say why in one line ("Documents is in
+   OneDrive, so new folders go in C:\Users\me\Syncmax: two sync tools on
+   the same files fight over them"). Paths compare without case, as
+   Windows does. V: unit tests in `crates/daemon/src/places.rs` for each
+   rule. A: OneDrive sets these env vars for a signed-in user (seen on
+   this PC: `OneDrive` and `OneDriveConsumer`, Documents not moved);
+   OneDrive Known Folder Move itself not tried here. U: Google Drive's
+   "Back up folders from your computer" and other tools that sync
+   Documents where it is; they are not detected. A Documents redirected
+   to a network share is used as it is.
+3. Adding a folder on a PC opens a sheet: a name, the path it will have
+   (`<parent>\<name>`, made if missing; an existing folder is used as it
+   is, since the path is shown first), and "Choose another folder" for
+   the picker as before. A name that cannot be a folder on Windows is
+   refused with the reason (`places::check_name`, the same rules as
+   synced paths).
+4. A folder received in pairing on a PC goes under the default parent,
+   named after it, through a new offer, `Offer::TakeInto(parent)`: the
+   name arrives only in the pairing grant, after the user has acted.
+   Since the user never saw that path, an existing folder with files is
+   skipped for `<name> (2)` and so on; a name that cannot be a folder
+   becomes `Shared folder`. The join page says where it goes and offers
+   "Choose another folder". V: `crates/app/tests/default_folder.rs`
+   pairs two apps and checks the `(2)` folder and the untouched file.
+5. The phone: Android lets the app reach shared storage only through
+   the picker (SAF), so the picker opens at `Documents/Syncmax`
+   (`EXTRA_INITIAL_URI`), after the app makes that folder with a plain
+   `mkdirs` on Android 11 and later. V: on the Android 14 emulator
+   (`syncmax_spike_api34`, 2026-12-19), a fresh install whose manifest
+   asks only for `INTERNET` made `/sdcard/Documents/Syncmax` on Add
+   folder, and the picker opened inside it (breadcrumb "Documents >
+   Syncmax", "Use this folder"). The user makes or picks the folder
+   inside with the picker's "new folder" button. Android 10 does not
+   allow `mkdirs` there (A: scoped storage without the legacy flag; not
+   tried), so its picker opens at Documents. Takes on the phone use the
+   same picker.
+6. Never lose data: no engine change. The new code chooses where a new
+   folder goes and refuses to mix a received folder with existing files;
+   it never writes into an existing folder's files.
+
+**Would change if**: testers have Documents synced by a tool the check
+misses (then read OneDrive's registry keys, or ask once), or G8 (0.4)
+lets the user pick the parent, which then replaces `default_parent` as
+the stored setting.
+
+---
+
 ## 2026-12-19 D25: Pausing a folder: a gate per folder in the daemon, the setting in the config
 
 **Question**: step 1 of [plans/folder-options.md](plans/folder-options.md)

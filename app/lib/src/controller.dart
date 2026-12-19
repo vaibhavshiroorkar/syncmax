@@ -95,6 +95,14 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Start syncing a new folder [name] at `parent/name`, made if missing
+  /// (D26). Returns its name; throws what Rust says.
+  Future<String> addFolderIn(String parent, String name) async {
+    final f = await app.addFolderIn(parent: parent, name: name);
+    await refresh();
+    return f.name;
+  }
+
   /// Ask the user for a folder and start syncing it. Returns its name.
   Future<String?> addFolder() async {
     final location = await host.pickFolder();

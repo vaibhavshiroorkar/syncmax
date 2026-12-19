@@ -57,6 +57,10 @@ Future<void> loadFonts() async {
 
 typedef Screen = Widget Function(AppController c, bool phone);
 
+/// Screens a phone does not have: it shows no code, and its add-folder
+/// opens the system picker.
+const _pcOnly = {'pair', 'add-folder'};
+
 /// Screens that need the fake to hold history, conflicts or files.
 const _withData = {'history', 'conflicts', 'files', 'files-sub'};
 
@@ -77,6 +81,8 @@ final screens = <String, Screen>{
   'conflicts-empty': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
   // The home screen with the first folder's settings sheet open (D25).
   'settings': (c, phone) => HomePage(c: c),
+  // The PC's add-folder sheet with Documents/Syncmax (D26).
+  'add-folder': (c, phone) => HomePage(c: c),
   'settings-paused': (c, phone) => HomePage(
     c: c..folders = [withPaused(c.folders.first, true), ...c.folders.skip(1)],
   ),
@@ -85,6 +91,7 @@ final screens = <String, Screen>{
 /// What to tap once a screen is drawn, to show a part that opens later.
 String? _tapAfter(String screen, AppController c) => switch (screen) {
   'pair' => 'show-code',
+  'add-folder' => 'add-folder',
   'settings' || 'settings-paused' => 'settings-${c.folders.first.id}',
   _ => null,
 };
@@ -98,7 +105,7 @@ void main() {
   for (final phone in [true, false]) {
     for (final dark in [false, true]) {
       for (final entry in screens.entries) {
-        if (phone && entry.key == 'pair') continue; // PC only
+        if (phone && _pcOnly.contains(entry.key)) continue;
         final name =
             '${phone ? 'phone' : 'pc'}-${entry.key}-${dark ? 'dark' : 'light'}';
         testWidgets(name, (tester) async {

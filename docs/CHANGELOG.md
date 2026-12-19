@@ -4,6 +4,22 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- New folders default to `Documents/Syncmax/<name>`, for Preview 1
+  (D26, folder options step 1b). On a PC, Add folder opens a sheet:
+  type a name and the folder is made under `Documents\Syncmax` (found
+  with Windows' Documents known folder), or choose any folder as
+  before. If OneDrive or Dropbox already syncs Documents, new folders
+  go in `<home>\Syncmax` instead and the sheet says why. A folder
+  received with "Use a code" goes in the same place under its own name,
+  never into a folder that already holds files (`Notes (2)` then); the
+  join page shows where and can choose another folder. On the phone,
+  the folder picker opens at `Documents/Syncmax`, which the app makes
+  first. V: 12 unit tests for the rules (`crates/daemon/src/places.rs`),
+  2 app tests that add a folder and pair into the parent
+  (`crates/app/tests/default_folder.rs`), 11 widget tests, the sheet
+  drawn light and dark, and the picker start on the Android 14
+  emulator. Not checked: the Windows app by hand, and a PC whose
+  Documents is really in OneDrive.
 - Auto sync per folder, for Preview 1 (D25, folder options step 1). Each
   folder card has Settings, a bottom sheet with an Auto sync section:
   Live (as before) or Paused. A paused folder sends, applies and scans

@@ -48,6 +48,36 @@ class _PairJoinPageState extends State<PairJoinPage> {
   bool _camera = false;
   String? _message;
 
+  /// Where a shared folder goes on a PC (D26), and the folder the user
+  /// chose instead, if any. Both null on a phone: its picker asks.
+  DefaultParent? _parent;
+  String? _location;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadParent();
+  }
+
+  Future<void> _loadParent() async {
+    try {
+      final p = await widget.c.host.defaultParent();
+      if (mounted) setState(() => _parent = p);
+    } catch (e) {
+      // No default: the where row asks the user to choose a folder.
+      if (mounted) setState(() => _message = errorText(e));
+    }
+  }
+
+  Future<void> _chooseLocation() async {
+    try {
+      final where = await widget.c.host.pickFolder();
+      if (where != null && mounted) setState(() => _location = where);
+    } catch (e) {
+      if (mounted) setState(() => _message = errorText(e));
+    }
+  }
+
   Future<void> _use(String code) async {
     if (_busy) return;
     setState(() {
@@ -56,7 +86,7 @@ class _PairJoinPageState extends State<PairJoinPage> {
       _message = 'Pairing...';
     });
     try {
-      final r = await joinWithCode(widget.c, code.trim());
+      final r = await joinWithCode(widget.c, code.trim(), location: _location);
       setState(
         () => _message = r == null
             ? 'Cancelled'
@@ -143,6 +173,14 @@ class _PairJoinPageState extends State<PairJoinPage> {
               ],
             ),
           const SizedBox(height: Space.xl),
+          if (!android) ...[
+            _Where(
+              parent: _parent,
+              chosen: _location,
+              onChoose: _busy ? null : _chooseLocation,
+            ),
+            const SizedBox(height: Space.xl),
+          ],
           TextField(
             key: const Key('paste-code'),
             controller: _paste,
@@ -181,20 +219,83 @@ class _PairJoinPageState extends State<PairJoinPage> {
   }
 }
 
-/// Pair with `code`. A code that shares a folder asks where to keep it
-/// (through the host's folder picker, unless `location` is given); a code
-/// that asks for a folder gets this device's only folder. Null if the user
-/// cancelled the picker.
+/// Where a folder shared by the code goes on a PC, and the button to put
+/// it somewhere else.
+class _Where extends StatelessWidget {
+  const _Where({required this.parent, required this.chosen, this.onChoose});
+
+  final DefaultParent? parent;
+  final String? chosen;
+  final VoidCallback? onChoose;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final note = chosen == null ? parent?.note : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Where a shared folder goes', style: text.titleSmall),
+        const SizedBox(height: Space.s),
+        Text(
+          switch ((chosen, parent)) {
+            (final String c, _) => 'In $c',
+            (null, final DefaultParent p) =>
+              'In ${p.path}, in a new folder with its name',
+            (null, null) => 'Choose a folder for it first',
+          },
+          key: const Key('join-where'),
+          style: text.bodyMedium,
+        ),
+        if (note != null) ...[
+          const SizedBox(height: Space.m),
+          Note(icon: LinePaths.info, child: Text(note)),
+        ],
+        const SizedBox(height: Space.m),
+        OutlinedButton(
+          key: const Key('join-choose-folder'),
+          onPressed: onChoose,
+          child: const Text('Choose another folder'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Pair with `code`. A code that shares a folder keeps it at `location` if
+/// given; else on a desktop in a new folder under the default parent, named
+/// after it (D26); else (a phone) where the user picks. A code that asks
+/// for a folder gets this device's only folder. Null if the user cancelled
+/// the picker.
 Future<PairResult?> joinWithCode(
   AppController c,
   String code, {
   String? location,
+}) => joinWith(
+  c,
+  code,
+  gives: codeGives(code: code),
+  location: location,
+);
+
+/// [joinWithCode] once the code's kind is known; tests call it directly.
+@visibleForTesting
+Future<PairResult?> joinWith(
+  AppController c,
+  String code, {
+  required bool gives,
+  String? location,
 }) async {
   final PairResult r;
-  if (codeGives(code: code)) {
-    final where = location ?? await c.host.pickFolder();
-    if (where == null) return null;
-    r = await c.app.pairJoinTake(code: code, location: where);
+  if (gives) {
+    final parent = location == null ? await c.host.defaultParent() : null;
+    if (parent != null) {
+      r = await c.app.pairJoinTakeInto(code: code, parent: parent.path);
+    } else {
+      final where = location ?? await c.host.pickFolder();
+      if (where == null) return null;
+      r = await c.app.pairJoinTake(code: code, location: where);
+    }
   } else {
     r = await c.app.pairJoinGive(code: code);
   }

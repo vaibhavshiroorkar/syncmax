@@ -241,6 +241,11 @@ sibling file):
   user's pause alone. Pause all sits in the app bar: a labeled button
   on a PC, an icon with a tooltip on a phone, where "Sync now" already
   fills the bar.
+- Adding a folder on a PC (D26) is a sheet too: the name field, then
+  the path the folder will have in `bodySmall` under it, a note card
+  (`info` icon) when Documents is in OneDrive or Dropbox, and "Add
+  folder" (filled) beside "Choose another folder" (outlined). A phone
+  has no sheet: its system picker opens at `Documents/Syncmax`.
 
 Screenshots of every screen, light and dark, at phone and PC size:
 `flutter test --update-goldens --dart-define=SHOTS=true

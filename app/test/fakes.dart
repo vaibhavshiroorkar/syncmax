@@ -238,6 +238,46 @@ class FakeApp implements SyncmaxApp {
   @override
   Future<List<FolderInfo>> folders() async => shown;
 
+  /// What adding a folder throws, if anything.
+  Object? addFails;
+
+  @override
+  Future<FolderInfo> addFolderIn({
+    required String parent,
+    required String name,
+  }) => _add('add in $parent "$name"', name, '$parent\\$name');
+
+  @override
+  Future<FolderInfo> addFolder({required String location, String? name}) =>
+      _add('add $location', name ?? location.split(r'\').last, location);
+
+  Future<FolderInfo> _add(String call, String name, String location) async {
+    calls.add(call);
+    final fail = addFails;
+    if (fail != null) throw fail;
+    final f = folder(name, location);
+    shown = [...shown, f];
+    return f;
+  }
+
+  @override
+  Future<PairResult> pairJoinTake({
+    required String code,
+    required String location,
+  }) async {
+    calls.add('take $location');
+    return const PairResult(peerName: 'DESK-PC', folderName: 'Notes');
+  }
+
+  @override
+  Future<PairResult> pairJoinTakeInto({
+    required String code,
+    required String parent,
+  }) async {
+    calls.add('take into $parent');
+    return const PairResult(peerName: 'DESK-PC', folderName: 'Notes');
+  }
+
   @override
   Future<String> pairShowGive({String? folder}) async =>
       'syncmax:1:give:EXAMPLE-ONLY-NOT-A-REAL-CODE-7Q2M9X4K8B';
@@ -253,14 +293,36 @@ class FakeApp implements SyncmaxApp {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// The PC's default parent in the sample data (D26).
+const sampleParent = DefaultParent(
+  path: r'C:\Users\me\Documents\Syncmax',
+  note: null,
+);
+
 class FakeHost implements Host {
-  FakeHost({required this.isPhone});
+  FakeHost({required this.isPhone, DefaultParent? parent})
+    : parent = isPhone ? null : (parent ?? sampleParent);
 
   @override
   final bool isPhone;
 
+  /// What [defaultParent] answers: null on a phone.
+  DefaultParent? parent;
+
+  /// What the folder picker answers; null is "cancelled".
+  String? picked;
+
   /// What the screens handed to the OS.
   final calls = <String>[];
+
+  @override
+  Future<DefaultParent?> defaultParent() async => parent;
+
+  @override
+  Future<String?> pickFolder() async {
+    calls.add('pick');
+    return picked;
+  }
 
   @override
   Future<void> open(String location, String path, {required bool dir}) async =>

@@ -24,8 +24,15 @@ abstract class Host {
   Future<String> homeDir();
 
   /// Let the user pick a folder to sync. Returns a path (Windows) or a SAF
-  /// tree URI (Android), or null if they cancelled.
+  /// tree URI (Android), or null if they cancelled. On Android the picker
+  /// opens at `Documents/Syncmax` (D26).
   Future<String?> pickFolder();
+
+  /// Where new folders go on a desktop: `Documents/Syncmax`, or the home's
+  /// `Syncmax` with a note saying why (D26). Null on Android, where only
+  /// the picker reaches shared storage. Received quick-send files (0.4) go
+  /// in its `Received` folder.
+  Future<rust.DefaultParent?> defaultParent();
 
   /// A first guess at this device's name.
   Future<String> deviceName();
@@ -64,6 +71,9 @@ class DesktopHost implements Host {
   @override
   Future<String?> pickFolder() =>
       fs.getDirectoryPath(confirmButtonText: 'Sync this folder');
+
+  @override
+  Future<rust.DefaultParent?> defaultParent() async => rust.defaultParent();
 
   @override
   Future<String> deviceName() async =>
@@ -154,6 +164,9 @@ class AndroidHost implements Host {
       throw HostError(e.message ?? e.code);
     }
   }
+
+  @override
+  Future<rust.DefaultParent?> defaultParent() async => null;
 
   @override
   Future<String> deviceName() async =>

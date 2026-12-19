@@ -70,10 +70,10 @@ later lets the user pick another parent.
 - **Android**: the app cannot read a folder the user has not granted
   (SAF), so it opens the system picker already at `Documents/Syncmax`
   (`EXTRA_INITIAL_URI`, used today with `primary:Documents`) and the
-  user taps "Use this folder" once. U: whether the app can make the
-  `Syncmax` folder first without a storage permission (MediaStore may
-  allow it on Android 10 and later); if not, the picker's "new folder"
-  button does it.
+  user taps "Use this folder" once. V (D26, Android 14 emulator,
+  2026-12-19): the app makes `Documents/Syncmax` first with a plain
+  `mkdirs`, no storage permission, on Android 11 and later; on Android
+  10 the picker opens at Documents and its "new folder" button does it.
 - The folder picker stays: "Choose another folder" next to the default.
 
 ## Where they fit

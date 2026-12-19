@@ -139,6 +139,12 @@ until it is resumed. With the daemon stopped:
 `cargo run --release -p syncmax-cli -- folder pause --folder docs`, and
 `folder resume` to undo it. The app does the same without a restart.
 
+New folders made in the app go in `Documents\Syncmax\<name>` on a PC
+(D26; `<home>\Syncmax` if OneDrive or Dropbox syncs Documents), and the
+phone's folder picker opens at `Documents/Syncmax`. The rule is
+`syncmax_daemon::places::default_parent()`; later features that put
+files on the PC should use it too.
+
 Its end-to-end tests (`crates/cli/tests/cloud.rs`) also run against
 `rclone serve webdav` and `rclone serve s3` on loopback when rclone is
 installed, and skip those with a message when it is not.

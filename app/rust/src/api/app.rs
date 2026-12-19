@@ -24,6 +24,24 @@ pub fn default_home() -> String {
     syncmax_app::default_home().to_string_lossy().into_owned()
 }
 
+/// Where new folders go on a desktop (D26): `Documents/Syncmax`, or
+/// `<home>/Syncmax` with a line for the user saying why.
+pub struct DefaultParent {
+    pub path: String,
+    pub note: Option<String>,
+}
+
+/// This desktop's default parent folder. Not for Android: the app reaches
+/// shared storage there only through the system picker.
+#[frb(sync)]
+pub fn default_parent() -> Result<DefaultParent> {
+    let p = syncmax_app::default_parent()?;
+    Ok(DefaultParent {
+        path: p.path.to_string_lossy().into_owned(),
+        note: p.note,
+    })
+}
+
 /// Whether a pairing code shares a folder (true) or asks for one (false).
 #[frb(sync)]
 pub fn code_gives(code: String) -> Result<bool> {
@@ -202,6 +220,11 @@ impl SyncmaxApp {
         Ok(folder(self.0.add_folder(&location, name.as_deref())?))
     }
 
+    /// Start syncing a new folder `name` at `parent/name`, made if missing.
+    pub fn add_folder_in(&self, parent: String, name: String) -> Result<FolderInfo> {
+        Ok(folder(self.0.add_folder_in(parent.as_ref(), &name)?))
+    }
+
     pub fn folders(&self) -> Result<Vec<FolderInfo>> {
         Ok(self.0.folders()?.into_iter().map(folder).collect())
     }
@@ -232,6 +255,14 @@ impl SyncmaxApp {
     pub fn pair_join_take(&self, code: String, location: String) -> Result<PairResult> {
         Ok(pair_result(
             self.0.pair_join(&code, Offer::Take(location.into()))?,
+        ))
+    }
+
+    /// Join with a code that shares a folder; keep it in a new folder
+    /// under `parent`, named after the shared folder (D26).
+    pub fn pair_join_take_into(&self, code: String, parent: String) -> Result<PairResult> {
+        Ok(pair_result(
+            self.0.pair_join(&code, Offer::TakeInto(parent.into()))?,
         ))
     }
 

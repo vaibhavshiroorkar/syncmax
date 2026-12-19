@@ -16,6 +16,11 @@ int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
 /// `syncmax` command uses, so the two share one device identity.
 String defaultHome() => RustLib.instance.api.crateApiAppDefaultHome();
 
+/// This desktop's default parent folder. Not for Android: the app reaches
+/// shared storage there only through the system picker.
+DefaultParent defaultParent() =>
+    RustLib.instance.api.crateApiAppDefaultParent();
+
 /// Whether a pairing code shares a folder (true) or asks for one (false).
 bool codeGives({required String code}) =>
     RustLib.instance.api.crateApiAppCodeGives(code: code);
@@ -28,6 +33,12 @@ Future<SyncmaxApp> openApp({required String home}) =>
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>>
 abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<FolderInfo> addFolder({required String location, String? name});
+
+  /// Start syncing a new folder `name` at `parent/name`, made if missing.
+  Future<FolderInfo> addFolderIn({
+    required String parent,
+    required String name,
+  });
 
   Future<List<ConflictInfo>> conflicts({required String folderId});
 
@@ -61,6 +72,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<PairResult> pairJoinTake({
     required String code,
     required String location,
+  });
+
+  /// Join with a code that shares a folder; keep it in a new folder
+  /// under `parent`, named after the shared folder (D26).
+  Future<PairResult> pairJoinTakeInto({
+    required String code,
+    required String parent,
   });
 
   /// Show a code that shares `folder` (by name; None if there is one).
@@ -141,6 +159,26 @@ class ConflictInfo {
           copyPath == other.copyPath &&
           copy == other.copy &&
           current == other.current;
+}
+
+/// Where new folders go on a desktop (D26): `Documents/Syncmax`, or
+/// `<home>/Syncmax` with a line for the user saying why.
+class DefaultParent {
+  final String path;
+  final String? note;
+
+  const DefaultParent({required this.path, this.note});
+
+  @override
+  int get hashCode => path.hashCode ^ note.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DefaultParent &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          note == other.note;
 }
 
 class DeviceInfo {

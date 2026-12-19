@@ -55,6 +55,17 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    Resume on the card. Then right-click the tray icon: Pause all (every
    card says Paused, the item now reads Resume all), Resume all. Quit
    and start the app with a folder paused: it is still paused.
+9. **Default folder on the Windows app, about 3 minutes**, once the
+   branch is merged: click Add folder; the sheet says
+   `C:\Users\vaibh\Documents\Syncmax` (this PC's Documents is not in
+   OneDrive). Type a name, check the path line follows it, click Add
+   folder: the card shows `Documents\Syncmax\<name>` and Explorer has
+   the folder. Open the sheet again and use Choose another folder: the
+   picker works as before. On Use a code, the page says where a shared
+   folder goes; pair with the phone's give code if handy, and check
+   the folder lands in `Documents\Syncmax\<its name>`. If a PC with
+   Documents in OneDrive is at hand, the sheet should name
+   `C:\Users\<you>\Syncmax` and say why.
 
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
@@ -121,7 +132,7 @@ Follow-ups (suggestions, not started):
   whether the Files app answers `ACTION_VIEW` of a directory may differ
   by maker (A).
 
-## Folder options (planned 2026-12-19; step 1 done, hand check waits on item 8)
+## Folder options (planned 2026-12-19; steps 1 and 1b done, hand checks wait on items 8 and 9)
 
 Plan: [plans/folder-options.md](plans/folder-options.md). The user asked
 for auto sync (live, or paused) and a sync direction per folder. The plan
@@ -143,9 +154,22 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         on DESK-PC" instead of "Waiting for DESK-PC" (D25, point 8).
       - A paused folder's card could show what waits to go out (a scan
         count) without syncing it.
-- [ ] 1b. Default folder `Documents/Syncmax/<name>` on PC and phone
+- [x] 1b. Default folder `Documents/Syncmax/<name>` on PC and phone
       ([plans/app-settings.md](plans/app-settings.md), "Default
       folder"), with "Choose another folder".
+      Outcome (D26, 2026-12-19): `places::default_parent()` in the
+      daemon (Documents known folder; `<home>\Syncmax` when OneDrive or
+      Dropbox syncs Documents), an add-folder sheet on the PC, pairing
+      into the parent by the folder's name (`Offer::TakeInto`), and the
+      phone's picker opening at `Documents/Syncmax`. V: Rust unit and
+      app tests, widget tests, the Android 14 emulator. Not yet seen in
+      the running Windows app (item 9).
+      Follow-ups (suggestions, not started):
+      - Detect tools that sync Documents in place (Google Drive's
+        folder backup), or read OneDrive's registry keys for every
+        business account (D26, point 2).
+      - Android 10: make `Documents/Syncmax` through MediaStore, since
+        `mkdirs` needs Android 11 (D26, point 5).
 - [ ] 2. Direction: send only, receive only, keep files deleted
       elsewhere. Simulator tests first.
 - [ ] 3. Ignore patterns. Simulator tests first.

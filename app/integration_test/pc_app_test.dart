@@ -21,16 +21,22 @@ import 'package:syncmax/src/rust/frb_generated.dart';
 import 'package:syncmax/src/ui/pair_join_page.dart';
 
 class FakeHost implements Host {
-  FakeHost({required this.isPhone, required this.folder});
+  FakeHost({required this.isPhone, required this.folder, this.parent});
 
   @override
   final bool isPhone;
   final String folder;
 
+  /// The default parent new folders go under (D26); null as on a phone.
+  final String? parent;
+
   @override
   Future<String> homeDir() async => throw UnimplementedError();
   @override
   Future<String?> pickFolder() async => folder;
+  @override
+  Future<DefaultParent?> defaultParent() async =>
+      parent == null ? null : DefaultParent(path: parent!, note: null);
   @override
   Future<String> deviceName() async => isPhone ? 'test-phone' : 'test-pc';
   @override
@@ -80,7 +86,7 @@ void main() {
 
     final pc = AppController(
       await openApp(home: '${tmp.path}${Platform.pathSeparator}home-pc'),
-      FakeHost(isPhone: false, folder: pcDir.path),
+      FakeHost(isPhone: false, folder: pcDir.path, parent: tmp.path),
     );
     await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'test-pc'));
     await tester.tap(find.byKey(const Key('set-up')));
@@ -88,7 +94,14 @@ void main() {
         what: 'the home page');
     expect(pc.device!.listens, isTrue);
 
+    // The add-folder sheet with the default parent: `docs` exists there,
+    // so it is used as it is (D26).
     await tester.tap(find.byKey(const Key('add-folder')));
+    await pumpUntil(tester, () => find.byKey(const Key('new-folder-name')).evaluate().isNotEmpty,
+        what: 'the add-folder sheet');
+    await tester.enterText(find.byKey(const Key('new-folder-name')), 'docs');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('create-folder')));
     await pumpUntil(tester, () => find.text('docs').evaluate().isNotEmpty,
         what: 'the folder card');
 

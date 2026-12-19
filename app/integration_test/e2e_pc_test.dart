@@ -35,13 +35,18 @@ Future<void> main() async {
 
     final pc = AppController(
       await openApp(home: join(e2e, 'home-pc')),
-      FakeHost(isPhone: false, folder: folder.path),
+      FakeHost(isPhone: false, folder: folder.path, parent: e2e),
     );
     await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'e2e-pc'));
     await tester.tap(find.byKey(const Key('set-up')));
     await pumpUntil(tester, () => find.byKey(const Key('add-folder')).evaluate().isNotEmpty,
         what: 'the home page');
     await tester.tap(find.byKey(const Key('add-folder')));
+    await pumpUntil(tester, () => find.byKey(const Key('new-folder-name')).evaluate().isNotEmpty,
+        what: 'the add-folder sheet');
+    await tester.enterText(find.byKey(const Key('new-folder-name')), 'pc-folder');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('create-folder')));
     await pumpUntil(tester, () => find.text('pc-folder').evaluate().isNotEmpty,
         what: 'the folder card');
 
