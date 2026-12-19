@@ -39,7 +39,8 @@ abstract class Host {
   /// Run one background sync job now (Android); returns at once.
   Future<void> syncNowInBackground();
 
-  static Host forPlatform() => Platform.isAndroid ? AndroidHost() : DesktopHost();
+  static Host forPlatform() =>
+      Platform.isAndroid ? AndroidHost() : DesktopHost();
 }
 
 class DesktopHost implements Host {

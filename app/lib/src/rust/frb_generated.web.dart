@@ -58,7 +58,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
+  SideInfo dco_decode_box_autoadd_side_info(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_16(dynamic raw);
+
+  @protected
+  ConflictInfo dco_decode_conflict_info(dynamic raw);
 
   @protected
   DeviceInfo dco_decode_device_info(dynamic raw);
@@ -70,10 +76,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderInfo dco_decode_folder_info(dynamic raw);
 
   @protected
+  int dco_decode_i_32(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_i_64(dynamic raw);
 
   @protected
+  KeepSide dco_decode_keep_side(dynamic raw);
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ConflictInfo> dco_decode_list_conflict_info(dynamic raw);
 
   @protected
   List<FolderInfo> dco_decode_list_folder_info(dynamic raw);
@@ -85,10 +100,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<VersionInfo> dco_decode_list_version_info(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  SideInfo? dco_decode_opt_box_autoadd_side_info(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_u_16(dynamic raw);
@@ -98,6 +119,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerInfo dco_decode_peer_info(dynamic raw);
+
+  @protected
+  SideInfo dco_decode_side_info(dynamic raw);
 
   @protected
   SyncResult dco_decode_sync_result(dynamic raw);
@@ -116,6 +140,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt dco_decode_usize(dynamic raw);
+
+  @protected
+  VersionInfo dco_decode_version_info(dynamic raw);
 
   @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
@@ -148,7 +175,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  SideInfo sse_decode_box_autoadd_side_info(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_u_16(SseDeserializer deserializer);
+
+  @protected
+  ConflictInfo sse_decode_conflict_info(SseDeserializer deserializer);
 
   @protected
   DeviceInfo sse_decode_device_info(SseDeserializer deserializer);
@@ -160,10 +193,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderInfo sse_decode_folder_info(SseDeserializer deserializer);
 
   @protected
+  int sse_decode_i_32(SseDeserializer deserializer);
+
+  @protected
   PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
 
   @protected
+  KeepSide sse_decode_keep_side(SseDeserializer deserializer);
+
+  @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ConflictInfo> sse_decode_list_conflict_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<FolderInfo> sse_decode_list_folder_info(SseDeserializer deserializer);
@@ -175,10 +219,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<VersionInfo> sse_decode_list_version_info(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  SideInfo? sse_decode_opt_box_autoadd_side_info(SseDeserializer deserializer);
 
   @protected
   int? sse_decode_opt_box_autoadd_u_16(SseDeserializer deserializer);
@@ -188,6 +238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PeerInfo sse_decode_peer_info(SseDeserializer deserializer);
+
+  @protected
+  SideInfo sse_decode_side_info(SseDeserializer deserializer);
 
   @protected
   SyncResult sse_decode_sync_result(SseDeserializer deserializer);
@@ -208,7 +261,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt sse_decode_usize(SseDeserializer deserializer);
 
   @protected
-  int sse_decode_i_32(SseDeserializer deserializer);
+  VersionInfo sse_decode_version_info(SseDeserializer deserializer);
 
   @protected
   void sse_encode_AnyhowException(
@@ -250,7 +303,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_side_info(
+    SideInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_16(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_conflict_info(ConflictInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_device_info(DeviceInfo self, SseSerializer serializer);
@@ -262,10 +324,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_folder_info(FolderInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_i_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
 
   @protected
+  void sse_encode_keep_side(KeepSide self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_conflict_info(
+    List<ConflictInfo> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_folder_info(
@@ -283,11 +357,23 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_version_info(
+    List<VersionInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_i_64(
     PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_side_info(
+    SideInfo? self,
     SseSerializer serializer,
   );
 
@@ -299,6 +385,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_peer_info(PeerInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_side_info(SideInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_sync_result(SyncResult self, SseSerializer serializer);
@@ -319,7 +408,7 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_usize(BigInt self, SseSerializer serializer);
 
   @protected
-  void sse_encode_i_32(int self, SseSerializer serializer);
+  void sse_encode_version_info(VersionInfo self, SseSerializer serializer);
 }
 
 // Section: wire_class

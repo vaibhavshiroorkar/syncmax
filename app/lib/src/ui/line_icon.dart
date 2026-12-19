@@ -29,6 +29,18 @@ abstract final class LinePaths {
   static const scan = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 12h16';
   static const image =
       'M4 5h16v14H4zM4 15.5l5-5 5.5 5.5M13 14l2.5-2.5L20 16M15.5 8.5h.01';
+  static const info =
+      'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.5h.01'; // Readmax
+  static const search =
+      'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20'; // Readmax
+  static const file = 'M6 3h8l4 4v14H6zM14 3v4h4'; // Readmax
+  static const close = 'M6 6l12 12M18 6 6 18'; // Readmax
+  /// [refresh] turned back, with clock hands: past versions.
+  static const history =
+      'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4v4h4M12 8.5V12l2.5 1.5';
+
+  /// Two sheets, one behind the other: a file and its conflict copy.
+  static const copies = 'M9 3h7l3 3v11H9zM16 3v3h3M6 7v14h9';
 }
 
 /// A line icon from [LinePaths]. Takes its color and size from the

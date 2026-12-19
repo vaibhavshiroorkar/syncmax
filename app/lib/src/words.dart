@@ -1,0 +1,73 @@
+// How the history and conflicts screens put sizes, times and reasons into
+// words. Pure functions, so tests can pin them down.
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// `512 bytes`, `1.5 KB`, `12 KB`, `3.4 MB`: units of 1024, as Windows
+/// Explorer shows them; one decimal below 10.
+String sizeText(int bytes) {
+  if (bytes == 1) return '1 byte';
+  if (bytes < 1024) return '$bytes bytes';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var v = bytes / 1024;
+  var i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  final n = v < 10 ? v.toStringAsFixed(1) : v.round().toString();
+  return '$n ${units[i]}';
+}
+
+/// The clock [whenText] reads; tests pin it so screenshots do not change
+/// with the hour they are drawn at.
+DateTime Function() clock = DateTime.now;
+
+/// A moment in local time, as short as is clear: `today 14:02`,
+/// `yesterday 09:15`, `18 Dec 14:02`, `18 Dec 2025 14:02`.
+String whenText(int ms, {DateTime? now}) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  final n = now ?? clock();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hhmm = '${two(t.hour)}:${two(t.minute)}';
+  final day = DateTime(t.year, t.month, t.day);
+  final today = DateTime(n.year, n.month, n.day);
+  // Rounded: a day with a clock change is 23 or 25 hours long.
+  final days = (today.difference(day).inHours / 24).round();
+  if (days == 0) return 'today $hhmm';
+  if (days == 1) return 'yesterday $hhmm';
+  final date = '${t.day} ${_months[t.month - 1]}';
+  if (t.year == n.year) return '$date $hhmm';
+  return '$date ${t.year} $hhmm';
+}
+
+/// Why a version was kept, as a person would say it.
+String reasonText(String reason) => switch (reason) {
+  'replaced' => 'Replaced',
+  'deleted' => 'Deleted',
+  'conflict resolved' => 'Set aside in a conflict',
+  'conflict duplicate' => 'Duplicate conflict copy',
+  _ => reason.isEmpty ? 'Kept' : reason[0].toUpperCase() + reason.substring(1),
+};
+
+/// The last part of a folder-relative path (`a/b/c.txt` -> `c.txt`).
+String baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
+
+/// The folder part of a path, or '' at the top (`a/b/c.txt` -> `a/b`).
+String dirName(String path) {
+  final i = path.lastIndexOf('/');
+  return i < 0 ? '' : path.substring(0, i);
+}

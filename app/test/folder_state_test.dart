@@ -11,21 +11,21 @@ FolderInfo folder({
   List<PeerInfo> peers = const [
     PeerInfo(name: 'phone', connected: true, caughtUp: true),
   ],
-}) =>
-    FolderInfo(
-      id: 'f',
-      name: 'Docs',
-      location: r'C:\Docs',
-      hasStatus: hasStatus,
-      idle: idle,
-      needs: needs,
-      inFlight: 0,
-      held: const [],
-      guardWaiting: guard,
-      stopped: stopped,
-      updatedMs: 1,
-      peers: peers,
-    );
+}) => FolderInfo(
+  id: 'f',
+  name: 'Docs',
+  location: r'C:\Docs',
+  hasStatus: hasStatus,
+  idle: idle,
+  needs: needs,
+  inFlight: 0,
+  held: const [],
+  guardWaiting: guard,
+  stopped: stopped,
+  updatedMs: 1,
+  conflicts: 0,
+  peers: peers,
+);
 
 void main() {
   test('a folder with no peers is not shared yet', () {
@@ -37,9 +37,9 @@ void main() {
   });
 
   test('a missing peer is named', () {
-    final f = folder(peers: const [
-      PeerInfo(name: 'phone', connected: false, caughtUp: false),
-    ]);
+    final f = folder(
+      peers: const [PeerInfo(name: 'phone', connected: false, caughtUp: false)],
+    );
     expect(folderState(f), 'Waiting for phone');
   });
 

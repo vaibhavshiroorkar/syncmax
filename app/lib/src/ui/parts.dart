@@ -151,3 +151,77 @@ class ColumnAppBar extends StatelessWidget implements PreferredSizeWidget {
     ),
   );
 }
+
+/// A page title with a smaller second line under it (the folder a page is
+/// about).
+class PageTitle extends StatelessWidget {
+  const PageTitle(this.title, {super.key, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title, overflow: TextOverflow.ellipsis),
+        if (subtitle != null)
+          Text(
+            subtitle!,
+            style: text.labelSmall,
+            overflow: TextOverflow.ellipsis,
+          ),
+      ],
+    );
+  }
+}
+
+/// A file's name, with the folder it sits in as a caption, and an icon.
+class FileHeading extends StatelessWidget {
+  const FileHeading(this.path, {super.key, this.icon = LinePaths.file});
+
+  /// Folder-relative, with `/`.
+  final String path;
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final slash = path.lastIndexOf('/');
+    final name = path.substring(slash + 1);
+    final dir = slash < 0 ? null : path.substring(0, slash);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: LineIcon(icon, size: 20),
+        ),
+        const SizedBox(width: Space.s),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: text.titleSmall),
+              if (dir != null) Text('in $dir', style: text.bodySmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A thin bar while a list loads (docs/DESIGN.md, Progress bar).
+class LoadingBar extends StatelessWidget {
+  const LoadingBar({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: Space.xl),
+    child: LinearProgressIndicator(),
+  );
+}

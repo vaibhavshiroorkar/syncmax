@@ -56,7 +56,53 @@ pub struct FolderInfo {
     pub last_error: Option<String>,
     /// Milliseconds since 1970; 0 if the daemon never wrote status.
     pub updated_ms: i64,
+    /// Open conflicts, as of the last status.
+    pub conflicts: u32,
     pub peers: Vec<PeerInfo>,
+}
+
+/// One kept version of a file (history).
+pub struct VersionInfo {
+    /// The id to restore it by.
+    pub id: i64,
+    /// The path it had, folder-relative with `/`.
+    pub path: String,
+    pub size: i64,
+    /// When it was last changed, milliseconds since 1970.
+    pub modified_ms: i64,
+    /// When it was kept, milliseconds since 1970.
+    pub kept_ms: i64,
+    /// "replaced", "deleted", "conflict resolved", ...
+    pub reason: String,
+    /// The device that made this version.
+    pub device: String,
+}
+
+/// One side of a conflict.
+pub struct SideInfo {
+    pub device: String,
+    pub size: i64,
+    pub modified_ms: i64,
+}
+
+/// An open conflict: two devices changed `path` at once (rule 4).
+pub struct ConflictInfo {
+    pub path: String,
+    /// Where the other side was kept.
+    pub copy_path: String,
+    pub copy: SideInfo,
+    /// What is at the path now; None if it was deleted since.
+    pub current: Option<SideInfo>,
+}
+
+/// Which side of a conflict to keep.
+pub enum KeepSide {
+    /// The file at the path; the copy goes to history.
+    Current,
+    /// The copy, moved into the path; the other goes to history.
+    Copy,
+    /// Both; the copy gets a plain name next to the original.
+    Both,
 }
 
 pub struct PairResult {
@@ -161,6 +207,53 @@ impl SyncmaxApp {
         Ok(pair_result(self.0.pair_join(&code, Offer::Give(folder))?))
     }
 
+    /// A folder's kept versions, newest first.
+    pub fn history(&self, folder_id: String) -> Result<Vec<VersionInfo>> {
+        Ok(self
+            .0
+            .history(&folder_id)?
+            .into_iter()
+            .map(|v| VersionInfo {
+                id: v.id,
+                path: v.path,
+                size: v.size as i64,
+                modified_ms: v.mtime / 1_000_000,
+                kept_ms: v.kept_at / 1_000_000,
+                reason: v.reason,
+                device: v.device,
+            })
+            .collect())
+    }
+
+    /// Put a kept version back at its path; a file there goes to history
+    /// first. Returns the path.
+    pub fn restore(&self, folder_id: String, id: i64) -> Result<String> {
+        Ok(self.0.restore(&folder_id, id)?)
+    }
+
+    pub fn conflicts(&self, folder_id: String) -> Result<Vec<ConflictInfo>> {
+        Ok(self
+            .0
+            .conflicts(&folder_id)?
+            .into_iter()
+            .map(|c| ConflictInfo {
+                path: c.path,
+                copy_path: c.copy_path,
+                copy: side(c.copy),
+                current: c.current.map(side),
+            })
+            .collect())
+    }
+
+    pub fn resolve(&self, folder_id: String, copy_path: String, keep: KeepSide) -> Result<()> {
+        let keep = match keep {
+            KeepSide::Current => syncmax_app::Keep::Current,
+            KeepSide::Copy => syncmax_app::Keep::Copy,
+            KeepSide::Both => syncmax_app::Keep::Both,
+        };
+        Ok(self.0.resolve(&folder_id, &copy_path, keep)?)
+    }
+
     pub fn sync_once(&self, budget_secs: u32, connect_secs: u32) -> Result<SyncResult> {
         let r = self.0.sync_once(
             Duration::from_secs(budget_secs.into()),
@@ -189,6 +282,14 @@ fn pair_result(o: syncmax_app::Outcome) -> PairResult {
     }
 }
 
+fn side(s: syncmax_app::SideView) -> SideInfo {
+    SideInfo {
+        device: s.device,
+        size: s.size as i64,
+        modified_ms: s.mtime / 1_000_000,
+    }
+}
+
 fn folder(f: syncmax_app::FolderView) -> FolderInfo {
     FolderInfo {
         id: f.id,
@@ -203,6 +304,7 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
         stopped: f.stopped,
         last_error: f.last_error,
         updated_ms: f.updated_at / 1_000_000,
+        conflicts: f.conflicts as u32,
         peers: f
             .peers
             .into_iter()

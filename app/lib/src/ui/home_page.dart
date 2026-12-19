@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../rust/api/app.dart';
+import 'conflicts_page.dart';
+import 'history_page.dart';
 import 'pair_join_page.dart';
 import 'line_icon.dart';
 import 'pair_show_page.dart';
@@ -51,7 +53,7 @@ class HomePage extends StatelessWidget {
                 'that another device shares.',
               ),
             for (final f in c.folders) ...[
-              _FolderCard(f: f),
+              _FolderCard(c: c, f: f),
               const SizedBox(height: Space.m),
             ],
           ],
@@ -84,11 +86,7 @@ class _Brand extends StatelessWidget {
           ),
         ),
         if (device.isNotEmpty)
-          Text(
-            device,
-            style: text.labelSmall,
-            overflow: TextOverflow.ellipsis,
-          ),
+          Text(device, style: text.labelSmall, overflow: TextOverflow.ellipsis),
       ],
     );
   }
@@ -107,57 +105,96 @@ String _stateIcon(String state) {
 }
 
 class _FolderCard extends StatelessWidget {
-  const _FolderCard({required this.f});
+  const _FolderCard({required this.c, required this.f});
 
+  final AppController c;
   final FolderInfo f;
+
+  void _open(BuildContext context, Widget page) =>
+      Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
     final state = folderState(f);
-    final c = MaxColors.of(context);
+    final colors = MaxColors.of(context);
     final text = Theme.of(context).textTheme;
     final meta = text.bodySmall;
-    final danger = meta!.copyWith(color: c.danger);
+    final danger = meta!.copyWith(color: colors.danger);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(Space.l),
-        child: Row(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.raised,
-                borderRadius: BorderRadius.circular(Radii.field),
-              ),
-              child: LineIcon(
-                _stateIcon(state),
-                size: 22,
-                semanticLabel: state,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.raised,
+                    borderRadius: BorderRadius.circular(Radii.field),
+                  ),
+                  child: LineIcon(
+                    _stateIcon(state),
+                    size: 22,
+                    semanticLabel: state,
+                  ),
+                ),
+                const SizedBox(width: Space.m),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(f.name, style: text.titleSmall),
+                      const SizedBox(height: 2),
+                      Text(state, style: text.bodyMedium),
+                      if (f.conflicts > 0)
+                        Text(
+                          f.conflicts == 1
+                              ? '1 conflict to resolve'
+                              : '${f.conflicts} conflicts to resolve',
+                          style: text.bodyMedium,
+                        ),
+                      const SizedBox(height: Space.xs),
+                      if (f.peers.isNotEmpty)
+                        Text(
+                          'With: ${f.peers.map((p) => p.name).join(', ')}',
+                          style: meta,
+                        ),
+                      Text(f.location, style: meta),
+                      if (f.lastError != null)
+                        Text('Last error: ${f.lastError}', style: danger),
+                      for (final h in f.held)
+                        Text('Held back: $h', style: meta),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: Space.m),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(f.name, style: text.titleSmall),
-                  const SizedBox(height: 2),
-                  Text(state, style: text.bodyMedium),
-                  const SizedBox(height: Space.xs),
-                  if (f.peers.isNotEmpty)
-                    Text(
-                      'With: ${f.peers.map((p) => p.name).join(', ')}',
-                      style: meta,
-                    ),
-                  Text(f.location, style: meta),
-                  if (f.lastError != null)
-                    Text('Last error: ${f.lastError}', style: danger),
-                  for (final h in f.held) Text('Held back: $h', style: meta),
-                ],
-              ),
+            const SizedBox(height: Space.m),
+            Wrap(
+              spacing: Space.s,
+              runSpacing: Space.s,
+              children: [
+                OutlinedButton.icon(
+                  key: Key('history-${f.id}'),
+                  icon: const LineIcon(LinePaths.history, size: 20),
+                  label: const Text('History'),
+                  onPressed: () => _open(context, HistoryPage(c: c, folder: f)),
+                ),
+                OutlinedButton.icon(
+                  key: Key('conflicts-${f.id}'),
+                  icon: const LineIcon(LinePaths.copies, size: 20),
+                  label: Text(
+                    f.conflicts > 0 ? 'Conflicts ${f.conflicts}' : 'Conflicts',
+                  ),
+                  onPressed: () =>
+                      _open(context, ConflictsPage(c: c, folder: f)),
+                ),
+              ],
             ),
           ],
         ),

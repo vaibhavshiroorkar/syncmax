@@ -130,6 +130,9 @@ abstract final class Radii {
   static const double card = 18;
   static const double button = 20;
   static const double sheet = 28;
+
+  /// A search field: half its 48 px height, a pill.
+  static const double search = 24;
 }
 
 /// The family look for [brightness]. [platform] picks the system font:

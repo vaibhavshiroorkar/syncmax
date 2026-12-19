@@ -60,10 +60,10 @@ class DesktopTray {
     final tip = !c.running
         ? 'Syncmax: not syncing'
         : states.isEmpty
-            ? 'Syncmax: no folders'
-            : states.length == 1
-                ? 'Syncmax: ${states.first}'
-                : 'Syncmax: ${c.folders.length} folders';
+        ? 'Syncmax: no folders'
+        : states.length == 1
+        ? 'Syncmax: ${states.first}'
+        : 'Syncmax: ${c.folders.length} folders';
     if (tip != _tip) {
       _tip = tip;
       _icon?.setTooltip(tip);

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `folder`, `opener`, `pair_result`
+// These functions are ignored because they are not marked as `pub`: `device`, `folder`, `opener`, `pair_result`, `side`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -29,9 +29,14 @@ Future<SyncmaxApp> openApp({required String home}) =>
 abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<FolderInfo> addFolder({required String location, String? name});
 
+  Future<List<ConflictInfo>> conflicts({required String folderId});
+
   Future<DeviceInfo> device();
 
   Future<List<FolderInfo>> folders();
+
+  /// A folder's kept versions, newest first.
+  Future<List<VersionInfo>> history({required String folderId});
 
   bool isRunning();
 
@@ -58,6 +63,16 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// Wait for the other device to use the shown code.
   Future<PairResult> pairWait({required int timeoutSecs});
 
+  Future<void> resolve({
+    required String folderId,
+    required String copyPath,
+    required KeepSide keep,
+  });
+
+  /// Put a kept version back at its path; a file there goes to history
+  /// first. Returns the path.
+  Future<String> restore({required String folderId, required PlatformInt64 id});
+
   /// Set the device up. `port` makes a desktop that listens on all
   /// interfaces at that port; None makes a phone, which only dials.
   Future<DeviceInfo> setUp({required String name, int? port});
@@ -70,6 +85,39 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required int budgetSecs,
     required int connectSecs,
   });
+}
+
+/// An open conflict: two devices changed `path` at once (rule 4).
+class ConflictInfo {
+  final String path;
+
+  /// Where the other side was kept.
+  final String copyPath;
+  final SideInfo copy;
+
+  /// What is at the path now; None if it was deleted since.
+  final SideInfo? current;
+
+  const ConflictInfo({
+    required this.path,
+    required this.copyPath,
+    required this.copy,
+    this.current,
+  });
+
+  @override
+  int get hashCode =>
+      path.hashCode ^ copyPath.hashCode ^ copy.hashCode ^ current.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConflictInfo &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          copyPath == other.copyPath &&
+          copy == other.copy &&
+          current == other.current;
 }
 
 class DeviceInfo {
@@ -111,6 +159,9 @@ class FolderInfo {
 
   /// Milliseconds since 1970; 0 if the daemon never wrote status.
   final PlatformInt64 updatedMs;
+
+  /// Open conflicts, as of the last status.
+  final int conflicts;
   final List<PeerInfo> peers;
 
   const FolderInfo({
@@ -126,6 +177,7 @@ class FolderInfo {
     this.stopped,
     this.lastError,
     required this.updatedMs,
+    required this.conflicts,
     required this.peers,
   });
 
@@ -143,6 +195,7 @@ class FolderInfo {
       stopped.hashCode ^
       lastError.hashCode ^
       updatedMs.hashCode ^
+      conflicts.hashCode ^
       peers.hashCode;
 
   @override
@@ -162,7 +215,20 @@ class FolderInfo {
           stopped == other.stopped &&
           lastError == other.lastError &&
           updatedMs == other.updatedMs &&
+          conflicts == other.conflicts &&
           peers == other.peers;
+}
+
+/// Which side of a conflict to keep.
+enum KeepSide {
+  /// The file at the path; the copy goes to history.
+  current,
+
+  /// The copy, moved into the path; the other goes to history.
+  copy,
+
+  /// Both; the copy gets a plain name next to the original.
+  both,
 }
 
 class PairResult {
@@ -207,6 +273,31 @@ class PeerInfo {
           caughtUp == other.caughtUp;
 }
 
+/// One side of a conflict.
+class SideInfo {
+  final String device;
+  final PlatformInt64 size;
+  final PlatformInt64 modifiedMs;
+
+  const SideInfo({
+    required this.device,
+    required this.size,
+    required this.modifiedMs,
+  });
+
+  @override
+  int get hashCode => device.hashCode ^ size.hashCode ^ modifiedMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SideInfo &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          size == other.size &&
+          modifiedMs == other.modifiedMs;
+}
+
 class SyncResult {
   final bool synced;
   final String reason;
@@ -229,4 +320,59 @@ class SyncResult {
           synced == other.synced &&
           reason == other.reason &&
           seconds == other.seconds;
+}
+
+/// One kept version of a file (history).
+class VersionInfo {
+  /// The id to restore it by.
+  final PlatformInt64 id;
+
+  /// The path it had, folder-relative with `/`.
+  final String path;
+  final PlatformInt64 size;
+
+  /// When it was last changed, milliseconds since 1970.
+  final PlatformInt64 modifiedMs;
+
+  /// When it was kept, milliseconds since 1970.
+  final PlatformInt64 keptMs;
+
+  /// "replaced", "deleted", "conflict resolved", ...
+  final String reason;
+
+  /// The device that made this version.
+  final String device;
+
+  const VersionInfo({
+    required this.id,
+    required this.path,
+    required this.size,
+    required this.modifiedMs,
+    required this.keptMs,
+    required this.reason,
+    required this.device,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      path.hashCode ^
+      size.hashCode ^
+      modifiedMs.hashCode ^
+      keptMs.hashCode ^
+      reason.hashCode ^
+      device.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VersionInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          path == other.path &&
+          size == other.size &&
+          modifiedMs == other.modifiedMs &&
+          keptMs == other.keptMs &&
+          reason == other.reason &&
+          device == other.device;
 }

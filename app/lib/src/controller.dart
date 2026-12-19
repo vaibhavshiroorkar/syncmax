@@ -4,6 +4,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import 'host.dart';
 import 'rust/api/app.dart';
@@ -32,23 +33,26 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> setUp(String name) async {
-    device = await app.setUp(name: name, port: host.isPhone ? null : defaultPort());
+    device = await app.setUp(
+      name: name,
+      port: host.isPhone ? null : defaultPort(),
+    );
     await host.scheduleBackgroundSync();
     await start();
   }
 
   Future<void> start() => _guard(() async {
-        await app.start();
-        _poll ??= Timer.periodic(const Duration(seconds: 1), (_) => refresh());
-        await refresh();
-      });
+    await app.start();
+    _poll ??= Timer.periodic(const Duration(seconds: 1), (_) => refresh());
+    await refresh();
+  });
 
   Future<void> stop() => _guard(() async {
-        _poll?.cancel();
-        _poll = null;
-        await app.stop();
-        notifyListeners();
-      });
+    _poll?.cancel();
+    _poll = null;
+    await app.stop();
+    notifyListeners();
+  });
 
   Future<void> refresh() async {
     try {
@@ -102,3 +106,7 @@ String folderState(FolderInfo f) {
   if (f.idle && f.peers.every((p) => p.caughtUp)) return 'Up to date';
   return 'Syncing';
 }
+
+/// An error as a sentence for the user: a refusal from Rust carries one
+/// ("notes.txt is still syncing; try again shortly").
+String errorText(Object e) => e is AnyhowException ? e.message : '$e';
