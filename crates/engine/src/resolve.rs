@@ -199,7 +199,18 @@ impl<F: Fs> Engine<F> {
             Some(l) => Some((self.ix.file_chunks(l.id)?, self.stash(to, now)?)),
             None => None,
         };
-        self.fs.rename_noreplace(from_path, to)?;
+        if let Err(e) = self.fs.rename_noreplace(from_path, to) {
+            // Put the file that was at `to` back, so a failed move does not
+            // leave the folder without it.
+            if let Some((_, stored)) = &stashed
+                && let Err(back) = self.fs.rename_noreplace(stored, to)
+            {
+                eprintln!(
+                    "syncmax: could not move {stored} back to {to}: {back}; the file stays there"
+                );
+            }
+            return Err(e.into());
+        }
         let meta = self.fs.stat(to)?.ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,

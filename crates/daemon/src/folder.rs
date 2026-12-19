@@ -31,6 +31,10 @@ const SETTLE: Duration = Duration::from_millis(300);
 const RESCAN: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(50);
 const STATUS_EVERY: Duration = Duration::from_millis(250);
+/// Recount open conflicts at most this often while the index changes: the
+/// count scans the files table, and a first sync changes it on every
+/// status write.
+const CONFLICTS_EVERY: Duration = Duration::from_secs(5);
 
 pub enum Ev {
     /// A link for this folder is open. `link_no` tells this link from an older
@@ -133,9 +137,9 @@ struct Worker {
     last_error: Option<String>,
     /// UDP bytes of links that closed, so totals survive reconnects.
     closed_bytes: (u64, u64),
-    /// Open conflicts, and the local sequence they were counted at: the
-    /// count scans the index, so it runs only after the index changed.
-    conflicts: Option<(u64, u64)>,
+    /// Open conflicts, with the local sequence and time they were counted
+    /// at. None asks for a count at the next status write.
+    conflicts: Option<(u64, u64, Instant)>,
 }
 
 /// Run the folder until `Stop` arrives or every sender is gone.
@@ -216,6 +220,7 @@ impl Worker {
             Ev::Call(f) => {
                 f(&mut self.engine);
                 // Show what the call changed (a conflict count) at once.
+                self.conflicts = None;
                 self.last_status = Instant::now() - STATUS_EVERY;
             }
             Ev::Stop => return Ok(true),
@@ -335,10 +340,10 @@ impl Worker {
         }
         let connected: BTreeSet<DeviceId> = self.peers.keys().copied().collect();
         let conflicts = match self.conflicts {
-            Some((seq, n)) if seq == s.local_seq => n,
+            Some((seq, n, at)) if seq == s.local_seq || at.elapsed() < CONFLICTS_EVERY => n,
             _ => {
                 let n = self.engine.conflicts()?.len() as u64;
-                self.conflicts = Some((s.local_seq, n));
+                self.conflicts = Some((s.local_seq, n, Instant::now()));
                 n
             }
         };
