@@ -18,8 +18,11 @@ Finished work, grouped by version, newest first.
   2 app tests that add a folder and pair into the parent
   (`crates/app/tests/default_folder.rs`), 11 widget tests, the sheet
   drawn light and dark, and the picker start on the Android 14
-  emulator. Not checked: the Windows app by hand, and a PC whose
-  Documents is really in OneDrive.
+  emulator; the PC end-to-end test (`pc_app_test.dart`, Windows build,
+  2026-12-19) after its wait was fixed to let the add-folder sheet
+  close first. Not checked: the Windows app by hand, the PC and
+  emulator run (`app/e2e/run.sh`), and a PC whose Documents is really
+  in OneDrive.
 - Auto sync per folder, for Preview 1 (D25, folder options step 1). Each
   folder card has Settings, a bottom sheet with an Auto sync section:
   Live (as before) or Paused. A paused folder sends, applies and scans

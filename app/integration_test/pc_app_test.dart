@@ -66,7 +66,8 @@ Future<void> pumpUntil(
 /// camera or a screenshot sees.
 Future<File> qrPng(WidgetTester tester, String path) async {
   final box = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(const Key('pair-qr-image')));
+    find.byKey(const Key('pair-qr-image')),
+  );
   final image = await box.toImage(pixelRatio: 2);
   final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
   return File(path)..writeAsBytesSync(bytes!.buffer.asUint8List());
@@ -90,33 +91,55 @@ void main() {
     );
     await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'test-pc'));
     await tester.tap(find.byKey(const Key('set-up')));
-    await pumpUntil(tester, () => find.byKey(const Key('add-folder')).evaluate().isNotEmpty,
-        what: 'the home page');
+    await pumpUntil(
+      tester,
+      () => find.byKey(const Key('add-folder')).evaluate().isNotEmpty,
+      what: 'the home page',
+    );
     expect(pc.device!.listens, isTrue);
 
     // The add-folder sheet with the default parent: `docs` exists there,
     // so it is used as it is (D26).
     await tester.tap(find.byKey(const Key('add-folder')));
-    await pumpUntil(tester, () => find.byKey(const Key('new-folder-name')).evaluate().isNotEmpty,
-        what: 'the add-folder sheet');
+    await pumpUntil(
+      tester,
+      () => find.byKey(const Key('new-folder-name')).evaluate().isNotEmpty,
+      what: 'the add-folder sheet',
+    );
     await tester.enterText(find.byKey(const Key('new-folder-name')), 'docs');
     await tester.pump();
     await tester.tap(find.byKey(const Key('create-folder')));
-    await pumpUntil(tester, () => find.text('docs').evaluate().isNotEmpty,
-        what: 'the folder card');
+    // The sheet's own text field shows 'docs' too, so wait for the sheet
+    // to close before looking for the card.
+    await pumpUntil(
+      tester,
+      () =>
+          find.byKey(const Key('new-folder-name')).evaluate().isEmpty &&
+          find.text('docs').evaluate().isNotEmpty,
+      what: 'the folder card',
+    );
 
     await tester.tap(find.byKey(const Key('pair-phone')));
-    await pumpUntil(tester, () => find.byKey(const Key('show-code')).evaluate().isNotEmpty,
-        what: 'the pairing page');
+    await pumpUntil(
+      tester,
+      () => find.byKey(const Key('show-code')).evaluate().isNotEmpty,
+      what: 'the pairing page',
+    );
     await tester.tap(find.byKey(const Key('show-code')));
-    await pumpUntil(tester, () => find.byKey(const Key('pair-qr')).evaluate().isNotEmpty,
-        what: 'the QR code');
+    await pumpUntil(
+      tester,
+      () => find.byKey(const Key('pair-qr')).evaluate().isNotEmpty,
+      what: 'the QR code',
+    );
     final code = tester
         .widget<SelectableText>(find.byKey(const Key('pair-code')))
         .data!;
     expect(code, startsWith('syncmax:'));
     expect(code, endsWith('/give'));
-    final png = await qrPng(tester, '${tmp.path}${Platform.pathSeparator}pair.png');
+    final png = await qrPng(
+      tester,
+      '${tmp.path}${Platform.pathSeparator}pair.png',
+    );
     expect(png.lengthSync(), greaterThan(1000));
 
     // The "phone": its own home, dial-only, keeps the folder at phoneDir.
@@ -128,8 +151,11 @@ void main() {
     expect(phone.device!.listens, isFalse);
     final joined = await joinWithCode(phone, code);
     expect(joined!.peerName, 'test-pc');
-    await pumpUntil(tester, () => find.byKey(const Key('pair-result')).evaluate().isNotEmpty,
-        what: 'the PC to report the pairing');
+    await pumpUntil(
+      tester,
+      () => find.byKey(const Key('pair-result')).evaluate().isNotEmpty,
+      what: 'the PC to report the pairing',
+    );
     expect(find.textContaining('Paired with test-phone'), findsOneWidget);
 
     final got = File('$phoneDir${Platform.pathSeparator}hello.txt');
@@ -142,8 +168,11 @@ void main() {
 
     // Back on the home page the folder reads as up to date.
     await tester.pageBack();
-    await pumpUntil(tester, () => find.textContaining('Up to date').evaluate().isNotEmpty,
-        what: 'up to date');
+    await pumpUntil(
+      tester,
+      () => find.textContaining('Up to date').evaluate().isNotEmpty,
+      what: 'up to date',
+    );
 
     await phone.stop();
     await pc.stop();
