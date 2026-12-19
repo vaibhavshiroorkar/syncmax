@@ -14,6 +14,7 @@ class DesktopTray {
   final AppController c;
   // Kept for the app's life: a collected TrayIcon removes the icon.
   TrayIcon? _icon;
+  MenuItem? _pauseAll;
   Window? _window;
   String _tip = '';
 
@@ -33,6 +34,9 @@ class DesktopTray {
     icon.icon = ImageAsset.fromAsset('assets/tray.ico');
     final menu = Menu.create()!;
     menu.addItem(_item('Open Syncmax', _open));
+    final pauseAll = _item(c.pauseAllLabel, c.togglePauseAll);
+    menu.addItem(pauseAll);
+    _pauseAll = pauseAll;
     menu.addSeparator();
     menu.addItem(_item('Quit Syncmax (stops syncing)', _quit));
     icon.setContextMenu(menu);
@@ -42,8 +46,8 @@ class DesktopTray {
     });
     icon.setVisible(true);
     _icon = icon;
-    c.addListener(_updateTip);
-    _updateTip();
+    c.addListener(_update);
+    _update();
   }
 
   MenuItem _item(String label, void Function() onClick) {
@@ -54,16 +58,25 @@ class DesktopTray {
     return item;
   }
 
-  /// The tooltip says how things stand, like the window does.
-  void _updateTip() {
+  /// The tooltip says how things stand, like the window does, and the
+  /// Pause all item turns into Resume all once every folder is paused.
+  void _update() {
+    final item = _pauseAll;
+    if (item != null) {
+      if (item.label != c.pauseAllLabel) item.label = c.pauseAllLabel;
+      final enabled = c.folders.isNotEmpty;
+      if (item.isEnabled != enabled) item.isEnabled = enabled;
+    }
     final states = c.folders.map(folderState).toSet();
     final tip = !c.running
         ? 'Syncmax: not syncing'
         : states.isEmpty
-            ? 'Syncmax: no folders'
-            : states.length == 1
-                ? 'Syncmax: ${states.first}'
-                : 'Syncmax: ${c.folders.length} folders';
+        ? 'Syncmax: no folders'
+        : c.allPaused
+        ? 'Syncmax: every folder paused'
+        : states.length == 1
+        ? 'Syncmax: ${states.first}'
+        : 'Syncmax: ${c.folders.length} folders';
     if (tip != _tip) {
       _tip = tip;
       _icon?.setTooltip(tip);

@@ -4,6 +4,7 @@ import '../controller.dart';
 import '../rust/api/app.dart';
 import 'conflicts_page.dart';
 import 'files_page.dart';
+import 'folder_settings_sheet.dart';
 import 'history_page.dart';
 import 'pair_join_page.dart';
 import 'line_icon.dart';
@@ -35,6 +36,7 @@ class HomePage extends StatelessWidget {
                   onPressed: c.host.syncNowInBackground,
                 ),
               ),
+            if (c.folders.isNotEmpty) _PauseAll(c: c),
             const SizedBox(width: Space.s),
           ],
         ),
@@ -60,6 +62,42 @@ class HomePage extends StatelessWidget {
           ],
         ),
         bottomNavigationBar: _Actions(c: c),
+      ),
+    );
+  }
+}
+
+/// Pause all, or Resume all once every folder is paused (D25). A phone's
+/// app bar has no room for a second label next to Sync now, so there it
+/// is an icon with a tooltip and a screen-reader label (docs/DESIGN.md,
+/// Icons).
+class _PauseAll extends StatelessWidget {
+  const _PauseAll({required this.c});
+
+  final AppController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = c.pauseAllLabel;
+    final icon = c.allPaused ? LinePaths.play : LinePaths.pause;
+    final tip = c.allPaused
+        ? 'Sync every folder live again'
+        : 'Stop syncing every folder until you resume';
+    if (c.host.isPhone) {
+      return IconButton(
+        key: const Key('pause-all'),
+        tooltip: label,
+        icon: LineIcon(icon, semanticLabel: label),
+        onPressed: c.togglePauseAll,
+      );
+    }
+    return Tooltip(
+      message: tip,
+      child: TextButton.icon(
+        key: const Key('pause-all'),
+        icon: LineIcon(icon, size: 20),
+        label: Text(label),
+        onPressed: c.togglePauseAll,
       ),
     );
   }
@@ -115,9 +153,17 @@ class _FolderCard extends StatelessWidget {
       Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 
   /// Every action on the folder card, in button order. The one place to
-  /// add one (the folder settings sheet goes here next,
-  /// docs/plans/folder-options.md).
+  /// add one; a folder's options go in its settings sheet instead
+  /// (docs/plans/folder-options.md).
   List<_CardAction> _cardActions(BuildContext context) => [
+    if (f.paused)
+      _CardAction(
+        key: 'resume',
+        icon: LinePaths.play,
+        label: 'Resume',
+        tooltip: 'Sync this folder live again',
+        onPressed: () => _resume(context),
+      ),
     _CardAction(
       key: 'files',
       icon: LinePaths.file,
@@ -143,7 +189,22 @@ class _FolderCard extends StatelessWidget {
       tooltip: c.host.isPhone ? 'Open in the Files app' : 'Open in Explorer',
       onPressed: () => _openOutside(context),
     ),
+    _CardAction(
+      key: 'settings',
+      icon: LinePaths.sliders,
+      label: 'Settings',
+      tooltip: 'Auto sync and other options for this folder',
+      onPressed: () => showFolderSettings(context, c, f),
+    ),
   ];
+
+  Future<void> _resume(BuildContext context) async {
+    try {
+      await c.setPaused(f, false);
+    } catch (e) {
+      if (context.mounted) _say(context, errorText(e));
+    }
+  }
 
   /// Hand the folder to Explorer or the Files app (D24).
   Future<void> _openOutside(BuildContext context) async {

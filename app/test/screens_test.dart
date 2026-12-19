@@ -75,6 +75,18 @@ final screens = <String, Screen>{
       FilesPage(c: c, folder: c.folders.first, dir: 'Reports'),
   'files-empty': (c, phone) => FilesPage(c: c, folder: c.folders.first),
   'conflicts-empty': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
+  // The home screen with the first folder's settings sheet open (D25).
+  'settings': (c, phone) => HomePage(c: c),
+  'settings-paused': (c, phone) => HomePage(
+    c: c..folders = [withPaused(c.folders.first, true), ...c.folders.skip(1)],
+  ),
+};
+
+/// What to tap once a screen is drawn, to show a part that opens later.
+String? _tapAfter(String screen, AppController c) => switch (screen) {
+  'pair' => 'show-code',
+  'settings' || 'settings-paused' => 'settings-${c.folders.first.id}',
+  _ => null,
 };
 
 void main() {
@@ -114,8 +126,10 @@ void main() {
               home: entry.value(c, phone),
             ),
           );
-          if (entry.key == 'pair') {
-            await tester.tap(find.byKey(const Key('show-code')));
+          final tap = _tapAfter(entry.key, c);
+          if (tap != null) {
+            await tester.tap(find.byKey(Key(tap)));
+            await tester.pump(const Duration(milliseconds: 300));
           }
           await tester.pump(const Duration(milliseconds: 300));
           expect(tester.takeException(), isNull);

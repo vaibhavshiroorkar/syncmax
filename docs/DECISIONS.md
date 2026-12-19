@@ -9,6 +9,81 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-19 D25: Pausing a folder: a gate per folder in the daemon, the setting in the config
+
+**Question**: step 1 of [plans/folder-options.md](plans/folder-options.md)
+gives each folder an auto sync setting, Live or Paused, with "Sync now"
+on a paused folder and Pause all in the tray and the app bar. Where does
+the switch live, and how does it reach a running daemon?
+
+**Criteria**: a pause never loses data: it leaves the folder as a crash
+or a lost link would (must); nothing goes in or out of a paused folder,
+cloud included (must); the setting survives a restart (must); it takes
+effect without restarting the daemon, so other folders keep their links
+(high); "Sync now" can run a paused folder once (high); the folder's
+history, conflicts and files stay open while paused (medium); no engine
+change, so no new simulator rules (medium).
+
+| Option | Like a crash | Nothing in or out | No restart | Sync now | Calls while paused | No engine change |
+|---|---|---|---|---|---|---|
+| (a) Restart the daemon without the paused folder | Yes | Yes | No: every link drops | Another restart | No: "folder is not running" | Yes |
+| (b) A paused mode in the engine | Needs new rules and tests | Links stay up, idle | Yes | Yes | Yes | No |
+| (c) Stop only the folder's thread | Yes | Yes | Yes | Restart the thread | No | Yes |
+| **(d) A gate per folder that the folder thread, its links and its cloud threads read** | Yes: the link-loss path | Yes | Yes | Yes: open it once | Yes | Yes |
+
+**Decision**: (d).
+
+1. `FolderConf.paused` in `config.json` (absent means live, so older
+   configs load). The app sets it with `set_paused` and
+   `set_all_paused`; the CLI with `folder pause` and `folder resume`
+   while the daemon is stopped.
+2. While the daemon runs, each folder has a `Gate` (paused, plus a count
+   of "sync now" runs), published to the app as `FolderGates`, as
+   `FolderCalls` is. The app saves the config and flips the gate under
+   the daemon lock, so a daemon that starts meanwhile reads the saved
+   value.
+3. A held gate: the folder thread drops every link with the reason
+   "paused" (the network-loss path, `Engine::disconnected`), refuses new
+   ones, and neither scans nor polls. Dial loops wait; the accept loop
+   closes the folder's links; cloud threads disconnect and make no store
+   call. App calls (history, restore, conflicts, files) still run. A
+   resume scans at once for what changed meanwhile.
+4. Never lose data: no engine code changed. The gate is read between
+   engine calls, so no apply is cut short; a half-fetched file stays a
+   temp file (rule 1) and is fetched again on resume. V: a pause during
+   a 64 MB fetch left no partial file at the path, and the file arrived
+   whole after resume (`a_pause_in_the_middle_of_a_transfer_leaves_no_partial_file`,
+   `crates/app/tests/pause.rs`, 2026-12-19).
+5. "Sync now" (`sync_folder_now`) opens the gate until the folder
+   settles, as the phone's background job decides it (idle, linked,
+   caught up, for 1.5 s), or 30 minutes pass, or no device answers in
+   20 s; then the folder is paused again. Settling now also needs 1.5 s
+   with no frame from any peer: a peer that still fetches from this
+   device sends chunk requests, so its quiet means it has what it asked
+   for. This applies to `sync_once` too (A: the protocol has no
+   keepalive frame, so a quiet link means no work; V: no such frame in
+   `crates/engine/src/wire.rs`).
+6. The phone's background job, and its app-bar Sync now, leave paused
+   folders alone ("nothing to sync: every shared folder is paused").
+7. The folder card says "Paused" with Resume; the settings sheet has
+   Live or Paused and, when paused, Sync now. "Paused" now means only
+   the user's pause: the mass-change guard's state, which read "Paused:
+   N changes wait for approval", reads "Waiting for approval: N
+   changes".
+8. The other device shows "Waiting for <this device>", since the close
+   reason does not reach its UI yet. Its dial loop retries every 2 s,
+   the same as when this device is off (A: the battery cost on a phone
+   is not measured).
+9. `syncmax-app` reads, changes and saves the config under one lock for
+   pairing, adding a folder and pausing, so a pause from the tray during
+   a pairing cannot undo either change.
+
+**Would change if**: testers want the other device to say "paused on
+DESK-PC" (then send the reason, or keep an idle link open), or the 2 s
+redials show up in a phone's battery use.
+
+---
+
 ## 2026-12-19 D24: A files list in the app; Explorer and the Android picker stay the file browser
 
 **Question**: the user asked whether the app should have a place to see,

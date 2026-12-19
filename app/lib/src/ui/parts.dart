@@ -225,3 +225,96 @@ class LoadingBar extends StatelessWidget {
     child: LinearProgressIndicator(),
   );
 }
+
+/// One option of a [ChoiceTrack].
+class Choice<T> {
+  const Choice(this.value, this.label, {this.icon, this.key});
+
+  final T value;
+  final String label;
+  final String? icon;
+  final Key? key;
+}
+
+/// A segmented control: the options side by side on a sheet-fill track,
+/// the chosen one raised (docs/DESIGN.md, sheet fill). [onChanged] null
+/// disables it.
+class ChoiceTrack<T> extends StatelessWidget {
+  const ChoiceTrack({
+    super.key,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final T value;
+  final List<Choice<T>> options;
+  final ValueChanged<T>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MaxColors.of(context);
+    final track = Container(
+      padding: const EdgeInsets.all(Space.xs),
+      decoration: BoxDecoration(
+        color: c.sheetFill,
+        borderRadius: BorderRadius.circular(Radii.button + Space.xs),
+      ),
+      child: Row(
+        children: [
+          for (final o in options) Expanded(child: _segment(context, o)),
+        ],
+      ),
+    );
+    return onChanged == null ? Opacity(opacity: 0.45, child: track) : track;
+  }
+
+  Widget _segment(BuildContext context, Choice<T> o) {
+    final c = MaxColors.of(context);
+    final chosen = o.value == value;
+    final tone = chosen ? c.ink : c.inkSoft;
+    final radius = BorderRadius.circular(Radii.button);
+    final change = onChanged;
+    return Semantics(
+      selected: chosen,
+      button: true,
+      child: Material(
+        color: chosen ? c.raised : const Color(0x00000000),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: chosen ? BorderSide(color: c.line) : BorderSide.none,
+        ),
+        child: InkWell(
+          key: o.key,
+          borderRadius: radius,
+          onTap: change == null || chosen ? null : () => change(o.value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: Space.s,
+              horizontal: Space.m,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (o.icon != null) ...[
+                  LineIcon(o.icon!, size: 20, color: tone),
+                  const SizedBox(width: Space.s),
+                ],
+                Flexible(
+                  child: Text(
+                    o.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge!.copyWith(
+                      color: tone,
+                      fontWeight: chosen ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

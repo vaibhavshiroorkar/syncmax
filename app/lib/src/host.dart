@@ -49,7 +49,8 @@ abstract class Host {
   /// on Windows, the containing folder in the Files app on Android.
   Future<void> showInFolder(String location, String path);
 
-  static Host forPlatform() => Platform.isAndroid ? AndroidHost() : DesktopHost();
+  static Host forPlatform() =>
+      Platform.isAndroid ? AndroidHost() : DesktopHost();
 }
 
 class DesktopHost implements Host {

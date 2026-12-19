@@ -8,6 +8,8 @@ FolderInfo folder({
   int needs = 0,
   int? guard,
   String? stopped,
+  bool paused = false,
+  bool syncingOnce = false,
   List<PeerInfo> peers = const [
     PeerInfo(name: 'phone', connected: true, caughtUp: true),
   ],
@@ -25,6 +27,8 @@ FolderInfo folder({
   updatedMs: 1,
   conflicts: 0,
   peers: peers,
+  paused: paused,
+  syncingOnce: syncingOnce,
 );
 
 void main() {
@@ -47,6 +51,23 @@ void main() {
     expect(folderState(folder(needs: 3, idle: false)), 'Syncing: 3 to fetch');
     expect(folderState(folder(guard: 1200)), contains('approval'));
     expect(folderState(folder(stopped: 'marker gone')), 'Stopped: marker gone');
+  });
+
+  test('a paused folder says so, before work, links and sharing', () {
+    expect(folderState(folder(paused: true)), 'Paused');
+    expect(folderState(folder(paused: true, needs: 3, idle: false)), 'Paused');
+    expect(folderState(folder(paused: true, peers: const [])), 'Paused');
+    expect(
+      folderState(folder(paused: true, syncingOnce: true)),
+      'Syncing once, then paused',
+    );
+    // "Paused" means only the user's pause; the guard waits for approval.
+    expect(folderState(folder(guard: 12)), 'Waiting for approval: 12 changes');
+    // A missing folder is still the first thing to say.
+    expect(
+      folderState(folder(paused: true, stopped: 'marker gone')),
+      'Stopped: marker gone',
+    );
   });
 
   test('no status yet is starting', () {

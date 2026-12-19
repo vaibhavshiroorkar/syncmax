@@ -11,8 +11,9 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    below says exactly what.
 3. **Tray menu check (M4 step 6), about 30 seconds**: run
    `app\build\windows\x64\runner\Release\syncmax.exe`, right-click the
-   Syncmax tray icon (it may sit under the ^ overflow), check the two
-   items, click Quit, and check the icon goes away.
+   Syncmax tray icon (it may sit under the ^ overflow), check the three
+   items (Open, Pause all from D25, Quit), click Quit, and check the
+   icon goes away.
 4. **M4 setup-time check**: a non-technical tester sets up phone and PC
    sync in under 3 minutes (the M4 goal in plans/syncmax-plan.md). Needs a
    tester, a real Android phone and your OK to install a debug build on
@@ -47,6 +48,13 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    the file selected, also for a name with spaces or a comma) and History.
    On the phone, Open folder and a file's Show in Files app should open
    the Files app at that folder (A: not checked on a device or emulator).
+8. **Pause on the Windows app, about 3 minutes**, once the branch is
+   merged: open a folder's Settings, pick Paused (the card says Paused),
+   save a file in the folder and check it does not reach the phone; in
+   the sheet, Sync now (it goes across; the card still says Paused);
+   Resume on the card. Then right-click the tray icon: Pause all (every
+   card says Paused, the item now reads Resume all), Resume all. Quit
+   and start the app with a folder paused: it is still paused.
 
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
@@ -113,7 +121,7 @@ Follow-ups (suggestions, not started):
   whether the Files app answers `ACTION_VIEW` of a directory may differ
   by maker (A).
 
-## Folder options (planned 2026-12-19, not started)
+## Folder options (planned 2026-12-19; step 1 done, hand check waits on item 8)
 
 Plan: [plans/folder-options.md](plans/folder-options.md). The user asked
 for auto sync (live, or paused) and a sync direction per folder. The plan
@@ -121,7 +129,20 @@ adds the rest a folder needs. Each step runs in its own session, one at a
 time, after the files-list session (all of them edit the folder card).
 All four steps go into Preview 1 (the user's call, 2026-12-19).
 
-- [ ] 1. Folder settings sheet: auto sync and pause, Pause all.
+- [x] 1. Folder settings sheet: auto sync and pause, Pause all.
+      Outcome (D25, 2026-12-19): a gate per folder in the daemon, the
+      setting in `config.json`; no engine change. V: Rust tests in
+      `crates/app/tests/pause.rs` and `crates/cli/tests/cloud.rs`, widget
+      tests and screenshots; with the gate disabled both app tests fail.
+      Not yet seen in the running Windows app (item 8).
+      Follow-ups (suggestions, not started):
+      - Android, live in the background: an opt-in `dataSync`
+        foreground service with a lasting notification (Part 1 of the
+        plan; check Android 15's 6-hour limit first).
+      - Tell the other device why the link closed, so it shows "paused
+        on DESK-PC" instead of "Waiting for DESK-PC" (D25, point 8).
+      - A paused folder's card could show what waits to go out (a scan
+        count) without syncing it.
 - [ ] 1b. Default folder `Documents/Syncmax/<name>` on PC and phone
       ([plans/app-settings.md](plans/app-settings.md), "Default
       folder"), with "Choose another folder".

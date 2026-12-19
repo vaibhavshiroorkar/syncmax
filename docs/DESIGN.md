@@ -226,6 +226,21 @@ sibling file):
   and a chevron (folder) or the three-dot `more` icon (file) at the
   right. Opening something outside the app uses the `external` icon (a
   box with an arrow leaving it).
+- A folder's settings (D25) are a bottom sheet from the card's
+  Settings button (`sliders` icon), Syncmax's first tool in a sheet.
+  The sheet is a list of sections, a `titleSmall` heading each; Auto
+  sync is the first, and direction, ignores and network rules join as
+  later sections. Material's modal sheet stops at 640 px wide on a PC,
+  which stands in for the family's floating card (A: close enough; not
+  compared side by side).
+- A choice of two or three is a segmented control (`ChoiceTrack` in
+  `parts.dart`): the options on a sheet-fill pill track, the chosen one
+  raised with a line border and 600 weight, each with its icon.
+- A paused folder shows the `pause` icon and "Paused" on its card, and
+  Resume (`play` icon) as its first button. "Paused" is kept for the
+  user's pause alone. Pause all sits in the app bar: a labeled button
+  on a PC, an icon with a tooltip on a phone, where "Sync now" already
+  fills the bar.
 
 Screenshots of every screen, light and dark, at phone and PC size:
 `flutter test --update-goldens --dart-define=SHOTS=true

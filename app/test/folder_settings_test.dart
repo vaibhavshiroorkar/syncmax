@@ -1,0 +1,158 @@
+// The folder settings sheet and pausing (D25): what the card, the sheet
+// and the app bar show, and what they ask Rust for, over the fake Rust
+// side.
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:syncmax/src/controller.dart';
+import 'package:syncmax/src/rust/api/app.dart';
+import 'package:syncmax/src/ui/home_page.dart';
+import 'package:syncmax/src/ui/theme.dart';
+
+import 'fakes.dart';
+
+Future<AppController> home(WidgetTester tester, {bool phone = false}) async {
+  tester.view.physicalSize = phone
+      ? const Size(390, 844)
+      : const Size(1280, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final c = controller(phone: phone);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: maxTheme(
+        Brightness.light,
+        platform: phone ? TargetPlatform.android : TargetPlatform.windows,
+      ),
+      home: HomePage(c: c),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return c;
+}
+
+FakeApp rust(AppController c) => c.app as FakeApp;
+
+Future<void> tapKey(WidgetTester tester, String key) async {
+  await tester.tap(find.byKey(Key(key)));
+  await tester.pumpAndSettle();
+}
+
+/// The text of the state line of a folder card.
+bool shows(String text) => find.text(text).evaluate().isNotEmpty;
+
+void main() {
+  testWidgets('a paused folder says Paused and offers Resume', (tester) async {
+    final c = await home(tester);
+    // Sample data: Music is paused, the others are live.
+    expect(shows('Paused'), isTrue);
+    expect(find.byKey(const Key('resume-Music')), findsOneWidget);
+    expect(find.byKey(const Key('resume-Documents')), findsNothing);
+
+    await tapKey(tester, 'resume-Music');
+    expect(rust(c).calls, ['resume Music']);
+    expect(c.folders.every((f) => !f.paused), isTrue);
+    expect(find.byKey(const Key('resume-Music')), findsNothing);
+  });
+
+  testWidgets('the settings sheet pauses and resumes a folder', (tester) async {
+    final c = await home(tester);
+    await tapKey(tester, 'settings-Documents');
+    expect(find.text('Documents settings'), findsOneWidget);
+    expect(find.text('Auto sync'), findsOneWidget);
+    expect(
+      find.text('Changes go out and come in as soon as they happen.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('sync-once-Documents')), findsNothing);
+
+    await tapKey(tester, 'paused-Documents');
+    expect(rust(c).calls, ['pause Documents']);
+    expect(c.folders.first.paused, isTrue);
+    // The sheet follows the controller: it now explains the pause.
+    expect(find.textContaining('Nothing goes in or out'), findsOneWidget);
+    expect(find.byKey(const Key('sync-once-Documents')), findsOneWidget);
+
+    await tapKey(tester, 'live-Documents');
+    expect(rust(c).calls.last, 'resume Documents');
+    expect(c.folders.first.paused, isFalse);
+  });
+
+  testWidgets('Sync now on a paused folder runs once and says so', (
+    tester,
+  ) async {
+    final c = await home(tester);
+    await tapKey(tester, 'settings-Music');
+    await tapKey(tester, 'sync-once-Music');
+    expect(rust(c).calls, ['sync now Music']);
+    expect(
+      find.text('Synced in 3 s. The folder stays paused.'),
+      findsOneWidget,
+    );
+    expect(c.folders.last.paused, isTrue, reason: 'still paused');
+  });
+
+  testWidgets('a Sync now that runs disables the controls', (tester) async {
+    final c = await home(tester);
+    rust(c).syncNow = null; // never finishes
+    await tapKey(tester, 'settings-Music');
+    await tester.tap(find.byKey(const Key('sync-once-Music')));
+    await tester.pump();
+    expect(find.text('Syncing...'), findsOneWidget);
+    final button = tester.widget<OutlinedButton>(
+      find.ancestor(
+        of: find.text('Syncing...'),
+        matching: find.bySubtype<OutlinedButton>(),
+      ),
+    );
+    expect(button.onPressed, isNull);
+    await tester.tap(find.byKey(const Key('live-Music')));
+    await tester.pump();
+    expect(rust(c).calls, ['sync now Music'], reason: 'no resume mid-run');
+  });
+
+  testWidgets('a failed Sync now shows why', (tester) async {
+    final c = await home(tester);
+    rust(c).syncNow = const SyncResult(
+      synced: false,
+      reason: 'no paired device answered',
+      seconds: 20,
+    );
+    await tapKey(tester, 'settings-Music');
+    await tapKey(tester, 'sync-once-Music');
+    expect(find.text('Not synced: no paired device answered.'), findsOneWidget);
+  });
+
+  testWidgets('Pause all and Resume all in the app bar', (tester) async {
+    final c = await home(tester);
+    expect(find.text('Pause all'), findsOneWidget);
+    await tapKey(tester, 'pause-all');
+    expect(rust(c).calls, ['pause all']);
+    expect(c.allPaused, isTrue);
+    expect(find.text('Resume all'), findsOneWidget);
+    expect(find.byKey(const Key('resume-Documents')), findsOneWidget);
+
+    await tapKey(tester, 'pause-all');
+    expect(rust(c).calls.last, 'resume all');
+    expect(c.folders.any((f) => f.paused), isFalse);
+    expect(find.text('Pause all'), findsOneWidget);
+  });
+
+  testWidgets('no Pause all without folders', (tester) async {
+    final c = await home(tester);
+    rust(c).shown = const [];
+    await c.refresh();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('pause-all')), findsNothing);
+  });
+
+  testWidgets('a phone explains live sync in the background too', (
+    tester,
+  ) async {
+    await home(tester, phone: true);
+    expect(find.byKey(const Key('pause-all')), findsOneWidget);
+    expect(find.byKey(const Key('sync-now')), findsOneWidget);
+    await tapKey(tester, 'settings-Camera');
+    expect(find.textContaining('every 15 minutes'), findsOneWidget);
+  });
+}

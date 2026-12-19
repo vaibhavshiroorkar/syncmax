@@ -158,6 +158,44 @@ class FakeApp implements SyncmaxApp {
   final int? pageSize;
   final calls = <String>[];
 
+  /// What `folders` answers; [controller] fills it, pausing changes it.
+  List<FolderInfo> shown = const [];
+
+  /// What "sync now" answers; null makes it wait for ever.
+  SyncResult? syncNow = const SyncResult(
+    synced: true,
+    reason: 'synced',
+    seconds: 3.2,
+  );
+
+  @override
+  Future<void> setPaused({
+    required String folderId,
+    required bool paused,
+  }) async {
+    calls.add('${paused ? 'pause' : 'resume'} $folderId');
+    shown = [
+      for (final f in shown) f.id == folderId ? withPaused(f, paused) : f,
+    ];
+  }
+
+  @override
+  Future<void> setAllPaused({required bool paused}) async {
+    calls.add('${paused ? 'pause' : 'resume'} all');
+    shown = [for (final f in shown) withPaused(f, paused)];
+  }
+
+  @override
+  Future<SyncResult> syncFolderNow({
+    required String folderId,
+    required int budgetSecs,
+    required int connectSecs,
+  }) {
+    calls.add('sync now $folderId');
+    final r = syncNow;
+    return r == null ? Completer<SyncResult>().future : Future.value(r);
+  }
+
   @override
   Future<FileListing> listFiles({
     required String folderId,
@@ -198,7 +236,7 @@ class FakeApp implements SyncmaxApp {
   }) async => calls.add('resolve $folderId ${keep.name} $copyPath');
 
   @override
-  Future<List<FolderInfo>> folders() async => const [];
+  Future<List<FolderInfo>> folders() async => shown;
 
   @override
   Future<String> pairShowGive({String? folder}) async =>
@@ -246,6 +284,7 @@ FolderInfo folder(
   int needs = 0,
   int conflicts = 0,
   String? lastError,
+  bool paused = false,
 }) => FolderInfo(
   id: name,
   name: name,
@@ -261,6 +300,28 @@ FolderInfo folder(
   updatedMs: 1,
   conflicts: conflicts,
   peers: peers,
+  paused: paused,
+  syncingOnce: false,
+);
+
+/// [f] with its auto sync setting changed.
+FolderInfo withPaused(FolderInfo f, bool paused) => FolderInfo(
+  id: f.id,
+  name: f.name,
+  location: f.location,
+  hasStatus: f.hasStatus,
+  idle: f.idle,
+  needs: f.needs,
+  inFlight: f.inFlight,
+  held: f.held,
+  guardWaiting: f.guardWaiting,
+  stopped: f.stopped,
+  lastError: f.lastError,
+  updatedMs: f.updatedMs,
+  conflicts: f.conflicts,
+  peers: f.peers,
+  paused: paused,
+  syncingOnce: f.syncingOnce,
 );
 
 AppController controller({
@@ -306,7 +367,8 @@ AppController controller({
             r'D:\Photos',
             peers: [peer('Pixel 8', connected: false)],
           ),
-          folder('Music', r'D:\Music'),
+          folder('Music', r'D:\Music', paused: true),
         ];
+  (c.app as FakeApp).shown = c.folders;
   return c;
 }

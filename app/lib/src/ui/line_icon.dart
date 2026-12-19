@@ -24,6 +24,12 @@ abstract final class LinePaths {
       'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.2 12.3l2.6 2.6 5-5.2';
   static const clock = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.5V12l3 2';
   static const pause = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 9v6M14 9v6';
+  static const play = 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5v7l5.5-3.5z';
+  // Two sliders: a folder's settings (D25).
+  static const sliders =
+      'M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20'
+      'M15 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'
+      'M9 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z';
   static const qr =
       'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2.5v2.5H14zM20 14v.01M17.25 17.25h.01M20 20h.01M14 20h.01M20 17.25v.01';
   static const scan = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 12h16';

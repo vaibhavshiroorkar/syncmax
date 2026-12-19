@@ -73,7 +73,7 @@ syncmax/
     daemon/          the daemon, home config, pairing, status files; used by the CLI and the app
     cli/             the `syncmax` command over `daemon`; end-to-end test in tests/
     app/             what the app calls: setup, folders, daemon in-process, pairing, status,
-                     history, conflicts, the files list
+                     history, conflicts, the files list, pausing
   sim/               deterministic simulator, invariants and rule tests
   app/               Flutter app (Windows tray, Android) over crates/app; see app/README.md
     rust/            the flutter_rust_bridge crate (a workspace member); src/android/ is JNI
@@ -133,6 +133,11 @@ read from the environment when the daemon starts, so secrets stay in
 ```powershell
 cargo run --release -p syncmax-cli -- cloud add backup fs --opt root=D:\syncmax-store
 ```
+
+A folder can be paused on one device (D25): nothing goes in or out
+until it is resumed. With the daemon stopped:
+`cargo run --release -p syncmax-cli -- folder pause --folder docs`, and
+`folder resume` to undo it. The app does the same without a restart.
 
 Its end-to-end tests (`crates/cli/tests/cloud.rs`) also run against
 `rclone serve webdav` and `rclone serve s3` on loopback when rclone is

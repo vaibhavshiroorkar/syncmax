@@ -3,7 +3,8 @@
 The user asked for an auto sync option, so a folder syncs live, and a sync
 direction option (2026-12-19), and asked what else to plan. This plan
 lists what exists, designs those two, and proposes the rest in order.
-Nothing here is built yet.
+Step 1 (auto sync and pause) is built (D25, 2026-12-19); the rest is
+not.
 
 Labels: V verified (how), A assumed, U unknown.
 

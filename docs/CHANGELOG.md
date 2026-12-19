@@ -4,6 +4,25 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Auto sync per folder, for Preview 1 (D25, folder options step 1). Each
+  folder card has Settings, a bottom sheet with an Auto sync section:
+  Live (as before) or Paused. A paused folder sends, applies and scans
+  nothing and does no cloud work; its card says Paused and has Resume,
+  and its sheet has Sync now, which runs one sync and leaves it paused.
+  Pause all and Resume all in the app bar and the Windows tray menu.
+  The setting is in `config.json`, so it survives a restart; the CLI
+  has `folder pause` and `folder resume`. The phone's background job
+  skips paused folders. A one-off sync (and the background job) now
+  also waits until no peer has sent a frame for 1.5 s, so a peer still
+  fetching is not cut off. The guard's state reads "Waiting for
+  approval" instead of "Paused". V: `crates/app/tests/pause.rs` (a
+  paused folder neither sends nor applies, Sync now syncs once, the
+  setting survives a restart, the background job skips it, resume
+  catches up, and a pause during a 64 MB fetch leaves no partial file),
+  a CLI test that a paused folder writes nothing to a disk store and
+  uploads after resume, 9 new widget tests, and the sheet drawn light
+  and dark at phone and PC size. Not checked: the Windows tray item and
+  the app by hand (PENDING, item 8).
 - A files list per synced folder in the app (D24). Each folder card has
   Files and Open folder. Files lists one directory at a time, subfolders
   first, with each file's size, change time and the device that made
