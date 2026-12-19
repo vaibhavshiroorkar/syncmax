@@ -27,8 +27,10 @@ phone and a tester check wait on the user. M3 added the cloud peer
 (D18, D20): any storage that can list, get, put and delete holds
 encrypted packs and signed logs, so two devices never online together
 still sync; verified on a disk folder and rclone's WebDAV and S3
-servers, with real providers waiting on test logins. What is verified
-and what waits is in [PENDING.md](PENDING.md).
+servers, with real providers waiting on test logins. Since 2026-12-19
+the app shows each folder's history (restore a version) and open
+conflicts (pick the side to keep), which Preview 1 needs (D23). What is
+verified and what waits is in [PENDING.md](PENDING.md).
 
 ## Read in this order
 
@@ -138,6 +140,10 @@ A wider simulator run (release build; prints failed seeds and exits 1 on any):
 ```powershell
 cargo run --release -p syncmax-sim -- --seeds 2000
 ```
+
+Add `--app-ops` to mix in the app's user actions (restore a kept version,
+resolve a conflict, D23). It settles once halfway so there is history to
+act on, and prints how many actions ran and how many were refused.
 
 Before every push, run all local checks (lab tests and ruff, fmt, clippy
 and tests for the workspace and each spike crate). The pre-push hook runs the same

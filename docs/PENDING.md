@@ -34,8 +34,14 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    Then run `bash scripts/cloud_real.sh` (or tell me the `.env` is ready).
    It writes under `<root>/syncmax-e2e-<time>/` and deletes it afterwards
    (on WebDAV the empty folders stay). This also covers M1 spike (c).
+6. **History and conflicts on the Windows app, about 5 minutes**, once
+   the branch is merged (the app builds only in the main checkout): in a
+   synced folder, save a file twice, open History on its folder card,
+   restore the first version, and check the file and that the other
+   version is listed. For a conflict, edit one file on the PC and the
+   phone while one is offline, then pick a side under Conflicts.
 
-## Preview 1: history and conflicts in the app (in progress)
+## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
 Done when: on the Windows app a user can see a folder's past versions of a
@@ -43,12 +49,35 @@ file and restore one, and can see open conflicts and pick which copy wins,
 with widget tests passing and the screenshots drawn.
 
 - [x] 1. Plan; steps here.
-- [ ] 2. Simulator tests for restore and the three resolutions (fail first).
-- [ ] 3. Engine: restore over the current file, list and resolve conflicts.
-- [ ] 4. Daemon: calls on the folder thread, conflict count in status.
-- [ ] 5. `syncmax-app` and bridge calls; bindings regenerated.
-- [ ] 6. History and conflicts screens; widget tests and screenshots.
-- [ ] 7. Docs and `ci_local.sh`.
+- [x] 2. Simulator tests for restore and the three resolutions (fail first).
+- [x] 3. Engine: restore over the current file, list and resolve conflicts.
+- [x] 4. Daemon: calls on the folder thread, conflict count in status.
+- [x] 5. `syncmax-app` and bridge calls; bindings regenerated.
+- [x] 6. History and conflicts screens; widget tests and screenshots.
+- [x] 7. Docs and `ci_local.sh`.
+
+Outcome (D23): the done-when holds in tests (V, 2026-12-19): the
+simulator rule tests (26 of 26), 1000 random seeds with `--app-ops`
+(seeds 300..1300: 0 failed, 1640 app actions ran, 1163 refused),
+`crates/app/tests/history.rs` on a real folder with the daemon running and stopped, and 48 Flutter
+tests with both pages drawn light and dark at phone and PC size
+(`app/build/screens/`). Not yet seen in the running Windows app: it
+builds only in the main checkout (item 6).
+
+Follow-ups (suggestions, not started):
+- A diff of the two sides of a text conflict (ARCHITECTURE rule 4).
+- A notice when an edit beat a delete (rule 3).
+- History against a disk budget the user can see, and pruning from the
+  app (rule 2).
+- The bridge returns every kept version at once. Page it if a folder
+  keeps thousands (A: fine at hundreds; not measured).
+- CLI commands for the same actions: `conflicts list`, `conflicts
+  resolve`, and a restore that replaces. The engine has them; the CLI
+  still restores next to the file and needs the daemon stopped.
+- A crash after a file moves into `.syncmax/history` but before the
+  index commit leaves it there with no history row: not lost, but not
+  listed either (A: from reading the code; `apply_delete` has the same
+  window since M2). A start-up sweep could list such files again.
 
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 

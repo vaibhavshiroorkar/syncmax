@@ -9,6 +9,60 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-19 D23: History and conflicts in the app: calls on the folder thread, restore replaces
+
+**Question**: Preview 1 needs a history view and a conflicts view in the
+app (plan, "Releases and features"). How does the app reach a folder's
+engine while the daemon runs in it (D17), and what do restore and
+"keep this" do on disk?
+
+**Criteria**: the never-lose-data rules hold, with simulator tests first
+(must); a read does not drop the folder's links (high); restore does
+what people expect from other sync apps (high); no change to the index
+schema or the wire format (medium).
+
+| Option | Rules | Links kept | Expected restore | Schema |
+|---|---|---|---|---|
+| (a) Stop the daemon per call, as the CLI does | Yes | No: every call drops and redials every peer | n/a | None |
+| (b) Open a second engine beside the running one | No: two engines write one folder and one index | Yes | n/a | None |
+| **(c) A closure event on the folder's own thread (`Ev::Call`)** | Yes: one engine, calls run between polls | Yes | n/a | None |
+| Restore next to the file (`x 2.txt`, the CLI's way) | Yes | n/a | No: the user then renames by hand | None |
+| **Restore over the file, which goes to history first** | Yes (rule 2) | n/a | Yes, as Dropbox and OneDrive do (A: their help pages, not re-checked) | None |
+| A conflict table in the index | Yes | n/a | n/a | New table and migration |
+| **Conflicts found by name** (`decide::conflict_name` parsed back) | Yes | n/a | n/a | None |
+
+**Decision**: (c), restore over the file, and conflicts by name.
+
+1. `syncmax-daemon` publishes each folder thread's sender in
+   `FolderCalls`; `syncmax-app` sends `Ev::Call` there while the daemon
+   runs, and opens the engine itself with the daemon slot held when it
+   does not.
+2. Resolving moves files with `rename_noreplace` only: "keep the file at
+   the path" sends the copy to history; "keep the copy" sends the file at
+   the path to history and moves the copy in; "keep both" renames the copy
+   to the first free `x 2.ext`. Restore sends a live file at the path to
+   history, then moves the kept version in.
+3. The engine records each result in one index transaction instead of
+   waiting for the next scan: the scanner compares size and mtime, and a
+   copy moved over a file of the same size and mtime would go unseen.
+4. A call is refused, with a sentence for the user, when the folder is
+   stopped, a file at either path is being fetched, or the disk changed
+   since the last scan (`Error::Refused`).
+
+V: simulator tests in `sim/tests/rules.rs` (restore over a file and over
+a deleted path, each resolution, refusal), written before the engine
+code and failing until it existed; random seeds with the new actions
+mixed in (`--app-ops`, a settle halfway so there is history to act on).
+A user file whose name matches the copy pattern shows up as a conflict
+(A: rare; it resolves like any).
+
+**Would change if**: a control channel to a running daemon arrives for
+the CLI (PENDING, CLI follow-ups); then the CLI and the app could share
+it. Or conflicts need state a name cannot carry (a three-way merge base),
+which would justify a table.
+
+---
+
 ## 2026-12-17 D22: App releases move into the source repo; syncmax-releases is deleted
 
 **Question**: the source repo went public on 2026-12-17 (the user's call;

@@ -11,7 +11,9 @@ lib/main.dart           start-up: open the home, tray on Windows, pick a page
 lib/src/host.dart       what differs per OS: home folder, folder picker, background jobs
 lib/src/controller.dart app state for the UI; folder status wording
 lib/src/tray.dart       Windows notification-area icon and menu
-lib/src/ui/             setup, home (folders), pair a phone (QR), join with a code;
+lib/src/words.dart      sizes, times and history reasons in words
+lib/src/ui/             setup, home (folders), pair a phone (QR), join with a code,
+                        a folder's history and conflicts (D23);
                         theme.dart is the family look (docs/DESIGN.md)
 rust/src/api/app.rs     everything Dart may call
 integration_test/       pc_app_test.dart: the PC app end to end on Windows;

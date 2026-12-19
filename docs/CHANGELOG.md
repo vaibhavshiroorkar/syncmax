@@ -4,6 +4,25 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- History and conflicts in the app, for Preview 1 (D23, plan
+  `docs/plans/history-and-conflicts.md`). Each folder card has a
+  History button (kept versions by file, newest first, with a filter and
+  Restore) and a Conflicts button (with the open count; per conflict,
+  keep the file at the path, keep the copy, or keep both). Restore in the
+  app replaces the current file, which goes to history first; the CLI
+  keeps its "next to it" restore. Engine: `restore_over`, `conflicts`,
+  `resolve` and `parse_conflict_name`; they move files only with
+  `rename_noreplace`, record the result in one index transaction, and
+  refuse (a new `Error::Refused`) when the folder is stopped, a file is
+  being fetched, or the disk changed since the last scan. The daemon runs
+  the app's calls on the folder's own thread (`Ev::Call`), and its status
+  file counts open conflicts. V: simulator tests for restore and the
+  three resolutions came first and pass (`sim/tests/rules.rs`, 26 of 26);
+  1000 random seeds with the new actions (`--app-ops`, 2026-12-19) show
+  0 failures over 1640 app actions; `crates/app/tests/history.rs` drives both paths on a real
+  folder; 48 Flutter tests pass, including both pages light and dark at
+  phone and PC size (2026-12-19). Not checked: the Windows app by hand
+  (it builds only in the main checkout, see CLAUDE.md).
 - `syncmax-releases` is deleted (D22): archived first, then deleted on
   2026-12-17 at the user's request. Its download links now fail (V:
   HTTP 404 for its v0.2.0 APK); the same APKs stay in syncmax's own

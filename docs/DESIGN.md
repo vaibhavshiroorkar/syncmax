@@ -156,9 +156,16 @@ icons).
   it leaves the app (V, DECISIONS.md 0.4.7).
 - **Hover styles only on devices that hover** (V, DECISIONS.md 0.4.7).
 
-Syncmax today has one screen and two pairing pages, so it has no sidebar
-or drawer yet. It takes the pattern when it grows a second section
-(PENDING, UI follow-ups).
+Syncmax today has one screen (the folders) and pages pushed from it: two
+pairing pages, and each folder's History and Conflicts (D23). Those are
+pages of one folder, not sections, so there is still no sidebar or
+drawer. It takes the pattern when it grows a second section (PENDING, UI
+follow-ups).
+
+The History page's filter is the family's search field (48 high, pill
+radius `Radii.search`, fill, no border). Its icons `info`, `search`,
+`file` and `close` are Readmax's (V, `readmax/src/ui/Icon.tsx` lines
+18-30); `history` and `copies` are drawn here in the same style.
 
 ## Empty states and messages
 

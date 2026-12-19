@@ -174,6 +174,8 @@ These rules are the product's core promise. Each one has a simulator test.
    `name (conflict, Pixel 9, 2026-12-14 1032).ext` and appears in the Conflicts
    view with "keep mine / keep theirs / keep both" and a diff for text files.
    History holds the common ancestor, so a three-way merge for text is possible.
+   The app's view and its three choices exist since D23; the text diff
+   does not yet. The side not kept goes to history.
 5. **Mass-change guard.** If one batch would delete or overwrite more than 25%
    of a folder (or more than 1,000 files), sync pauses for that folder and asks.
 6. **Missing folder is not "everything deleted".** A marker file in the folder
