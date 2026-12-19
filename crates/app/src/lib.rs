@@ -6,6 +6,7 @@
 //! `syncmax` command or a second app cannot change the home under it. The
 //! calls block; the bridge runs them off the UI thread.
 
+mod history;
 mod pair;
 mod run;
 mod view;
@@ -15,11 +16,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use syncmax_daemon::config::Home;
-use syncmax_daemon::daemon::PairInbox;
+use syncmax_daemon::daemon::{FolderCalls, PairInbox};
 
+pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;
 pub use syncmax_daemon::default_home;
+pub use syncmax_daemon::engine::Keep;
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use view::{FolderView, PeerView};
@@ -34,6 +37,9 @@ pub enum Error {
     Daemon(#[from] syncmax_daemon::Error),
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
+    /// From a folder's engine; a refusal carries a sentence for the user.
+    #[error(transparent)]
+    Engine(#[from] syncmax_daemon::engine::Error),
     #[error("{0}")]
     State(String),
 }
@@ -69,6 +75,8 @@ pub struct App {
     /// A `sync_once` is running.
     busy: std::sync::atomic::AtomicBool,
     pair_inbox: PairInbox,
+    /// The running daemon's folder threads, for history and conflict calls.
+    calls: FolderCalls,
     pending: Mutex<Option<pair::Pending>>,
 }
 
@@ -90,6 +98,7 @@ impl App {
             wanted: std::sync::atomic::AtomicBool::new(false),
             busy: std::sync::atomic::AtomicBool::new(false),
             pair_inbox: Arc::new(Mutex::new(None)),
+            calls: FolderCalls::default(),
             pending: Mutex::new(None),
         })
     }

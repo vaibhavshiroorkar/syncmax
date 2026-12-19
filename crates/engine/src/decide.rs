@@ -54,6 +54,68 @@ pub fn conflict_name(path: &str, device: &str, mtime: i64) -> String {
     }
 }
 
+const MARK: &str = " (conflict, ";
+
+/// The original path and the device named in a conflict copy's path: the
+/// inverse of [`conflict_name`]. Also takes a copy numbered because its
+/// name was taken (`x (conflict, d0, 2026-12-14 1032) 2.txt`). The date
+/// anchors the parse, so a device name may hold commas or brackets. None
+/// for any other path.
+pub fn parse_conflict_name(path: &str) -> Option<(String, String)> {
+    let (dir, name) = match path.rsplit_once('/') {
+        Some((d, n)) => (Some(d), n),
+        None => (None, path),
+    };
+    let at = name.rfind(MARK)?;
+    let stem = &name[..at];
+    let rest = &name[at + MARK.len()..];
+    // `<device>, yyyy-mm-dd hhmm)`: the first `)` that ends a date.
+    let close = rest
+        .match_indices(')')
+        .map(|(i, _)| i)
+        .find(|&i| i >= 17 && is_date_tail(&rest[i - 17..i]))?;
+    let device = &rest[..close - 17];
+    let ext = numbered_tail(&rest[close + 1..])?;
+    if stem.is_empty() || device.is_empty() {
+        return None;
+    }
+    let file = format!("{stem}{ext}");
+    let original = match dir {
+        Some(dir) => format!("{dir}/{file}"),
+        None => file,
+    };
+    Some((original, device.to_string()))
+}
+
+/// `, yyyy-mm-dd hhmm` as `conflict_name` writes it.
+fn is_date_tail(s: &str) -> bool {
+    let b = s.as_bytes();
+    let digits = [2, 3, 4, 5, 7, 8, 10, 11, 13, 14, 15, 16];
+    b.len() == 17
+        && b[0] == b','
+        && b[1] == b' '
+        && b[6] == b'-'
+        && b[9] == b'-'
+        && b[12] == b' '
+        && digits.iter().all(|&i| b[i].is_ascii_digit())
+}
+
+/// What follows the `)`: an extension, maybe after a copy number. Returns
+/// the extension.
+fn numbered_tail(tail: &str) -> Option<&str> {
+    let ext = match tail.strip_prefix(' ') {
+        Some(t) => {
+            let n = t.bytes().take_while(u8::is_ascii_digit).count();
+            if n == 0 {
+                return None;
+            }
+            &t[n..]
+        }
+        None => tail,
+    };
+    (ext.is_empty() || ext.starts_with('.')).then_some(ext)
+}
+
 pub struct Ctx<'a> {
     pub me: DeviceId,
     pub names: &'a BTreeMap<DeviceId, String>,
@@ -293,5 +355,38 @@ mod tests {
             conflict_name("README", "P9", t),
             "README (conflict, P9, 2026-12-14 1032)"
         );
+    }
+
+    #[test]
+    fn conflict_names_parse_back() {
+        let t = 1_797_244_325_000_000_000;
+        for (path, device) in [
+            ("a/b.tar.gz", "P9"),
+            (".bashrc", "P9"),
+            ("README", "Pixel 9, (work)"),
+            ("d/x.txt", "d0"),
+        ] {
+            let copy = conflict_name(path, device, t);
+            assert_eq!(
+                parse_conflict_name(&copy),
+                Some((path.to_string(), device.to_string())),
+                "{copy}"
+            );
+        }
+        // Numbered because the copy's name was taken (apply::numbered).
+        assert_eq!(
+            parse_conflict_name("d/x (conflict, d0, 2026-12-14 1032) 2.txt"),
+            Some(("d/x.txt".to_string(), "d0".to_string()))
+        );
+        for other in [
+            "d/x.txt",
+            "d (conflict, d0, 2026-12-14 1032)/x.txt",
+            "x (conflict, d0, someday).txt",
+            "x (conflict, d0, 2026-12-14 1032)tail",
+            " (conflict, d0, 2026-12-14 1032).txt",
+            "x (conflict, , 2026-12-14 1032).txt",
+        ] {
+            assert_eq!(parse_conflict_name(other), None, "{other}");
+        }
     }
 }

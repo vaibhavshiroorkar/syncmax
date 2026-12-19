@@ -37,6 +37,9 @@ pub struct FolderStatus {
     pub guard_waiting: Option<u64>,
     pub stopped: Option<String>,
     pub peers: Vec<PeerLine>,
+    /// Open conflicts (rule 4). Absent in files from before 0.3.
+    #[serde(default)]
+    pub conflicts: u64,
     /// iroh's UDP byte counters over every link this run, headers included.
     pub udp_tx: u64,
     pub udp_rx: u64,
@@ -50,6 +53,7 @@ pub fn write(
     connected: &BTreeSet<DeviceId>,
     bytes: (u64, u64),
     last_error: Option<String>,
+    conflicts: u64,
 ) -> Result<()> {
     let peers = s
         .peers
@@ -74,6 +78,7 @@ pub fn write(
         guard_waiting: s.guard_waiting,
         stopped: s.stopped.clone(),
         peers,
+        conflicts,
         udp_tx: bytes.0,
         udp_rx: bytes.1,
         last_error,

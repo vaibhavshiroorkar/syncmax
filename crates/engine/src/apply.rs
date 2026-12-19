@@ -188,7 +188,7 @@ impl<F: Fs> Engine<F> {
 
     /// True when the disk still holds what the index says is at `path`.
     /// False means a local change the scanner has not seen yet.
-    fn disk_matches(&self, path: &str, local: Option<&FileRow>) -> Result<bool> {
+    pub(crate) fn disk_matches(&self, path: &str, local: Option<&FileRow>) -> Result<bool> {
         let disk = self.fs.stat(path)?;
         Ok(match (disk, local.filter(|l| !l.entry.deleted)) {
             (None, None) => true,
@@ -240,7 +240,7 @@ impl<F: Fs> Engine<F> {
     }
 
     /// Move a user file into history; returns where it went.
-    fn stash(&self, path: &str, now: Mtime) -> Result<String> {
+    pub(crate) fn stash(&self, path: &str, now: Mtime) -> Result<String> {
         for n in 0.. {
             let to = history_name(path, now, n);
             match self.fs.rename_noreplace(path, &to) {

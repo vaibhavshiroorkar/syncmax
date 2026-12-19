@@ -92,6 +92,11 @@ impl Index {
             .optional()
     }
 
+    /// The chunk list of a kept version.
+    pub fn history_chunks(&self, id: i64) -> Result<Vec<ChunkRef>> {
+        self.get_chunks(ChunkTable::History, id)
+    }
+
     /// Versions stored before `cutoff`, oldest first: candidates for pruning.
     pub fn history_before(&self, cutoff: Mtime) -> Result<Vec<HistoryRow>> {
         let sql = format!("SELECT {COLS} FROM history WHERE stored_at < ?1 ORDER BY stored_at");

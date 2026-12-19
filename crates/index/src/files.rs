@@ -71,6 +71,10 @@ fn file_row(row: &Row) -> Result<FileRow> {
 const CASE_TWIN: &str = "SELECT path FROM files WHERE path = ?1 COLLATE NOCASE AND path <> ?1
     AND deleted = 0 LIMIT 1";
 
+/// The marker `decide::conflict_name` puts in a copy's name. LIKE ignores
+/// ASCII case; the engine's parser checks the exact form.
+const CONFLICT_COPY: &str = "deleted = 0 AND path LIKE '% (conflict, %'";
+
 impl Index {
     pub fn get_file(&self, path: &str) -> Result<Option<FileRow>> {
         let sql = format!("SELECT {FILE_COLS} FROM files WHERE path = ?1");
@@ -160,6 +164,16 @@ impl Index {
             .prepare_cached(CASE_TWIN)?
             .query_row([path], |r| r.get(0))
             .optional()
+    }
+
+    /// Live entries whose path holds the conflict-copy marker, in path
+    /// order. The engine parses the names; the marker can also sit in a
+    /// directory name, which the parser rejects.
+    pub fn conflict_copies(&self) -> Result<Vec<FileRow>> {
+        let sql = format!("SELECT {FILE_COLS} FROM files WHERE {CONFLICT_COPY} ORDER BY path");
+        let mut stmt = self.conn().prepare_cached(&sql)?;
+        let rows = stmt.query_map([], file_row)?;
+        rows.collect()
     }
 
     pub fn live_file_count(&self) -> Result<u64> {

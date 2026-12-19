@@ -53,11 +53,17 @@ pub enum Ev {
     },
     /// Something under the folder changed on disk.
     Changed,
+    /// Run this on the folder's engine between polls: the app's history and
+    /// conflict calls ([`crate::daemon::FolderCalls`]).
+    Call(EngineCall),
     Stop,
 }
 
 /// A folder's files, whatever kind of folder it is.
 pub type FolderFs = Box<dyn Fs + Send>;
+
+/// Work for a folder's thread, run on its engine ([`Ev::Call`]).
+pub type EngineCall = Box<dyn FnOnce(&mut Engine<FolderFs>) + Send>;
 
 pub struct Spec {
     pub device: DeviceId,
@@ -127,6 +133,9 @@ struct Worker {
     last_error: Option<String>,
     /// UDP bytes of links that closed, so totals survive reconnects.
     closed_bytes: (u64, u64),
+    /// Open conflicts, and the local sequence they were counted at: the
+    /// count scans the index, so it runs only after the index changed.
+    conflicts: Option<(u64, u64)>,
 }
 
 /// Run the folder until `Stop` arrives or every sender is gone.
@@ -140,6 +149,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>) -> Result<()>
         last_status: Instant::now() - STATUS_EVERY,
         last_error: None,
         closed_bytes: (0, 0),
+        conflicts: None,
     };
     loop {
         let mut stop = false;
@@ -203,6 +213,11 @@ impl Worker {
                 }
             }
             Ev::Changed => self.dirty = Some(Instant::now()),
+            Ev::Call(f) => {
+                f(&mut self.engine);
+                // Show what the call changed (a conflict count) at once.
+                self.last_status = Instant::now() - STATUS_EVERY;
+            }
             Ev::Stop => return Ok(true),
         }
         Ok(false)
@@ -319,12 +334,21 @@ impl Worker {
             rx += r;
         }
         let connected: BTreeSet<DeviceId> = self.peers.keys().copied().collect();
+        let conflicts = match self.conflicts {
+            Some((seq, n)) if seq == s.local_seq => n,
+            _ => {
+                let n = self.engine.conflicts()?.len() as u64;
+                self.conflicts = Some((s.local_seq, n));
+                n
+            }
+        };
         status::write(
             &self.spec,
             &s,
             &connected,
             (tx, rx),
             self.last_error.clone(),
+            conflicts,
         )
     }
 }

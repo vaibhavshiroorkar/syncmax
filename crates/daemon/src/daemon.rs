@@ -35,9 +35,16 @@ const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 /// here while it shows a pairing code; with none set, pairing is refused.
 pub type PairInbox = Arc<Mutex<Option<mpsc::UnboundedSender<Link>>>>;
 
+/// The running daemon's folder threads, by folder id (as in the config),
+/// so the app can run calls on a folder's engine ([`Ev::Call`]). Filled
+/// once every folder runs, emptied before they stop.
+pub type FolderCalls = Arc<Mutex<HashMap<String, Sender<Ev>>>>;
+
 pub struct RunOptions {
     pub opener: Arc<dyn Opener>,
     pub pair_inbox: PairInbox,
+    /// Where to publish the folder threads; None if nobody calls in (CLI).
+    pub calls: Option<FolderCalls>,
     /// Told the bound socket addresses once the node listens.
     pub ready: Option<oneshot::Sender<Vec<SocketAddr>>>,
 }
@@ -106,6 +113,7 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
 
     let mut threads = Vec::new();
     let mut folders = HashMap::new();
+    let mut by_conf_id = HashMap::new();
     let mut watchers = Vec::new();
     for i in 0..cfg.folders.len() {
         let spec = spec(home, &cfg, me, i, opts.opener.clone())?;
@@ -132,6 +140,7 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         if let Some(dir) = watch_dir {
             watchers.push(watch(dir, tx.clone())?);
         }
+        by_conf_id.insert(cfg.folders[i].id.clone(), tx.clone());
         folders.insert(id, tx);
         threads.push((name, thread));
     }
@@ -171,6 +180,9 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         }
     }
 
+    if let Some(calls) = &opts.calls {
+        *calls.lock().expect("folder calls lock") = by_conf_id;
+    }
     if let Some(ready) = opts.ready {
         let _ = ready.send(node.local_addrs());
     }
@@ -184,6 +196,9 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
             Ok(Err(e)) => failed = Some(format!("{name}: {e}")),
             Err(_) => failed = Some(format!("{name}: thread panicked")),
         }
+    }
+    if let Some(calls) = &opts.calls {
+        calls.lock().expect("folder calls lock").clear();
     }
     for tx in routes.folders.values() {
         let _ = tx.send(Ev::Stop);

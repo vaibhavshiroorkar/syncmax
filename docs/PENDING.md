@@ -35,6 +35,21 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    It writes under `<root>/syncmax-e2e-<time>/` and deletes it afterwards
    (on WebDAV the empty folders stay). This also covers M1 spike (c).
 
+## Preview 1: history and conflicts in the app (in progress)
+
+Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
+Done when: on the Windows app a user can see a folder's past versions of a
+file and restore one, and can see open conflicts and pick which copy wins,
+with widget tests passing and the screenshots drawn.
+
+- [x] 1. Plan; steps here.
+- [ ] 2. Simulator tests for restore and the three resolutions (fail first).
+- [ ] 3. Engine: restore over the current file, list and resolve conflicts.
+- [ ] 4. Daemon: calls on the folder thread, conflict count in status.
+- [ ] 5. `syncmax-app` and bridge calls; bindings regenerated.
+- [ ] 6. History and conflicts screens; widget tests and screenshots.
+- [ ] 7. Docs and `ci_local.sh`.
+
 ## M3: cloud peer (done on stand-ins 2026-12-16; real providers wait on item 5)
 
 Plan: [plans/m3-cloud-peer.md](plans/m3-cloud-peer.md). Done when: two

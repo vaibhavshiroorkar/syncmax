@@ -23,6 +23,7 @@ use syncmax_crypto::{DeviceKey, FolderKey};
 use syncmax_index::HistoryRow;
 use syncmax_types::{DeviceId, FolderId};
 
+pub use syncmax_engine as engine;
 pub use syncmax_engine::ScanReport;
 pub use syncmax_net as net;
 pub use syncmax_net::Node;
@@ -110,9 +111,34 @@ fn engine_for(
     opener: Arc<dyn Opener>,
 ) -> Result<syncmax_engine::Engine<folder::FolderFs>> {
     let cfg = home.load()?;
-    let me = home.key()?.id();
     let i = folder_index(&cfg, name)?;
-    Ok(folder::open(&daemon::spec(home, &cfg, me, i, opener)?)?.0)
+    open_at(home, &cfg, i, opener)
+}
+
+/// Open a folder's engine by its id, for a call while the daemon is
+/// stopped. The caller makes sure the daemon cannot start meanwhile.
+pub fn open_folder(
+    home: &Home,
+    id: &str,
+    opener: Arc<dyn Opener>,
+) -> Result<syncmax_engine::Engine<folder::FolderFs>> {
+    let cfg = home.load()?;
+    let i = cfg
+        .folders
+        .iter()
+        .position(|f| f.id == id)
+        .ok_or_else(|| Error::Config(format!("no folder with id {id}")))?;
+    open_at(home, &cfg, i, opener)
+}
+
+fn open_at(
+    home: &Home,
+    cfg: &Config,
+    i: usize,
+    opener: Arc<dyn Opener>,
+) -> Result<syncmax_engine::Engine<folder::FolderFs>> {
+    let me = home.key()?.id();
+    Ok(folder::open(&daemon::spec(home, cfg, me, i, opener)?)?.0)
 }
 
 /// The folder a command names; with one folder the name may be left out.

@@ -68,6 +68,7 @@ impl App {
         let opts = RunOptions {
             opener: self.opener.clone(),
             pair_inbox: self.pair_inbox.clone(),
+            calls: Some(self.calls.clone()),
             ready: Some(ready),
         };
         let home = self.home.clone();

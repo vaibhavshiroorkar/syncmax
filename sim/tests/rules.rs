@@ -2,7 +2,7 @@
 //! They drive the real engine through the simulator, with clock skew off so
 //! names and tie-breaks are predictable.
 
-use syncmax_engine::ScanReport;
+use syncmax_engine::{Keep, ScanReport};
 use syncmax_sim::check;
 use syncmax_sim::world::{Call, World};
 
@@ -372,4 +372,187 @@ fn set_aside_file_is_fetched_from_another_peer() {
     w.set_link(0, 2, true);
     pump(&mut w, 10);
     assert_eq!(files(&w, 2).get("f.bin"), Some(&data));
+}
+
+// User actions from the app (plans/history-and-conflicts.md): restoring a
+// kept version and resolving a conflict move files, so each is checked
+// against rules 1, 2 and 4 like the engine's own writes.
+
+const COPY: &str = "dir/x (conflict, d0, 2026-12-14 1032).txt";
+
+/// Rule 4's world: d1's later edit holds `dir/x.txt`, d0's is the copy.
+fn conflict_world() -> World {
+    let mut w = world(2);
+    w.write(0, "dir/x.txt", b"base");
+    settle(&mut w);
+    partition(&mut w);
+    w.write(0, "dir/x.txt", b"from d0, earlier");
+    w.advance(5_000_000_000);
+    w.write(1, "dir/x.txt", b"from d1, later");
+    w.scan(0);
+    w.scan(1);
+    settle(&mut w);
+    w.advance(60_000_000_000);
+    w
+}
+
+fn resolve(w: &mut World, d: usize, keep: Keep) {
+    assert_eq!(
+        w.app_call(d, |e, now| e.resolve(COPY, keep, now)),
+        Some(true)
+    );
+    settle(w);
+    for d in 0..w.devices.len() {
+        assert!(w.engine(d).conflicts().unwrap().is_empty(), "device {d}");
+    }
+    assert_clean(w);
+}
+
+#[test]
+fn open_conflicts_are_listed_on_every_device() {
+    let w = conflict_world();
+    for d in 0..2 {
+        let c = w.engine(d).conflicts().unwrap();
+        assert_eq!(c.len(), 1, "device {d}");
+        assert_eq!(c[0].path, "dir/x.txt");
+        assert_eq!(c[0].copy.path, COPY);
+        assert_eq!(c[0].copy_device, "d0");
+        let current = c[0].current.as_ref().expect("file at the path");
+        assert_eq!(current.size, b"from d1, later".len() as u64);
+    }
+}
+
+#[test]
+fn rule_4_keep_the_file_at_the_path_moves_the_copy_to_history() {
+    for d in [0, 1] {
+        let mut w = conflict_world();
+        resolve(&mut w, d, Keep::Current);
+        for e in 0..2 {
+            let f = files(&w, e);
+            assert_eq!(f["dir/x.txt"], b"from d1, later", "resolved on {d}");
+            assert!(!f.contains_key(COPY));
+            assert!(history_holds(&w, e, b"from d0, earlier"), "device {e}");
+        }
+    }
+}
+
+#[test]
+fn rule_4_keep_the_copy_moves_the_other_to_history() {
+    for d in [0, 1] {
+        let mut w = conflict_world();
+        resolve(&mut w, d, Keep::Copy);
+        for e in 0..2 {
+            let f = files(&w, e);
+            assert_eq!(f["dir/x.txt"], b"from d0, earlier", "resolved on {d}");
+            assert!(!f.contains_key(COPY));
+            assert!(history_holds(&w, e, b"from d1, later"), "device {e}");
+        }
+    }
+}
+
+#[test]
+fn rule_4_keep_both_renames_the_copy() {
+    let mut w = conflict_world();
+    resolve(&mut w, 1, Keep::Both);
+    for e in 0..2 {
+        let f = files(&w, e);
+        assert_eq!(f["dir/x.txt"], b"from d1, later");
+        assert_eq!(f["dir/x 2.txt"], b"from d0, earlier");
+        assert_eq!(f.len(), 2, "device {e}: {:?}", f.keys());
+    }
+}
+
+#[test]
+fn rule_4_keep_the_copy_when_the_path_was_deleted() {
+    let mut w = conflict_world();
+    w.devices[0].fs.user_delete("dir/x.txt");
+    settle(&mut w);
+    let c = w.engine(1).conflicts().unwrap();
+    assert!(c[0].current.is_none());
+    resolve(&mut w, 1, Keep::Copy);
+    for e in 0..2 {
+        let f = files(&w, e);
+        assert_eq!(f["dir/x.txt"], b"from d0, earlier");
+        assert_eq!(f.len(), 1);
+    }
+}
+
+#[test]
+fn rule_2_restore_keeps_the_current_file_in_history() {
+    let mut w = world(2);
+    w.write(0, "x", b"version one");
+    settle(&mut w);
+    w.advance(1_000_000_000);
+    w.write(0, "x", b"version two, longer");
+    settle(&mut w);
+    let id = w.engine(1).history(Some("x")).unwrap()[0].id;
+    assert_eq!(w.app_call(1, |e, now| e.restore_over(id, now)), Some(true));
+    settle(&mut w);
+    for d in 0..2 {
+        assert_eq!(files(&w, d)["x"], b"version one", "device {d}");
+        assert!(history_holds(&w, d, b"version two, longer"), "device {d}");
+    }
+    // The restored version left history; the replaced one is listed.
+    let h = w.engine(1).history(Some("x")).unwrap();
+    assert_eq!(h.len(), 1);
+    assert_eq!(h[0].entry.size, b"version two, longer".len() as u64);
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_2_restore_brings_a_deleted_file_back() {
+    let mut w = world(2);
+    w.write(0, "dir/x", b"keep me");
+    settle(&mut w);
+    w.devices[0].fs.user_delete("dir/x");
+    settle(&mut w);
+    let id = w.engine(1).history(Some("dir/x")).unwrap()[0].id;
+    assert_eq!(w.app_call(1, |e, now| e.restore_over(id, now)), Some(true));
+    settle(&mut w);
+    for d in 0..2 {
+        assert_eq!(files(&w, d)["dir/x"], b"keep me", "device {d}");
+    }
+    assert_clean(&w);
+}
+
+/// A change the scanner has not seen yet: the call refuses and moves
+/// nothing, so the unseen edit cannot be filed under the wrong version.
+#[test]
+fn app_calls_refuse_when_the_disk_changed() {
+    let mut w = conflict_world();
+    w.write(0, "y", b"y, first");
+    settle(&mut w);
+    w.advance(1_000_000_000);
+    w.write(0, "y", b"y, second");
+    settle(&mut w);
+    w.advance(1_000_000_000);
+    w.write(1, COPY, b"edited again, not scanned yet");
+    w.write(1, "dir/x.txt", b"also edited, not scanned yet");
+    w.write(1, "y", b"y, edited, not scanned yet");
+    let before = w.devices[1].fs.all_files();
+    for keep in [Keep::Current, Keep::Copy, Keep::Both] {
+        assert_eq!(
+            w.app_call(1, |e, now| e.resolve(COPY, keep, now)),
+            Some(false)
+        );
+    }
+    let id = w.engine(1).history(Some("y")).unwrap()[0].id;
+    assert_eq!(w.app_call(1, |e, now| e.restore_over(id, now)), Some(false));
+    assert_eq!(w.devices[1].fs.all_files(), before);
+    settle(&mut w);
+    assert_clean(&w);
+}
+
+/// Random seeds with restores and resolutions mixed in.
+#[test]
+fn random_seeds_with_app_calls_hold_the_invariants() {
+    let params = syncmax_sim::Params {
+        steps: 150,
+        app_ops: true,
+        ..Default::default()
+    };
+    for seed in 0..40 {
+        let r = syncmax_sim::run_seed(seed, &params);
+        assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
+    }
 }

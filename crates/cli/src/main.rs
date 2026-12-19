@@ -184,6 +184,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         ["run", rest @ ..] => {
             let stdin_stop = rest.contains(&"--stop-on-stdin-close");
             let opts = RunOptions {
+                calls: None,
                 opener: opener(),
                 pair_inbox: Arc::new(Mutex::new(None)),
                 ready: None,

@@ -39,6 +39,8 @@ pub struct FolderView {
     pub last_error: Option<String>,
     /// When the status was written, nanoseconds since 1970 (0 if never).
     pub updated_at: i64,
+    /// Open conflicts, as of the last status.
+    pub conflicts: u64,
     /// The devices this folder is shared with.
     pub peers: Vec<PeerView>,
 }
@@ -91,6 +93,7 @@ pub(crate) fn folders(home: &Home) -> Result<Vec<FolderView>> {
                 stopped: s.as_ref().and_then(|s| s.stopped.clone()),
                 last_error: s.as_ref().and_then(|s| s.last_error.clone()),
                 updated_at: s.as_ref().map_or(0, |s| s.updated_at),
+                conflicts: s.as_ref().map_or(0, |s| s.conflicts),
                 peers,
             }
         })

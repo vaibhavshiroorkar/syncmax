@@ -12,6 +12,7 @@ mod links;
 pub mod world;
 
 use rand::Rng;
+use syncmax_engine::Keep;
 pub use world::{Stats, World};
 
 /// Whether and how devices use a cloud store (M3).
@@ -37,6 +38,10 @@ pub struct Params {
     pub gc_devices: usize,
     /// Lost writes, stale lists and transient errors in the store.
     pub store_faults: bool,
+    /// Users also restore kept versions and resolve conflicts from the app.
+    /// Off by default: it draws from the random generator, so recorded
+    /// seeds would replay differently.
+    pub app_ops: bool,
 }
 
 impl Default for Params {
@@ -50,6 +55,7 @@ impl Default for Params {
             cloud: CloudMode::Off,
             gc_devices: 0,
             store_faults: true,
+            app_ops: false,
         }
     }
 }
@@ -137,9 +143,35 @@ fn user_op(w: &mut World, c: &Contents, d: usize) {
     }
 }
 
+/// A user action from the app: resolve an open conflict one of three ways,
+/// or restore a kept version over the file at its path.
+fn app_op(w: &mut World, d: usize) {
+    let conflicts = w.engine(d).conflicts().expect("list conflicts");
+    if !conflicts.is_empty() && w.rng.random_bool(0.7) {
+        let copy = conflicts[w.rng.random_range(0..conflicts.len())]
+            .copy
+            .path
+            .clone();
+        let keep = [Keep::Current, Keep::Copy, Keep::Both][w.rng.random_range(0..3)];
+        w.app_call(d, |e, now| e.resolve(&copy, keep, now));
+        return;
+    }
+    let history = w.engine(d).history(None).expect("list history");
+    if !history.is_empty() {
+        let id = history[w.rng.random_range(0..history.len())].id;
+        w.app_call(d, |e, now| e.restore_over(id, now));
+    }
+}
+
 fn random_step(w: &mut World, c: &Contents, p: &Params) {
     let n = w.devices.len();
     let d = w.rng.random_range(0..n);
+    if p.app_ops && w.rng.random_bool(0.1) {
+        let jump = w.rng.random_range(1..2_000_000_000);
+        w.advance(jump);
+        app_op(w, d);
+        return;
+    }
     let step = w.rng.random_range(0..10_000);
     let jump = w.rng.random_range(1..2_000_000_000);
     w.advance(jump);
@@ -287,6 +319,12 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
+        if p.app_ops && step == p.steps / 2 {
+            // Links are down most of the random phase, so little history
+            // or conflict exists to act on. Sync once halfway; the second
+            // half then restores and resolves among ongoing edits.
+            w.settle(true);
+        }
         if p.cloud == CloudMode::Off {
             random_step(&mut w, &c, p);
         } else {

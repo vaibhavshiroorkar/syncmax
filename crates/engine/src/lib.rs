@@ -14,6 +14,7 @@ pub mod decide;
 mod exchange;
 mod fetch;
 mod history;
+mod resolve;
 mod scan;
 pub mod wire;
 
@@ -25,6 +26,7 @@ use syncmax_fs::Fs;
 use syncmax_index::Index;
 use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
+pub use resolve::{Conflict, Keep};
 use wire::Kind;
 pub use wire::{BadMessage, Frame};
 
@@ -51,6 +53,10 @@ pub enum Error {
     Io(#[from] io::Error),
     #[error(transparent)]
     Peer(#[from] BadMessage),
+    /// A user action (restore, resolve) that cannot run safely now; the
+    /// message says why, for the person who asked.
+    #[error("{0}")]
+    Refused(String),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -143,6 +149,15 @@ impl<F: Fs> Engine<F> {
 
     pub fn fs(&self) -> &F {
         &self.fs
+    }
+
+    /// The name people know a device by, or its short id.
+    pub fn device_name(&self, d: &DeviceId) -> String {
+        self.cfg
+            .device_names
+            .get(d)
+            .cloned()
+            .unwrap_or_else(|| d.short())
     }
 
     /// Rule 6: no marker, no sync. Records why in the status.

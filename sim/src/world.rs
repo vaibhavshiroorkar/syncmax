@@ -8,7 +8,7 @@ use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use syncmax_chunker::ChunkKey;
 use syncmax_crypto::FolderKey;
-use syncmax_engine::{Config, Engine};
+use syncmax_engine::{Config, Engine, ScanReport};
 use syncmax_fs::MemFs;
 use syncmax_index::Index;
 use syncmax_store::Timing;
@@ -52,6 +52,9 @@ pub struct Stats {
     pub packs_deleted: u64,
     /// Log snapshots written (compaction), across restarts.
     pub snapshots: u64,
+    /// App actions (restore, resolve) that ran, and that were refused.
+    pub app_done: u64,
+    pub app_refused: u64,
 }
 
 pub struct Device {
@@ -238,6 +241,36 @@ impl World {
         match result {
             Ok(v) => Call::Done(v),
             Err(e) => panic!("engine error on {}: {e}", self.devices[d].name),
+        }
+    }
+
+    /// A user action through the app (restore a version, resolve a
+    /// conflict). What it records counts as a user change, like a scan's.
+    /// Returns Some(true) if it ran, Some(false) if the engine refused (a
+    /// normal answer: the user tries again), None if the device crashed.
+    pub fn app_call(
+        &mut self,
+        d: usize,
+        f: impl FnOnce(&mut Engine<MemFs>, Mtime) -> syncmax_engine::Result<ScanReport>,
+    ) -> Option<bool> {
+        let r = self.call(d, |e, now| match f(e, now) {
+            Ok(r) => Ok(Some(r)),
+            Err(syncmax_engine::Error::Refused(_)) => Ok(None),
+            Err(e) => Err(e),
+        });
+        match r {
+            Call::Done(Some(report)) => {
+                self.stats.app_done += 1;
+                for e in &report.changed {
+                    self.obs.scanned.insert(row_of(e));
+                }
+                Some(true)
+            }
+            Call::Done(None) => {
+                self.stats.app_refused += 1;
+                Some(false)
+            }
+            Call::Crashed => None,
         }
     }
 

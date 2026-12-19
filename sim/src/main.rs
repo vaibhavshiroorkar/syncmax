@@ -2,7 +2,8 @@
 //!
 //! `cargo run --release -p syncmax-sim -- [--seeds N] [--start S] [--threads T] [--steps K]`
 //! `[--cloud alone|mixed] [--gc G]`: sync through a faulty in-memory store,
-//! with GC running on the first G devices.
+//! with GC running on the first G devices. `--app-ops`: users also restore
+//! kept versions and resolve conflicts, as from the app.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -46,11 +47,12 @@ fn main() {
         devices: arg(&args, "--devices", Params::default().devices as u64) as usize,
         cloud: cloud_mode(&args),
         gc_devices: arg(&args, "--gc", 0) as usize,
+        app_ops: args.iter().any(|a| a == "--app-ops"),
         ..Params::default()
     };
     let next = Arc::new(AtomicU64::new(start));
     let failures = Arc::new(Mutex::new(Vec::new()));
-    let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64, 0u64, 0u64)));
+    let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64, 0u64, 0u64, (0u64, 0u64))));
     let began = Instant::now();
     let workers: Vec<_> = (0..threads)
         .map(|_| {
@@ -75,6 +77,8 @@ fn main() {
                             t.2 += r.stats.corruptions;
                             t.3 += r.stats.packs_deleted;
                             t.4 += r.stats.snapshots;
+                            t.5.0 += r.stats.app_done;
+                            t.5.1 += r.stats.app_refused;
                             if !r.problems.is_empty() {
                                 eprintln!("seed {seed}: {}", r.problems.join("; "));
                                 failures.lock().unwrap().push(seed);
@@ -93,7 +97,8 @@ fn main() {
         w.join().expect("worker");
     }
     let secs = began.elapsed().as_secs_f64();
-    let (runs, crashes, corruptions, gc_deleted, snapshots) = *totals.lock().unwrap();
+    let (runs, crashes, corruptions, gc_deleted, snapshots, (app_done, app_refused)) =
+        *totals.lock().unwrap();
     let failures = failures.lock().unwrap();
     println!(
         "seeds {start}..{}: {runs} ran, {} failed, {crashes} crashes and {corruptions} corrupted chunks injected, {gc_deleted} packs deleted by GC, {snapshots} log snapshots, {secs:.1} s ({:.0} seeds/s, {threads} threads)",
@@ -101,6 +106,9 @@ fn main() {
         failures.len(),
         runs as f64 / secs
     );
+    if params.app_ops {
+        println!("app actions: {app_done} ran, {app_refused} refused");
+    }
     if !failures.is_empty() {
         let mut f = failures.clone();
         f.sort_unstable();

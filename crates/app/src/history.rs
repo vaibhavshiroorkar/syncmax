@@ -1,0 +1,158 @@
+//! A folder's kept versions and open conflicts, and the user's actions on
+//! them (docs/plans/history-and-conflicts.md). Every call runs on the
+//! folder's engine: on its own thread while the daemon runs, else opened
+//! here.
+
+use std::sync::mpsc;
+
+use syncmax_daemon::engine::{Conflict, Engine, Keep};
+use syncmax_daemon::folder::{Ev, FolderFs};
+
+use crate::{App, Error, Result};
+
+/// One kept version of a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionView {
+    /// The id to restore it by.
+    pub id: i64,
+    /// The path it had.
+    pub path: String,
+    pub size: u64,
+    /// When it was last changed, nanoseconds since 1970.
+    pub mtime: i64,
+    /// When it was kept, nanoseconds since 1970.
+    pub kept_at: i64,
+    /// Why it was kept: "replaced", "deleted", "conflict resolved", ...
+    pub reason: String,
+    /// The device that made this version.
+    pub device: String,
+}
+
+/// One side of a conflict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SideView {
+    pub device: String,
+    pub size: u64,
+    pub mtime: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictView {
+    /// The path both sides were edited at.
+    pub path: String,
+    /// Where the other side was kept.
+    pub copy_path: String,
+    pub copy: SideView,
+    /// What is at the path now; None if it was deleted since.
+    pub current: Option<SideView>,
+}
+
+type Call<T> = Box<dyn FnOnce(&mut Engine<FolderFs>) -> syncmax_daemon::engine::Result<T> + Send>;
+
+impl App {
+    /// The folder's kept versions, newest first.
+    pub fn history(&self, folder: &str) -> Result<Vec<VersionView>> {
+        self.with_engine(
+            folder,
+            Box::new(|e| {
+                Ok(e.history(None)?
+                    .into_iter()
+                    .map(|h| VersionView {
+                        id: h.id,
+                        device: e.device_name(&h.entry.origin),
+                        path: h.entry.path,
+                        size: h.entry.size,
+                        mtime: h.entry.mtime,
+                        kept_at: h.stored_at,
+                        reason: h.reason,
+                    })
+                    .collect())
+            }),
+        )
+    }
+
+    /// Put kept version `id` back at its path; a file there goes to
+    /// history first. Returns the path.
+    pub fn restore(&self, folder: &str, id: i64) -> Result<String> {
+        self.with_engine(
+            folder,
+            Box::new(move |e| {
+                let r = e.restore_over(id, syncmax_daemon::folder::now())?;
+                Ok(r.changed
+                    .first()
+                    .map(|c| c.path.clone())
+                    .unwrap_or_default())
+            }),
+        )
+    }
+
+    /// The folder's open conflicts.
+    pub fn conflicts(&self, folder: &str) -> Result<Vec<ConflictView>> {
+        self.with_engine(
+            folder,
+            Box::new(|e| {
+                let list = e.conflicts()?;
+                Ok(list.into_iter().map(|c| conflict_view(e, c)).collect())
+            }),
+        )
+    }
+
+    /// Resolve the conflict whose copy is at `copy_path`.
+    pub fn resolve(&self, folder: &str, copy_path: &str, keep: Keep) -> Result<()> {
+        let copy_path = copy_path.to_string();
+        self.with_engine(
+            folder,
+            Box::new(move |e| {
+                e.resolve(&copy_path, keep, syncmax_daemon::folder::now())?;
+                Ok(())
+            }),
+        )
+    }
+
+    /// Run `f` on the engine of folder `folder` (its config id). While the
+    /// daemon runs, `f` runs on the folder's thread between polls. Otherwise
+    /// the engine is opened here, with the daemon slot held so the daemon
+    /// cannot start and open the same folder meanwhile.
+    fn with_engine<T: Send + 'static>(&self, folder: &str, f: Call<T>) -> Result<T> {
+        let slot = self.daemon.lock().expect("daemon lock");
+        if slot.is_none() {
+            let mut e = syncmax_daemon::open_folder(&self.home, folder, self.opener.clone())?;
+            return Ok(f(&mut e)?);
+        }
+        let tx = self
+            .calls
+            .lock()
+            .expect("folder calls lock")
+            .get(folder)
+            .cloned()
+            .ok_or_else(|| Error::State(format!("folder {folder} is not running")))?;
+        // Not held while waiting: the UI thread reads the slot (is_running).
+        drop(slot);
+        let (reply, answer) = mpsc::channel();
+        tx.send(Ev::Call(Box::new(move |e| {
+            let _ = reply.send(f(e));
+        })))
+        .map_err(|_| Error::State("the folder stopped; try again".into()))?;
+        let out = answer
+            .recv()
+            .map_err(|_| Error::State("the folder stopped before answering; try again".into()))?;
+        Ok(out?)
+    }
+}
+
+fn conflict_view(e: &Engine<FolderFs>, c: Conflict) -> ConflictView {
+    ConflictView {
+        path: c.path,
+        copy: SideView {
+            device: c.copy_device,
+            size: c.copy.size,
+            mtime: c.copy.mtime,
+        },
+        copy_path: c.copy.path,
+        current: c.current.map(|cur| SideView {
+            device: e.device_name(&cur.origin),
+            size: cur.size,
+            mtime: cur.mtime,
+        }),
+    }
+}

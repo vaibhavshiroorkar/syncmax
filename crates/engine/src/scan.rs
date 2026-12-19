@@ -5,7 +5,7 @@ use std::io;
 
 use syncmax_chunker::{chunk_stream, list_hash, splice_between};
 use syncmax_fs::{FileMeta, Fs};
-use syncmax_index::{Delta, FileRow};
+use syncmax_index::{Delta, FileRow, Index};
 use syncmax_types::{ChunkRef, Entry, Mtime};
 
 use crate::{Engine, Result, ScanReport};
@@ -16,6 +16,38 @@ const BATCH: usize = 256;
 
 pub(crate) fn empty_list_hash() -> [u8; 32] {
     list_hash(std::iter::empty())
+}
+
+/// How a peer can build a new local version's chunk list: a splice against
+/// the live version it replaces, or, for bytes held elsewhere already (a
+/// rename or copy), the same list found by its hash.
+pub(crate) fn local_delta(
+    ix: &Index,
+    path: &str,
+    live: Option<&FileRow>,
+    list: &[ChunkRef],
+    hash: [u8; 32],
+) -> syncmax_index::Result<Option<Delta>> {
+    Ok(match live {
+        Some(p) => {
+            let old = ix.file_chunks(p.id)?;
+            let s = splice_between(&old, list);
+            Some(Delta {
+                base_path: p.entry.path.clone(),
+                base_hash: p.entry.list_hash,
+                start: s.start,
+                removed: s.removed,
+                added: s.added.len() as u32,
+            })
+        }
+        None => ix.list_by_hash(&hash)?.map(|_| Delta {
+            base_path: path.to_string(),
+            base_hash: hash,
+            start: 0,
+            removed: 0,
+            added: 0,
+        }),
+    })
 }
 
 impl<F: Fs> Engine<F> {
@@ -67,28 +99,7 @@ impl<F: Fs> Engine<F> {
                         ix.set_file_mtime(&p.entry.path, meta.mtime)?;
                         continue;
                     }
-                    let delta = match live {
-                        Some(p) => {
-                            let old = ix.file_chunks(p.id)?;
-                            let s = splice_between(&old, list);
-                            Some(Delta {
-                                base_path: p.entry.path.clone(),
-                                base_hash: p.entry.list_hash,
-                                start: s.start,
-                                removed: s.removed,
-                                added: s.added.len() as u32,
-                            })
-                        }
-                        // Same bytes elsewhere (a rename or copy): a peer can
-                        // build the list from its own copy.
-                        None => ix.list_by_hash(&hash)?.map(|_| Delta {
-                            base_path: meta.path.clone(),
-                            base_hash: hash,
-                            start: 0,
-                            removed: 0,
-                            added: 0,
-                        }),
-                    };
+                    let delta = local_delta(ix, &meta.path, live, list, hash)?;
                     let e = Entry {
                         path: meta.path.clone(),
                         size: meta.size,
@@ -111,22 +122,27 @@ impl<F: Fs> Engine<F> {
         }
         self.ix.tx(|ix| -> Result<()> {
             for row in &gone {
-                let e = Entry {
-                    size: 0,
-                    mtime: now,
-                    version: row.entry.version.bumped(self.cfg.device),
-                    deleted: true,
-                    origin: self.cfg.device,
-                    list_hash: empty_list_hash(),
-                    chunk_count: 0,
-                    path: row.entry.path.clone(),
-                };
+                let e = self.tombstone(&row.entry, now);
                 ix.put_file(&e, None, None, &[])?;
                 report.changed.push(e);
             }
             Ok(())
         })?;
         Ok(report)
+    }
+
+    /// A local delete of `e`, as the next version after it.
+    pub(crate) fn tombstone(&self, e: &Entry, now: Mtime) -> Entry {
+        Entry {
+            path: e.path.clone(),
+            size: 0,
+            mtime: now,
+            version: e.version.bumped(self.cfg.device),
+            deleted: true,
+            origin: self.cfg.device,
+            list_hash: empty_list_hash(),
+            chunk_count: 0,
+        }
     }
 
     fn chunk_file(&self, path: &str) -> io::Result<Vec<ChunkRef>> {
