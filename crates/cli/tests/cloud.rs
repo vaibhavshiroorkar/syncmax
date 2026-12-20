@@ -7,7 +7,7 @@
 
 mod common;
 
-use std::net::TcpStream;
+use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -200,6 +200,16 @@ fn rclone() -> Option<PathBuf> {
     p.exists().then_some(p)
 }
 
+// Windows can reserve a TCP port while the same UDP port is free.
+// Ask TCP for the port rclone will listen on.
+fn server_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
 /// An rclone server on loopback, stopped when dropped.
 struct Server(Child);
 
@@ -235,7 +245,7 @@ fn homes_never_running_together_sync_through_rclone_webdav() {
         return;
     };
     let objects = temp("cloud-dav-store");
-    let port = free_port();
+    let port = server_port();
     let _server = Server::start(
         &rclone,
         &[
@@ -277,7 +287,7 @@ fn homes_never_running_together_sync_through_rclone_s3() {
     // rclone serves each top-level directory as a bucket.
     let objects = root.join("syncmax-test");
     std::fs::create_dir_all(&objects).unwrap();
-    let port = free_port();
+    let port = server_port();
     let _server = Server::start(
         &rclone,
         &[
