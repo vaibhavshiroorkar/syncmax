@@ -2,7 +2,7 @@
 
 Finished work, grouped by version, newest first.
 
-## Unreleased
+## 0.2.2 (2026-12-20)
 
 - Each folder can send only, receive only or sync both ways on this
   device (D27). A backup can keep files deleted elsewhere. The card
@@ -66,25 +66,11 @@ Finished work, grouped by version, newest first.
   the screen and both actions and 3 for the Explorer commands; the
   screens drawn light and dark at phone and PC size. Not checked:
   Explorer and the Android Files app by hand (PENDING, item 7).
-- Plan for folder options (`docs/plans/folder-options.md`): auto sync
-  (live or paused) and sync direction (two-way, send only, receive only,
-  keep files deleted elsewhere), as the user asked, then ignore
-  patterns, network and power rules, history settings, notifications,
-  folder management and start with Windows. Not built yet.
-- Plan for app settings (`docs/plans/app-settings.md`): the standard
-  app-wide options, grouped G1 to G15, with a proposed release for
-  each. Start with Windows, notifications and bandwidth limits moved
-  there from the folder options plan. Not built yet. The user accepted
-  the release split, and added an update notice (G9, Preview 1) and a
-  one-tap in-app update (G16, 0.4) with signed releases (SECURITY.md
-  row 19). New folders will default to `Documents/Syncmax/<name>` on
-  the PC and the phone (Preview 1; `%USERPROFILE%\Syncmax` when
-  Documents sits inside OneDrive).
-- Plan for quick send and clipboard in 0.4 (`docs/plans/quick-send.md`):
-  Share from the gallery or any app, right-click send on Windows, text
-  as a notification with Copy, and clipboard sync off by default. Moved
-  from 0.7 (M5) and 1.0 (M8) at the user's request; share links stay
-  in 0.7. The release table gains a 0.4 row. Not built yet.
+- The remaining folder and app settings are planned. These include
+  ignore patterns, network and power rules, and an update notice.
+  Quick send and clipboard sync are planned for 0.4. See
+  `docs/plans/folder-options.md`, `docs/plans/app-settings.md` and
+  `docs/plans/quick-send.md`.
 - History and conflicts in the app, for Preview 1 (D23, plan
   `docs/plans/history-and-conflicts.md`). Each folder card has a
   History button (kept versions by file, newest first, with a filter and

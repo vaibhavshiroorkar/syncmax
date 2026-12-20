@@ -1,6 +1,6 @@
 [project]
 name = "syncbench"
-version = "0.2.1"
+version = "0.2.2"
 description = "Hands-on benchmark of existing sync tools, used to shape Syncmax"
 requires-python = ">=3.12"
 dependencies = []
