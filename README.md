@@ -2,14 +2,25 @@
 
 # Syncmax
 
-One app to keep files the same on every device, send a file to any device in
-one tap, and make a phone and a computer feel like one system. Works with no
-cloud, or with storage you already have, end-to-end encrypted.
+Syncmax is a peer-to-peer file sync app built with Rust, Flutter and iroh.
+Pair two devices, choose a folder and recover earlier versions when files change.
 
-**Status**: milestone M2 (core engine, desktop to desktop) is built, with
-three gaps open in [docs/PENDING.md](docs/PENDING.md). Two devices on one
-Windows PC pair and sync a folder over iroh from the command line. No app UI
-yet. Start with [docs/HANDBOOK.md](docs/HANDBOOK.md).
+The Windows tray app and Android app are in development.
+Pairing works on an Android emulator. Real phone checks are [still open](docs/PENDING.md).
+See the [latest release](https://github.com/vaibhavshiroorkar/syncmax/releases/latest) for builds and release notes.
+The [handbook](docs/HANDBOOK.md) covers direct sync and encrypted storage.
+
+## Try two devices on one computer
+
+With the Rust toolchain installed, run the [end-to-end test](crates/cli/tests/e2e.rs) from the repo root.
+
+```sh
+cargo test --locked -p syncmax-cli --test e2e two_homes_pair_and_sync_on_loopback
+```
+
+It pairs two local devices using temporary folders. It syncs an edit, deletes a file and checks the other device's history.
+Then it takes one device offline and checks that it catches up when it reconnects.
+The test also restores the deleted file.
 
 ## Try it
 
