@@ -1,6 +1,8 @@
 package dev.syncmax.syncmax
 
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import android.util.Log
 import androidx.work.Constraints
@@ -13,6 +15,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import io.flutter.plugin.common.MethodCall
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -31,22 +34,54 @@ object SyncJobs {
 
     fun home(ctx: Context): String = File(ctx.filesDir, "syncmax").path
 
-    private val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    /**
+     * What the job waits for, from the rules every live folder has (D29),
+     * so WorkManager does not wake it for nothing. The folders' gates
+     * still decide in Rust; this only saves a wake-up.
+     */
+    fun constraints(r: JobRules): Constraints {
+        val b = Constraints.Builder()
+        when {
+            r.noMetered -> b.setRequiredNetworkType(NetworkType.UNMETERED)
+            // WorkManager has no "not cellular" type. From Android 9 a
+            // network request can ask for Wi-Fi or Ethernet; before that,
+            // UNMETERED is the closest, and stricter (a metered Wi-Fi waits
+            // for the app to open).
+            r.noMobileData && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> {
+                val req = NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                    .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                    .build()
+                b.setRequiredNetworkRequest(req, NetworkType.UNMETERED)
+            }
+            r.noMobileData -> b.setRequiredNetworkType(NetworkType.UNMETERED)
+            else -> b.setRequiredNetworkType(NetworkType.CONNECTED)
+        }
+        b.setRequiresCharging(r.onlyCharging)
+        return b.build()
+    }
 
-    /** Every 15 minutes (WorkManager's minimum) while a network is up. */
-    fun schedulePeriodic(ctx: Context) {
+    /** Every 15 minutes (WorkManager's minimum) while the rules allow.
+     *  UPDATE keeps the schedule and swaps in new constraints when the
+     *  rules change. */
+    fun schedulePeriodic(ctx: Context, rules: JobRules) {
         val req = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
-            .setConstraints(online)
+            .setConstraints(constraints(rules))
             .build()
         WorkManager.getInstance(ctx)
-            .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+            .enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
     /** One job now. Expedited from Android 12; before that an expedited job
-     *  needs a foreground service, which Syncmax does not use. */
-    fun syncNow(ctx: Context) {
-        val b = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(online)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+     *  needs a foreground service, which Syncmax does not use. Expedited
+     *  jobs take only network constraints, so a charging rule is left to
+     *  the folders' gates. */
+    fun syncNow(ctx: Context, rules: JobRules) {
+        val expedited = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val c = constraints(if (expedited) rules.copy(onlyCharging = false) else rules)
+        val b = OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(c)
+        if (expedited) {
             b.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
         }
         WorkManager.getInstance(ctx).enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, b.build())
@@ -61,13 +96,28 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
             Log.i(TAG, "sync job: this phone is not set up yet")
             return Result.success()
         }
-        // Rust never throws across JNI: an error comes back as "error: ...".
-        val report = Native.syncOnce(home, SyncJobs.BUDGET_SECS, SyncJobs.CONNECT_SECS)
+        // The gates need the state before the run, and every change during
+        // it: a rule that stops being met mid-run makes the folder wait.
+        val report = Conditions.watch(applicationContext, home).use {
+            // Rust never throws across JNI: an error comes back as "error: ...".
+            Native.syncOnce(home, SyncJobs.BUDGET_SECS, SyncJobs.CONNECT_SECS)
+        }
         Log.i(TAG, "sync job: $report")
         return if (report.startsWith("error:")) Result.failure() else Result.success()
     }
 
     companion object {
         const val TAG = "syncmax"
+    }
+}
+
+/** The rules every live folder has (Rust's `App::background_rules`). */
+data class JobRules(val noMobileData: Boolean, val noMetered: Boolean, val onlyCharging: Boolean) {
+    companion object {
+        fun from(call: MethodCall) = JobRules(
+            call.argument<Boolean>("noMobileData") ?: false,
+            call.argument<Boolean>("noMetered") ?: false,
+            call.argument<Boolean>("onlyCharging") ?: false,
+        )
     }
 }

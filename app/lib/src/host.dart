@@ -40,11 +40,13 @@ abstract class Host {
   /// A phone only dials; a desktop listens for its phones.
   bool get isPhone;
 
-  /// Make sure the periodic background job is scheduled (Android).
-  Future<void> scheduleBackgroundSync();
+  /// Make sure the periodic background job is scheduled (Android), and
+  /// that it waits for what [rules] need (D29): WorkManager constraints,
+  /// so the job does not wake for nothing.
+  Future<void> scheduleBackgroundSync(rust.FolderRules rules);
 
   /// Run one background sync job now (Android); returns at once.
-  Future<void> syncNowInBackground();
+  Future<void> syncNowInBackground(rust.FolderRules rules);
 
   /// Hand `path` (folder-relative with `/`; '' for the folder itself) in
   /// folder `location` to the OS: a file opens in its default app, a
@@ -80,10 +82,10 @@ class DesktopHost implements Host {
       Platform.environment['COMPUTERNAME'] ?? Platform.localHostname;
 
   @override
-  Future<void> scheduleBackgroundSync() async {}
+  Future<void> scheduleBackgroundSync(rust.FolderRules rules) async {}
 
   @override
-  Future<void> syncNowInBackground() async {}
+  Future<void> syncNowInBackground(rust.FolderRules rules) async {}
 
   @override
   Future<void> open(String location, String path, {required bool dir}) =>
@@ -105,6 +107,13 @@ class DesktopHost implements Host {
     );
   }
 }
+
+/// The rules as `SyncJobs.kt` reads them (`JobRules.from`).
+Map<String, bool> jobRules(rust.FolderRules r) => {
+  'noMobileData': r.noMobileData,
+  'noMetered': r.noMetered,
+  'onlyCharging': r.onlyCharging,
+};
 
 /// A folder-relative path under a desktop folder, with the OS's separator.
 String localPath(String os, String location, String path) {
@@ -173,11 +182,12 @@ class AndroidHost implements Host {
       (await _channel.invokeMethod<String>('deviceName')) ?? 'Android phone';
 
   @override
-  Future<void> scheduleBackgroundSync() =>
-      _channel.invokeMethod<void>('schedulePeriodic');
+  Future<void> scheduleBackgroundSync(rust.FolderRules rules) =>
+      _channel.invokeMethod<void>('schedulePeriodic', jobRules(rules));
 
   @override
-  Future<void> syncNowInBackground() => _channel.invokeMethod<void>('syncNow');
+  Future<void> syncNowInBackground(rust.FolderRules rules) =>
+      _channel.invokeMethod<void>('syncNow', jobRules(rules));
 
   @override
   Future<void> open(String location, String path, {required bool dir}) =>

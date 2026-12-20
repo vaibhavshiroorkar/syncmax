@@ -3,7 +3,8 @@
 The user asked for an auto sync option, so a folder syncs live, and a sync
 direction option (2026-12-19), and asked what else to plan. This plan
 lists what exists, designs those two, and proposes the rest in order.
-Steps 1 to 3 are built (V, D25, D27 and D28 tests).
+Steps 1 to 3 and the network and power rules of step 4 are built (V,
+D25, D27, D28 and D29 tests).
 
 Labels: V verified (how), A assumed, U unknown.
 
@@ -96,7 +97,7 @@ none of them built (V: grep, 2026-12-19):
 | # | Option | Why | Size (A) |
 |---|---|---|---|
 | 3a | Ignore patterns per folder (`node_modules`, `*.tmp`) | Stop syncing junk and build output | M, engine and simulator. Built, D28 |
-| 3b | Network and power rules: Wi-Fi only, not on metered data, only while charging | Phone data and battery; ARCHITECTURE promises them | S to M |
+| 3b | Network and power rules: Wi-Fi only, not on metered data, only while charging | Phone data and battery; ARCHITECTURE promises them | S to M. Built, D29 |
 | 3c | History settings: keep for N days, a disk budget, "empty history" | 30 days is fixed today; already a Preview 1 follow-up | S |
 | 3d | Folder management: remove from this device (files stay), rename, list the devices that share it | Today a folder can only be added | M |
 

@@ -10,6 +10,7 @@ mod files;
 mod history;
 mod pair;
 mod pause;
+mod rules;
 mod run;
 mod view;
 
@@ -19,6 +20,7 @@ use std::sync::{Arc, Mutex};
 
 use syncmax_daemon::config::Home;
 use syncmax_daemon::daemon::{FolderCalls, FolderGates, PairInbox};
+use syncmax_daemon::rules::Conditions;
 
 pub use files::{FileItem, FilePage, MAX_PAGE};
 pub use history::{ConflictView, SideView, VersionView};
@@ -29,6 +31,7 @@ pub use syncmax_daemon::engine::{DEFAULT_PATTERNS, Direction, IgnoreSettings, Ke
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};
+pub use syncmax_daemon::rules::{Facts, Rules, Wait};
 pub use view::{FolderView, PeerView};
 
 /// The port a desktop listens on unless told otherwise. Fixed, so a phone
@@ -83,6 +86,12 @@ pub struct App {
     calls: FolderCalls,
     /// The running daemon's folder gates, to pause and resume (D25).
     gates: FolderGates,
+    /// What the device is on now, for network and power rules (D29).
+    conditions: Arc<Conditions>,
+    /// [`App::follow_system`] started its reader.
+    following: std::sync::atomic::AtomicBool,
+    /// Set when the app closes, to end the reader.
+    closing: Arc<std::sync::atomic::AtomicBool>,
     /// Held while a call reads, changes and saves the config, so two such
     /// calls (a pairing and a pause) cannot lose each other's change.
     /// Taken before the daemon lock, never after it.
@@ -110,6 +119,9 @@ impl App {
             pair_inbox: Arc::new(Mutex::new(None)),
             calls: FolderCalls::default(),
             gates: FolderGates::default(),
+            conditions: Arc::new(Conditions::default()),
+            following: std::sync::atomic::AtomicBool::new(false),
+            closing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             config: Mutex::new(()),
             pending: Mutex::new(None),
         })
@@ -217,7 +229,7 @@ impl App {
     /// Every folder with its latest status.
     pub fn folders(&self) -> Result<Vec<FolderView>> {
         let gates = self.gates.lock().expect("folder gates lock").clone();
-        view::folders(&self.home, &gates)
+        view::folders(&self.home, &gates, &self.conditions)
     }
 
     /// Run `f` with the daemon stopped, and start it again afterwards if it
@@ -234,6 +246,8 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        self.closing
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         if let Err(e) = self.stop_daemon() {
             eprintln!("syncmax: stopping the daemon: {e}");
         }

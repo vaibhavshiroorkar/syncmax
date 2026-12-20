@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use syncmax_crypto::{DeviceKey, FolderKey};
 use syncmax_types::{DeviceId, FolderId};
 
+use crate::rules::Rules;
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,6 +46,18 @@ pub struct FolderConf {
     /// user resumes it or asks for one sync (D25).
     #[serde(default)]
     pub paused: bool,
+    /// Network and power rules on this device (D29). None means this
+    /// platform's default ([`Rules::platform_default`]), so a phone waits
+    /// for Wi-Fi unless the user says otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<Rules>,
+}
+
+impl FolderConf {
+    /// The rules this folder follows here.
+    pub fn rules(&self) -> Rules {
+        self.rules.unwrap_or_else(Rules::platform_default)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -72,7 +72,7 @@ Future<void> main() async {
     sig('stopped').writeAsStringSync('ok');
 
     await waitFor('bg');
-    await host.syncNowInBackground();
+    await c.syncInBackground();
     await waitFor('end', minutes: 15);
   }, timeout: const Timeout(Duration(minutes: 40)));
 }

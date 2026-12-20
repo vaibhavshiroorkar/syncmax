@@ -75,7 +75,30 @@ pub enum SyncDirection {
     ReceiveOnly,
 }
 
+/// When a folder syncs on this device (D29). Each rule makes it wait.
+pub struct FolderRules {
+    /// Wait while on mobile data; a metered Wi-Fi is allowed.
+    pub no_mobile_data: bool,
+    /// Wait while the connection is metered.
+    pub no_metered: bool,
+    /// Wait while on battery.
+    pub only_charging: bool,
+}
+
+/// Why a folder waits (D29), in the order the card names them.
+pub enum WaitReason {
+    /// The OS has not reported the network and power state yet.
+    Checking,
+    Wifi,
+    Unmetered,
+    Charging,
+}
+
 pub struct FolderInfo {
+    /// Network and power rules on this device (D29).
+    pub rules: FolderRules,
+    /// What the rules wait for now; empty when the folder may sync.
+    pub waiting: Vec<WaitReason>,
     pub direction: SyncDirection,
     pub keep_deleted: bool,
     pub not_applied: i64,
@@ -203,7 +226,16 @@ pub struct SyncmaxApp(Arc<App>);
 /// Open (and lock) the home at `home`, or share the one already open in
 /// this process.
 pub fn open_app(home: String) -> Result<SyncmaxApp> {
-    Ok(SyncmaxApp(crate::shared::app(&PathBuf::from(home))?))
+    let app = crate::shared::app(&PathBuf::from(home))?;
+    // The Windows app reads network cost and power itself; Android's
+    // Kotlin side pushes them over JNI (D29).
+    // A failed read leaves folders with rules waiting, and their cards say
+    // "Checking network and power"; the app still opens.
+    #[cfg(windows)]
+    if let Err(e) = app.follow_system() {
+        eprintln!("syncmax: network and power rules: {e}");
+    }
+    Ok(SyncmaxApp(app))
 }
 
 #[frb(ignore)]
@@ -418,6 +450,17 @@ impl SyncmaxApp {
         Ok(self.0.set_all_paused(paused)?)
     }
 
+    /// Set a folder's network and power rules on this device (D29).
+    pub fn set_rules(&self, folder_id: String, rules: FolderRules) -> Result<()> {
+        Ok(self.0.set_rules(&folder_id, rules_from(rules))?)
+    }
+
+    /// What the background job may wait for: the rules every live,
+    /// shared folder has (WorkManager constraints).
+    pub fn background_rules(&self) -> Result<FolderRules> {
+        Ok(rules_info(self.0.background_rules()?))
+    }
+
     /// Sync one folder until it settles; a paused folder stays paused.
     pub fn sync_folder_now(
         &self,
@@ -431,6 +474,22 @@ impl SyncmaxApp {
             Duration::from_secs(connect_secs.into()),
         )?;
         Ok(sync_result(r))
+    }
+}
+
+fn rules_info(r: syncmax_app::Rules) -> FolderRules {
+    FolderRules {
+        no_mobile_data: r.no_mobile_data,
+        no_metered: r.no_metered,
+        only_charging: r.only_charging,
+    }
+}
+
+fn rules_from(r: FolderRules) -> syncmax_app::Rules {
+    syncmax_app::Rules {
+        no_mobile_data: r.no_mobile_data,
+        no_metered: r.no_metered,
+        only_charging: r.only_charging,
     }
 }
 
@@ -489,6 +548,17 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
         Direction::ReceiveOnly { keep_deleted } => (SyncDirection::ReceiveOnly, keep_deleted),
     };
     FolderInfo {
+        rules: rules_info(f.rules),
+        waiting: f
+            .waiting
+            .into_iter()
+            .map(|w| match w {
+                syncmax_app::Wait::Checking => WaitReason::Checking,
+                syncmax_app::Wait::Wifi => WaitReason::Wifi,
+                syncmax_app::Wait::Unmetered => WaitReason::Unmetered,
+                syncmax_app::Wait::Charging => WaitReason::Charging,
+            })
+            .collect(),
         direction,
         keep_deleted,
         not_applied: f.not_applied as i64,

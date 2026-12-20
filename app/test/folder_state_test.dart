@@ -10,10 +10,17 @@ FolderInfo folder({
   String? stopped,
   bool paused = false,
   bool syncingOnce = false,
+  List<WaitReason> waiting = const [],
   List<PeerInfo> peers = const [
     PeerInfo(name: 'phone', connected: true, caughtUp: true),
   ],
 }) => FolderInfo(
+  rules: const FolderRules(
+    noMobileData: false,
+    noMetered: false,
+    onlyCharging: false,
+  ),
+  waiting: waiting,
   id: 'f',
   name: 'Docs',
   location: r'C:\Docs',
@@ -80,5 +87,44 @@ void main() {
 
   test('no status yet is starting', () {
     expect(folderState(folder(hasStatus: false)), 'Starting');
+  });
+
+  test('a folder waiting for its rules says what for (D29)', () {
+    expect(
+      folderState(folder(waiting: [WaitReason.wifi])),
+      'Waiting for Wi-Fi',
+    );
+    expect(
+      folderState(folder(waiting: [WaitReason.wifi, WaitReason.charging])),
+      'Waiting for Wi-Fi and charging',
+    );
+    expect(
+      folderState(folder(waiting: [WaitReason.unmetered])),
+      'Waiting for an unmetered network',
+    );
+    expect(
+      folderState(folder(waiting: [WaitReason.checking])),
+      'Checking network and power',
+    );
+    // Before work and links: a waiting folder has dropped them.
+    expect(
+      folderState(
+        folder(waiting: [WaitReason.charging], needs: 3, idle: false),
+      ),
+      'Waiting for charging',
+    );
+    expect(
+      folderState(folder(waiting: [WaitReason.wifi], syncingOnce: true)),
+      'Syncing once, then waiting',
+    );
+    // The user's pause and a missing folder come first.
+    expect(
+      folderState(folder(waiting: [WaitReason.wifi], paused: true)),
+      'Paused',
+    );
+    expect(
+      folderState(folder(waiting: [WaitReason.wifi], stopped: 'gone')),
+      'Stopped: gone',
+    );
   });
 }

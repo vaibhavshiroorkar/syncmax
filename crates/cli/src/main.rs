@@ -3,11 +3,13 @@
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use syncmax_daemon::config::{CloudConf, Home};
 use syncmax_daemon::daemon::{self, RunOptions};
 use syncmax_daemon::opener::{Opener, StdOpener};
+use syncmax_daemon::rules::{self, Conditions};
 use syncmax_daemon::{Error, Result, pairing, status};
 use tokio::io::AsyncReadExt;
 
@@ -17,6 +19,9 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
   folder add PATH [--name NAME]        start syncing a folder
   folder pause [--folder NAME]         stop syncing a folder until resumed
   folder resume [--folder NAME]        sync a paused folder live again
+  folder rules [RULE on|off]... [--folder NAME]
+                                       list or set when this device syncs it;
+                                       RULE: no-mobile-data, no-metered, only-charging
   folder direction [MODE] [--folder NAME]
                                        two-way, send-only, receive-only or backup
   folder ignore [add|remove PATTERN | defaults on|off] [--folder NAME]
@@ -42,6 +47,9 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
 
 The home defaults to $SYNCMAX_HOME, else %APPDATA%\\syncmax.
 ADDR defaults to 127.0.0.1:0 (a free loopback port); set a fixed port to pair.";
+
+const RULES_HELP: &str =
+    "Use no-mobile-data, no-metered or only-charging, each followed by on or off.";
 
 /// Pull `--name VALUE` out of the arguments.
 fn take_opt(args: &mut Vec<String>, name: &str) -> Result<Option<String>> {
@@ -180,6 +188,34 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             println!("folder {} is {state}", f.name);
             Ok(())
         }
+        ["folder", "rules", rest @ ..] => {
+            let cfg = home.load()?;
+            let mut r = cfg.folders[syncmax_daemon::folder_index(&cfg, folder)?].rules();
+            if rest.len() % 2 != 0 {
+                return Err(Error::Config(RULES_HELP.into()));
+            }
+            for pair in rest.chunks(2) {
+                let on = match pair[1] {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err(Error::Config(RULES_HELP.into())),
+                };
+                match pair[0] {
+                    "no-mobile-data" => r.no_mobile_data = on,
+                    "no-metered" => r.no_metered = on,
+                    "only-charging" => r.only_charging = on,
+                    _ => return Err(Error::Config(RULES_HELP.into())),
+                }
+            }
+            if !rest.is_empty() {
+                syncmax_daemon::folder_set_rules(&home, folder, r)?;
+            }
+            let word = |b: bool| if b { "on" } else { "off" };
+            println!("no-mobile-data {}", word(r.no_mobile_data));
+            println!("no-metered {}", word(r.no_metered));
+            println!("only-charging {}", word(r.only_charging));
+            Ok(())
+        }
         ["folder", "direction", rest @ ..] => {
             use syncmax_daemon::engine::Direction::*;
             let mut e = syncmax_daemon::engine_for(&home, folder, opener())?;
@@ -268,14 +304,22 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         }
         ["run", rest @ ..] => {
             let stdin_stop = rest.contains(&"--stop-on-stdin-close");
+            let conditions = Arc::new(Conditions::default());
+            let reader_stop = Arc::new(AtomicBool::new(false));
+            if let Err(e) = rules::follow_system(conditions.clone(), reader_stop.clone()) {
+                eprintln!("syncmax: {e}");
+            }
             let opts = RunOptions {
                 calls: None,
                 gates: None,
+                conditions,
                 opener: opener(),
                 pair_inbox: Arc::new(Mutex::new(None)),
                 ready: None,
             };
-            runtime()?.block_on(daemon::run(&home, opts, wait_for_stop(stdin_stop)))
+            let r = runtime()?.block_on(daemon::run(&home, opts, wait_for_stop(stdin_stop)));
+            reader_stop.store(true, Ordering::Relaxed);
+            r
         }
         ["cloud", "add", name, scheme, rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();

@@ -50,8 +50,9 @@ pub struct FolderStatus {
     /// Open conflicts (rule 4). Absent in files from before 0.3.
     #[serde(default)]
     pub conflicts: u64,
-    /// The folder is paused now: nothing goes in or out (D25). Absent in
-    /// files from before 0.3.
+    /// The folder's gate is held now: nothing goes in or out. Paused by
+    /// the user (D25) or waiting for a network or power rule (D29); the
+    /// config says which. Absent in files from before 0.3.
     #[serde(default)]
     pub paused: bool,
     /// When a peer's frame last came in, nanoseconds since 1970; 0 if

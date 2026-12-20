@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `side`, `sync_result`
+// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `rules_from`, `rules_info`, `side`, `sync_result`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -43,6 +43,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required String parent,
     required String name,
   });
+
+  /// What the background job may wait for: the rules every live,
+  /// shared folder has (WorkManager constraints).
+  Future<FolderRules> backgroundRules();
 
   Future<List<ConflictInfo>> conflicts({required String folderId});
 
@@ -126,6 +130,9 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   /// Turn auto sync off (`paused`) or back on for a folder (D25).
   Future<void> setPaused({required String folderId, required bool paused});
+
+  /// Set a folder's network and power rules on this device (D29).
+  Future<void> setRules({required String folderId, required FolderRules rules});
 
   /// Set the device up. `port` makes a desktop that listens on all
   /// interfaces at that port; None makes a phone, which only dials.
@@ -323,6 +330,11 @@ class FileListing {
 }
 
 class FolderInfo {
+  /// Network and power rules on this device (D29).
+  final FolderRules rules;
+
+  /// What the rules wait for now; empty when the folder may sync.
+  final List<WaitReason> waiting;
   final SyncDirection direction;
   final bool keepDeleted;
   final PlatformInt64 notApplied;
@@ -365,6 +377,8 @@ class FolderInfo {
   final bool syncingOnce;
 
   const FolderInfo({
+    required this.rules,
+    required this.waiting,
     required this.direction,
     required this.keepDeleted,
     required this.notApplied,
@@ -393,6 +407,8 @@ class FolderInfo {
 
   @override
   int get hashCode =>
+      rules.hashCode ^
+      waiting.hashCode ^
       direction.hashCode ^
       keepDeleted.hashCode ^
       notApplied.hashCode ^
@@ -423,6 +439,8 @@ class FolderInfo {
       identical(this, other) ||
       other is FolderInfo &&
           runtimeType == other.runtimeType &&
+          rules == other.rules &&
+          waiting == other.waiting &&
           direction == other.direction &&
           keepDeleted == other.keepDeleted &&
           notApplied == other.notApplied &&
@@ -447,6 +465,37 @@ class FolderInfo {
           peers == other.peers &&
           paused == other.paused &&
           syncingOnce == other.syncingOnce;
+}
+
+/// When a folder syncs on this device (D29). Each rule makes it wait.
+class FolderRules {
+  /// Wait while on mobile data; a metered Wi-Fi is allowed.
+  final bool noMobileData;
+
+  /// Wait while the connection is metered.
+  final bool noMetered;
+
+  /// Wait while on battery.
+  final bool onlyCharging;
+
+  const FolderRules({
+    required this.noMobileData,
+    required this.noMetered,
+    required this.onlyCharging,
+  });
+
+  @override
+  int get hashCode =>
+      noMobileData.hashCode ^ noMetered.hashCode ^ onlyCharging.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FolderRules &&
+          runtimeType == other.runtimeType &&
+          noMobileData == other.noMobileData &&
+          noMetered == other.noMetered &&
+          onlyCharging == other.onlyCharging;
 }
 
 /// Which side of a conflict to keep.
@@ -607,4 +656,13 @@ class VersionInfo {
           keptMs == other.keptMs &&
           reason == other.reason &&
           device == other.device;
+}
+
+/// Why a folder waits (D29), in the order the card names them.
+enum WaitReason {
+  /// The OS has not reported the network and power state yet.
+  checking,
+  wifi,
+  unmetered,
+  charging,
 }

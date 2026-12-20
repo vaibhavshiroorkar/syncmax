@@ -70,6 +70,7 @@ impl App {
             pair_inbox: self.pair_inbox.clone(),
             calls: Some(self.calls.clone()),
             gates: Some(self.gates.clone()),
+            conditions: self.conditions.clone(),
             ready: Some(ready),
         };
         let home = self.home.clone();
@@ -120,7 +121,8 @@ impl App {
 
     /// Sync until every live folder is idle and caught up with every peer,
     /// or `budget` runs out, or no peer answers within `connect_wait`.
-    /// Paused folders stay paused (D25). Starts the daemon for the run and
+    /// Paused folders stay paused (D25), and folders whose network or
+    /// power rule is unmet keep waiting (D29). Starts the daemon for the run and
     /// stops it after, unless the UI wants it running ([`App::start`]).
     /// This is a phone's background job.
     pub fn sync_once(&self, budget: Duration, connect_wait: Duration) -> Result<SyncReport> {
@@ -193,9 +195,10 @@ impl App {
 /// Which folders a bounded run waits for.
 #[derive(Clone, Copy)]
 pub(crate) enum Run<'a> {
-    /// Every folder that is not paused (the background job).
+    /// Every folder that is neither paused nor waiting for a network or
+    /// power rule (the background job).
     Live,
-    /// One folder by id, paused or not ("sync now", D25).
+    /// One folder by id, paused, waiting or not ("sync now", D25).
     Folder(&'a str),
 }
 
@@ -203,7 +206,7 @@ impl Run<'_> {
     fn pick(self, all: &[FolderView]) -> Vec<FolderView> {
         all.iter()
             .filter(|f| match self {
-                Run::Live => !f.paused,
+                Run::Live => !f.paused && f.waiting.is_empty(),
                 Run::Folder(id) => f.id == id,
             })
             .cloned()
@@ -214,6 +217,13 @@ impl Run<'_> {
     fn nothing(self, all: &[FolderView]) -> &'static str {
         match self {
             Run::Folder(_) => "nothing to sync: the folder is not shared",
+            Run::Live
+                if all
+                    .iter()
+                    .any(|f| !f.waiting.is_empty() && !f.paused && !f.peers.is_empty()) =>
+            {
+                "nothing to sync: every shared folder is paused or waiting for Wi-Fi, an unmetered network or charging"
+            }
             Run::Live if all.iter().any(|f| f.paused && !f.peers.is_empty()) => {
                 "nothing to sync: every shared folder is paused"
             }

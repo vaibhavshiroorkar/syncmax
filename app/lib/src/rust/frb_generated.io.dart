@@ -53,6 +53,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  FolderRules dco_decode_box_autoadd_folder_rules(dynamic raw);
+
+  @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
 
   @protected
@@ -83,6 +86,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderInfo dco_decode_folder_info(dynamic raw);
 
   @protected
+  FolderRules dco_decode_folder_rules(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -111,6 +117,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VersionInfo> dco_decode_list_version_info(dynamic raw);
+
+  @protected
+  List<WaitReason> dco_decode_list_wait_reason(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -158,6 +167,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VersionInfo dco_decode_version_info(dynamic raw);
 
   @protected
+  WaitReason dco_decode_wait_reason(dynamic raw);
+
+  @protected
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
@@ -183,6 +195,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  FolderRules sse_decode_box_autoadd_folder_rules(SseDeserializer deserializer);
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
@@ -215,6 +230,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderInfo sse_decode_folder_info(SseDeserializer deserializer);
 
   @protected
+  FolderRules sse_decode_folder_rules(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -245,6 +263,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<VersionInfo> sse_decode_list_version_info(SseDeserializer deserializer);
+
+  @protected
+  List<WaitReason> sse_decode_list_wait_reason(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -292,6 +313,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   VersionInfo sse_decode_version_info(SseDeserializer deserializer);
 
   @protected
+  WaitReason sse_decode_wait_reason(SseDeserializer deserializer);
+
+  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
@@ -323,6 +347,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_folder_rules(
+    FolderRules self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_i_64(
@@ -359,6 +389,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_folder_info(FolderInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_folder_rules(FolderRules self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
@@ -399,6 +432,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_version_info(
     List<VersionInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_wait_reason(
+    List<WaitReason> self,
     SseSerializer serializer,
   );
 
@@ -452,6 +491,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_version_info(VersionInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_wait_reason(WaitReason self, SseSerializer serializer);
 }
 
 // Section: wire_class

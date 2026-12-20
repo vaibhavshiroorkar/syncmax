@@ -260,8 +260,12 @@ one more peer.
   handshake so old and new versions interoperate.
 - **Transfer**: many chunks in flight over QUIC streams, multi-source pulls when
   several peers have the data, resumable at chunk granularity.
-- **Rules the user sets**: Wi-Fi only, not on metered networks, only while
-  charging, bandwidth caps. Defaults on phones: Wi-Fi only for big transfers.
+- **Rules the user sets**: per folder and device, not on mobile data, not on
+  metered networks, only while charging (V, D29: an unmet rule holds the
+  folder's pause gate, so it waits as a paused folder does and resumes on its
+  own). Defaults: a phone waits for Wi-Fi for the whole folder; a PC has no
+  rule on. Planned: bandwidth caps and LAN-only (app settings G6, 0.4), and
+  small changes allowed on mobile data.
 
 ## Platforms
 

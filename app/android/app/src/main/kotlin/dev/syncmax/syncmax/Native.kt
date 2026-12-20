@@ -26,6 +26,11 @@ object Native {
     /** One background sync of the home at `home`; a one-line report, or
      *  "error: ..." (Rust never throws across JNI). Blocks: call it off the
      *  main thread. */
+    /** What the phone is on now, for the folders' rules (D29); bits as in
+     *  [Conditions]. Opens the home if nothing has yet. */
+    @JvmStatic
+    external fun setConditions(home: String, bits: Int)
+
     @JvmStatic
     external fun syncOnce(home: String, budgetSecs: Int, connectSecs: Int): String
 }

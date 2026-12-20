@@ -47,7 +47,12 @@ void main() {
   ) async {
     final c = await home(tester, phone: true);
     await tapKey(tester, 'settings-Camera');
+    // Below Auto sync and Network and power on a phone's screen.
+    await tester.ensureVisible(find.text('Receive only'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Receive only'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Keep files deleted elsewhere'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Keep files deleted elsewhere'));
     await tester.pumpAndSettle();
@@ -248,5 +253,72 @@ void main() {
     await tapKey(tester, 'ignore-add');
     expect(find.textContaining('is not valid'), findsOneWidget);
     expect(c.folders.first.ignorePatterns, ['*.tmp']);
+  });
+
+  testWidgets('a phone has three network and power rules; Wi-Fi is on', (
+    tester,
+  ) async {
+    final c = await home(tester, phone: true);
+    await tapKey(tester, 'settings-Camera');
+    await tester.ensureVisible(find.byKey(const Key('network-section')));
+    expect(find.text('Network and power'), findsOneWidget);
+    final wifi = tester.widget<SwitchListTile>(
+      find.byKey(const Key('rule-mobile-Camera')),
+    );
+    expect(wifi.value, isTrue, reason: "a phone's default");
+    expect(find.byKey(const Key('rule-metered-Camera')), findsOneWidget);
+    rust(c).waitAfterRules = [WaitReason.wifi, WaitReason.charging];
+    await tapKey(tester, 'rule-charging-Camera');
+    expect(rust(c).calls, ['rules Camera true false true']);
+    // The card says why the folder waits, and the sheet offers Sync now.
+    expect(shows('Waiting for Wi-Fi and charging'), isTrue);
+    expect(find.textContaining('resumes on its own once'), findsOneWidget);
+    expect(find.byKey(const Key('sync-once-Camera')), findsOneWidget);
+    // Notes needs only Wi-Fi, so the job waits for Wi-Fi, not charging.
+    expect(
+      (c.host as FakeHost).calls.last,
+      'schedule {noMobileData: true, noMetered: false, onlyCharging: false}',
+    );
+  });
+
+  testWidgets('Sync now on a waiting folder runs once and waits again', (
+    tester,
+  ) async {
+    final c = await home(tester);
+    rust(c).shown = [
+      withSettings(
+        c.folders.first,
+        rules: const FolderRules(
+          noMobileData: false,
+          noMetered: true,
+          onlyCharging: false,
+        ),
+        waiting: [WaitReason.unmetered],
+      ),
+      ...c.folders.skip(1),
+    ];
+    await c.refresh();
+    await tester.pumpAndSettle();
+    expect(shows('Waiting for an unmetered network'), isTrue);
+    await tapKey(tester, 'settings-Documents');
+    await tapKey(tester, 'sync-once-Documents');
+    expect(rust(c).calls, ['sync now Documents']);
+    expect(find.text('Synced in 3 s. The folder waits again.'), findsOneWidget);
+  });
+
+  testWidgets('a PC shows the metered and charging rules, off by default', (
+    tester,
+  ) async {
+    final c = await home(tester);
+    await tapKey(tester, 'settings-Documents');
+    await tester.ensureVisible(find.byKey(const Key('network-section')));
+    expect(find.byKey(const Key('rule-mobile-Documents')), findsNothing);
+    for (final k in ['rule-metered-Documents', 'rule-charging-Documents']) {
+      expect(tester.widget<SwitchListTile>(find.byKey(Key(k))).value, isFalse);
+    }
+    expect(find.textContaining('Windows marks the connection'), findsOneWidget);
+    await tapKey(tester, 'rule-metered-Documents');
+    expect(rust(c).calls, ['rules Documents false true false']);
+    expect(c.folders.first.rules.noMetered, isTrue);
   });
 }

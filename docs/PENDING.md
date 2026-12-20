@@ -82,6 +82,20 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     sheet shows the error and keeps the old list. Quit and start the
     app: the list is still there.
 
+12. **Network and power rules on Windows (D29, U), about 3 minutes**,
+    once the branch is merged, on a laptop if one is at hand: in a
+    folder's Settings, Network and power shows "Not on metered
+    connections" and "Only while charging", both off. Turn on "Not on
+    metered connections", then in Windows Settings, Network, Wi-Fi,
+    your network's properties, set "Metered connection" on: within
+    about 5 s the card says "Waiting for an unmetered network" and a
+    file saved in the folder does not reach the phone. Sync now in the
+    sheet sends it once. Set the network back to unmetered: the folder
+    resumes on its own and the card says Up to date. On a laptop, turn
+    on "Only while charging" and unplug it: "Waiting for charging";
+    plug it in again: it resumes. Quit and start the app: the switches
+    are as you left them.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -212,7 +226,29 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         skipping it; prune it there too if big trees show up.
       - A synced include file of shared patterns, if people ask (D28).
 - [ ] 4. Network and power rules, history settings, folder
-      management, in the order the user picks.
+      management, in the order the user picks (network and power
+      first, then folder management and history settings).
+  - [x] 4a. Network and power rules (D29, 2026-12-20). Per folder and
+        device: not on mobile data, not on metered connections, only
+        while charging; a phone waits for Wi-Fi by default. An unmet
+        rule holds the D25 gate, the card says why, and the folder
+        resumes on its own. Windows reads WinRT (`windows` crate,
+        already built for iroh); Android pushes the state from Kotlin
+        over JNI; WorkManager constraints follow the rules every live
+        folder shares; `syncmax folder rules`. V: 3 app tests in
+        `crates/app/tests/rules.rs` (a rule broken mid-fetch leaves no
+        partial file; with the rule check removed from the gate, 2 of
+        them fail), 5 unit tests in `crates/daemon/src/rules.rs`, the
+        widget tests, screenshots, and the Android 14 emulator
+        (`app/e2e/rules.sh`: charger and Wi-Fi flipped with `adb`, the
+        folder waited and resumed; the job constraints matched). See item 12 for the Windows
+        hand check.
+        Follow-ups (suggestions, not started):
+        - Small changes on mobile data (a size threshold, the plan's
+          "Wi-Fi only for big transfers"); needs per-file gating in the
+          engine.
+        - WinRT change events instead of the 5 s poll on Windows.
+        - Hide "Only while charging" on a PC with no battery.
 
 ## App settings (planned 2026-12-19, not started)
 

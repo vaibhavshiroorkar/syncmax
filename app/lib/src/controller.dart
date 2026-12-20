@@ -28,7 +28,7 @@ class AppController extends ChangeNotifier {
     if (!isSetUp) return;
     device = await app.device();
     // Idempotent: keeps an already scheduled job (Android).
-    await host.scheduleBackgroundSync();
+    await _schedule();
     await start();
   }
 
@@ -37,7 +37,7 @@ class AppController extends ChangeNotifier {
       name: name,
       port: host.isPhone ? null : defaultPort(),
     );
-    await host.scheduleBackgroundSync();
+    await _schedule();
     await start();
   }
 
@@ -74,15 +74,34 @@ class AppController extends ChangeNotifier {
   Future<void> setPaused(FolderInfo f, bool paused) async {
     await app.setPaused(folderId: f.id, paused: paused);
     await refresh();
+    await _schedule();
   }
 
   /// Pause every folder, or resume them all if every one is paused.
   Future<void> togglePauseAll() => _guard(() async {
     await app.setAllPaused(paused: !allPaused);
     await refresh();
+    await _schedule();
   });
 
-  /// One sync of a paused folder; it stays paused. Throws what Rust says.
+  /// Set when folder [f] syncs on this device (D29). The background job
+  /// follows: it waits for what every live folder needs.
+  Future<void> setRules(FolderInfo f, FolderRules rules) async {
+    await app.setRules(folderId: f.id, rules: rules);
+    await refresh();
+    await _schedule();
+  }
+
+  /// One background sync job now (Android), with the job's constraints.
+  Future<void> syncInBackground() async =>
+      host.syncNowInBackground(await app.backgroundRules());
+
+  /// (Re)schedule the periodic job with constraints from the rules.
+  Future<void> _schedule() async =>
+      host.scheduleBackgroundSync(await app.backgroundRules());
+
+  /// One sync of a paused or waiting folder; it stays paused or waiting.
+  /// Throws what Rust says.
   Future<SyncResult> syncFolderNow(FolderInfo f) async {
     try {
       return await app.syncFolderNow(
@@ -129,17 +148,22 @@ class AppController extends ChangeNotifier {
   }
 }
 
-/// How long a "sync now" on a paused folder may take, and how long it
+/// How long a "sync now" on a paused or waiting folder may take, and how long it
 /// waits for a paired device to answer.
 const syncNowBudgetSecs = 30 * 60;
 const syncNowConnectSecs = 20;
 
 /// One line that says how a folder stands. "Paused" means only the user's
-/// pause (D25); the mass-change guard says "Waiting for approval".
+/// pause (D25); the mass-change guard says "Waiting for approval", and a
+/// network or power rule "Waiting for Wi-Fi" (D29).
 String folderState(FolderInfo f) {
   if (f.stopped != null) return 'Stopped: ${f.stopped}';
   if (f.paused) {
     return f.syncingOnce ? 'Syncing once, then paused' : 'Paused';
+  }
+  final wait = waitText(f.waiting);
+  if (wait != null) {
+    return f.syncingOnce ? 'Syncing once, then waiting' : wait;
   }
   if (f.peers.isEmpty) return 'Not shared yet';
   final away = f.peers.where((p) => !p.connected).map((p) => p.name).toList();
@@ -153,6 +177,23 @@ String folderState(FolderInfo f) {
   if (away.isNotEmpty) return 'Waiting for ${away.join(', ')}';
   if (f.idle && f.peers.every((p) => p.caughtUp)) return 'Up to date';
   return 'Syncing';
+}
+
+/// Why a folder waits for its network and power rules, or null if it does
+/// not: `Waiting for Wi-Fi and charging`.
+String? waitText(List<WaitReason> w) {
+  if (w.isEmpty) return null;
+  if (w.contains(WaitReason.checking)) return 'Checking network and power';
+  final parts = [
+    for (final r in w)
+      switch (r) {
+        WaitReason.wifi => 'Wi-Fi',
+        WaitReason.unmetered => 'an unmetered network',
+        WaitReason.charging => 'charging',
+        WaitReason.checking => '',
+      },
+  ];
+  return 'Waiting for ${parts.join(' and ')}';
 }
 
 /// An error as a sentence for the user: a refusal from Rust carries one

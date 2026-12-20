@@ -12,6 +12,7 @@ pub mod folder;
 pub mod opener;
 pub mod pairing;
 pub mod places;
+pub mod rules;
 pub mod status;
 
 use std::net::SocketAddr;
@@ -93,6 +94,7 @@ pub fn folder_add(
         name,
         path: location.to_path_buf(),
         paused: false,
+        rules: None,
     };
     cfg.folders.push(fc.clone());
     folder::create(&daemon::spec(
@@ -113,6 +115,20 @@ pub fn folder_set_paused(home: &Home, name: Option<&str>, paused: bool) -> Resul
     let mut cfg = home.load()?;
     let i = folder_index(&cfg, name)?;
     cfg.folders[i].paused = paused;
+    home.save(&cfg)?;
+    Ok(cfg.folders[i].clone())
+}
+
+/// Set a folder's network and power rules on this device (D29) while
+/// the daemon is stopped.
+pub fn folder_set_rules(
+    home: &Home,
+    name: Option<&str>,
+    rules: rules::Rules,
+) -> Result<FolderConf> {
+    let mut cfg = home.load()?;
+    let i = folder_index(&cfg, name)?;
+    cfg.folders[i].rules = Some(rules);
     home.save(&cfg)?;
     Ok(cfg.folders[i].clone())
 }
@@ -156,7 +172,7 @@ fn open_at(
 }
 
 /// The folder a command names; with one folder the name may be left out.
-fn folder_index(cfg: &Config, name: Option<&str>) -> Result<usize> {
+pub fn folder_index(cfg: &Config, name: Option<&str>) -> Result<usize> {
     match name {
         Some(n) => cfg.folders.iter().position(|f| f.name == n),
         None if cfg.folders.len() == 1 => Some(0),

@@ -111,3 +111,29 @@ pub extern "system" fn Java_dev_syncmax_syncmax_Native_syncOnce<'a>(
         }
     }
 }
+
+/// `Native.setConditions(home: String, bits: Int)`: what the phone is on
+/// now (D29), packed by `Conditions.kt`: 1 mobile data, 2 metered, 4 on
+/// battery. Kotlin calls it on every change, in the app and in a job.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_syncmax_syncmax_Native_setConditions<'a>(
+    mut env: JNIEnv<'a>,
+    _class: JClass<'a>,
+    home: JString<'a>,
+    bits: jint,
+) {
+    let home = match env.get_string(&home) {
+        Ok(h) => String::from(h),
+        Err(e) => {
+            log(&format!("conditions: bad home argument: {e}"));
+            return;
+        }
+    };
+    let facts = syncmax_app::Facts::from_bits((bits & 0x7) as u8);
+    let set = || crate::shared::app(Path::new(&home)).map(|app| app.set_conditions(facts));
+    match std::panic::catch_unwind(set) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => log(&format!("conditions: {e}")),
+        Err(_) => log("conditions: panicked (see logcat)"),
+    }
+}

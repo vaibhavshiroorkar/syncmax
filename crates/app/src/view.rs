@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use syncmax_daemon::config::Home;
 use syncmax_daemon::folder::Gate;
+use syncmax_daemon::rules::Conditions;
 use syncmax_daemon::status::{self, FolderStatus};
 
 use crate::Result;
@@ -48,6 +49,10 @@ pub struct FolderView {
     /// Auto sync is off on this device (D25); from the config, so it shows
     /// while the daemon is stopped too.
     pub paused: bool,
+    /// Network and power rules on this device (D29), from the config.
+    pub rules: syncmax_daemon::rules::Rules,
+    /// What the rules wait for now; empty when the folder may sync.
+    pub waiting: Vec<syncmax_daemon::rules::Wait>,
     pub direction: crate::Direction,
     pub not_applied: u64,
     pub not_sent: u64,
@@ -66,7 +71,11 @@ pub struct FolderView {
 }
 
 /// `gates` are the running daemon's (empty while it is stopped).
-pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result<Vec<FolderView>> {
+pub(crate) fn folders(
+    home: &Home,
+    gates: &HashMap<String, Arc<Gate>>,
+    conditions: &Conditions,
+) -> Result<Vec<FolderView>> {
     let cfg = home.load()?;
     let mut by_id: HashMap<String, FolderStatus> = status::read_all(&home.status_dir())?
         .into_iter()
@@ -127,6 +136,8 @@ pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result
                 conflicts: s.as_ref().map_or(0, |s| s.conflicts),
                 peers,
                 paused: f.paused,
+                rules: f.rules(),
+                waiting: conditions.waits(f.rules()),
                 syncing_once: gates.get(&f.id).is_some_and(|g| g.syncing_once()),
                 last_frame_at: s.as_ref().map_or(0, |s| s.last_frame_at),
             })

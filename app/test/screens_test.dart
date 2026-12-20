@@ -120,6 +120,23 @@ final screens = <String, Screen>{
   ),
   // The PC's add-folder sheet with Documents/Syncmax (D26).
   'add-folder': (c, phone) => HomePage(c: c),
+  // The settings sheet scrolled to network and power rules, with the
+  // folder waiting for one of them (D29).
+  'settings-network': (c, phone) => HomePage(
+    c: c
+      ..folders = [
+        withSettings(
+          c.folders.first,
+          rules: FolderRules(
+            noMobileData: phone,
+            noMetered: !phone,
+            onlyCharging: false,
+          ),
+          waiting: [phone ? WaitReason.wifi : WaitReason.unmetered],
+        ),
+        ...c.folders.skip(1),
+      ],
+  ),
   'settings-paused': (c, phone) => HomePage(
     c: c..folders = [withPaused(c.folders.first, true), ...c.folders.skip(1)],
   ),
@@ -133,6 +150,7 @@ String? _tapAfter(String screen, AppController c) => switch (screen) {
   'settings-backup' ||
   'settings-send' ||
   'settings-ignore' ||
+  'settings-network' ||
   'settings-paused' => 'settings-${c.folders.first.id}',
   _ => null,
 };
@@ -181,6 +199,11 @@ void main() {
           }
           if (entry.key == 'settings-ignore') {
             await tester.ensureVisible(find.byKey(const Key('ignore-section')));
+          }
+          if (entry.key == 'settings-network') {
+            await tester.ensureVisible(
+              find.byKey(const Key('network-section')),
+            );
           }
           await tester.pump(const Duration(milliseconds: 300));
           expect(tester.takeException(), isNull);

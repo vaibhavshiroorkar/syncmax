@@ -6,9 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use syncmax_chunker::ChunkKey;
@@ -22,6 +22,7 @@ use syncmax_types::{DeviceId, FolderId, Mtime};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::opener::Opener;
+use crate::rules::{Conditions, Rules};
 use crate::status;
 use crate::{Error, Result};
 
@@ -65,34 +66,61 @@ pub enum Ev {
 }
 
 /// Whether a folder may sync now (D25). The folder's thread, its dial
-/// loops, the accept loop and its cloud threads all read it, so a pause
-/// stops every way in and out within one tick.
+/// loops, the accept loop and its cloud threads all read it, so a pause,
+/// or a network or power rule that stops being met (D29), stops every way
+/// in and out within one tick.
 #[derive(Debug, Default)]
 pub struct Gate {
     /// The user's setting: auto sync is off.
     paused: AtomicBool,
-    /// "Sync now" runs on a paused folder; open while any is running.
+    /// The folder's network and power rules on this device (D29).
+    rules: Mutex<Rules>,
+    /// What the device is on now, shared by every gate.
+    conditions: Arc<Conditions>,
+    /// "Sync now" runs on a paused or waiting folder; open while any is
+    /// running.
     once: AtomicUsize,
 }
 
 impl Gate {
-    pub fn new(paused: bool) -> Self {
+    pub fn new(paused: bool, rules: Rules, conditions: Arc<Conditions>) -> Self {
         Self {
             paused: AtomicBool::new(paused),
+            rules: Mutex::new(rules),
+            conditions,
             once: AtomicUsize::new(0),
         }
     }
 
     /// Nothing may go in or out now.
     pub fn held(&self) -> bool {
-        self.paused.load(Ordering::SeqCst) && self.once.load(Ordering::SeqCst) == 0
+        self.once.load(Ordering::SeqCst) == 0
+            && (self.paused.load(Ordering::SeqCst) || self.conditions.blocks(self.rules()))
     }
 
     pub fn set_paused(&self, paused: bool) {
         self.paused.store(paused, Ordering::SeqCst);
     }
 
-    /// Open a paused folder for one sync; [`Gate::end_once`] closes it.
+    pub fn set_rules(&self, rules: Rules) {
+        *self.rules.lock().expect("gate rules lock") = rules;
+    }
+
+    fn rules(&self) -> Rules {
+        *self.rules.lock().expect("gate rules lock")
+    }
+
+    /// Why the gate is held, for a closed link's reason.
+    fn why(&self) -> &'static str {
+        if self.paused.load(Ordering::SeqCst) {
+            "paused"
+        } else {
+            "waiting for its network and power rules"
+        }
+    }
+
+    /// Open a paused or waiting folder for one sync; [`Gate::end_once`]
+    /// closes it.
     pub fn begin_once(&self) {
         self.once.fetch_add(1, Ordering::SeqCst);
     }
@@ -247,7 +275,7 @@ impl Worker {
                 if self.held {
                     // Refused like a closed connection; the dialer retries.
                     if let Some(c) = closer {
-                        c.close("paused");
+                        c.close(self.gate.why());
                     }
                     return Ok(false);
                 }
@@ -292,10 +320,11 @@ impl Worker {
         Ok(false)
     }
 
-    /// Act on a change of the gate. A pause drops every link as a network
-    /// loss does: the engine is between calls here, so no apply is cut
-    /// short, and a half-fetched file stays a temp file (rules 1 and 2).
-    /// A resume scans at once for what changed meanwhile.
+    /// Act on a change of the gate. A pause, or a rule that stops being
+    /// met (D29), drops every link as a network loss does: the engine is
+    /// between calls here, so no apply is cut short, and a half-fetched
+    /// file stays a temp file (rules 1 and 2). A resume scans at once for
+    /// what changed meanwhile.
     fn follow_gate(&mut self) {
         let held = self.gate.held();
         if held == self.held {
@@ -304,8 +333,9 @@ impl Worker {
         self.held = held;
         if held {
             let peers: Vec<DeviceId> = self.peers.keys().copied().collect();
+            let why = self.gate.why();
             for p in peers {
-                self.drop_peer(p, "paused");
+                self.drop_peer(p, why);
             }
         } else {
             self.dirty = Some(Instant::now() - SETTLE);

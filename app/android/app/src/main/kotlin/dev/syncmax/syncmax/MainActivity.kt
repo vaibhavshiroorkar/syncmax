@@ -19,9 +19,13 @@ class MainActivity : FlutterActivity() {
     /** The Dart call waiting for the folder picker. */
     private var pendingPick: MethodChannel.Result? = null
 
+    /** Reports network and power changes to Rust while the app lives (D29). */
+    private var conditions: AutoCloseable? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Native.load(this)
+        conditions = Conditions.watch(this, SyncJobs.home(this))
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && intent?.getBooleanExtra(SELFTEST_EXTRA, false) == true) {
             pickTree(SELFTEST_REQUEST, intent.getStringExtra(SELFTEST_START))
@@ -50,11 +54,11 @@ class MainActivity : FlutterActivity() {
                         .map { it.uri.toString() },
                 )
                 "schedulePeriodic" -> {
-                    SyncJobs.schedulePeriodic(this)
+                    SyncJobs.schedulePeriodic(this, JobRules.from(call))
                     result.success(null)
                 }
                 "syncNow" -> {
-                    SyncJobs.syncNow(this)
+                    SyncJobs.syncNow(this, JobRules.from(call))
                     result.success(null)
                 }
                 "openDocument" -> openDocument(
@@ -66,6 +70,12 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun onDestroy() {
+        conditions?.close()
+        conditions = null
+        super.onDestroy()
     }
 
     /**

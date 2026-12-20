@@ -40,9 +40,9 @@ class FakeHost implements Host {
   @override
   Future<String> deviceName() async => isPhone ? 'test-phone' : 'test-pc';
   @override
-  Future<void> scheduleBackgroundSync() async {}
+  Future<void> scheduleBackgroundSync(FolderRules rules) async {}
   @override
-  Future<void> syncNowInBackground() async {}
+  Future<void> syncNowInBackground(FolderRules rules) async {}
   @override
   Future<void> open(String location, String path, {required bool dir}) async {}
   @override

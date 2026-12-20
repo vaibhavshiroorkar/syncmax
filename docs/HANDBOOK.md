@@ -56,6 +56,13 @@ elsewhere (into history), as in git.
 `syncmax folder ignore [add|remove PATTERN | defaults on|off]` does the
 same from the CLI, with the daemon stopped.
 
+V, D29. To keep a folder off mobile data, metered networks or battery,
+open its Settings and use Network and power. A phone waits for Wi-Fi by
+default. A waiting folder says why on its card and resumes on its own;
+Sync now runs it once anyway. With the daemon stopped,
+`syncmax folder rules [RULE on|off]... [--folder NAME]` shows or sets
+`no-mobile-data`, `no-metered` and `only-charging`.
+
 ## Read in this order
 
 | Doc | What it holds |
@@ -100,7 +107,8 @@ syncmax/
   app/               Flutter app (Windows tray, Android) over crates/app; see app/README.md
     rust/            the flutter_rust_bridge crate (a workspace member); src/android/ is JNI
     android/         Kotlin: SafBridge (SAF calls), WorkManager jobs, the host channel
-    e2e/             run.sh: Windows app and Android emulator pair by QR and sync
+    e2e/             run.sh: Windows app and Android emulator pair by QR and sync;
+                     rules.sh: network and power rules on the emulator (D29)
   lab/
     syncbench/       bench harness (Python, stdlib only)
       tree.py        seeded test data, snapshots, recovery search

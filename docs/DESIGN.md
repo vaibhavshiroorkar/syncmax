@@ -229,7 +229,7 @@ sibling file):
 - A folder's settings (D25) are a bottom sheet from the card's
   Settings button (`sliders` icon), Syncmax's first tool in a sheet.
   The sheet is a list of sections, a `titleSmall` heading each; Auto
-  sync comes first, then Direction, then Ignored files. Material's modal sheet
+  sync comes first, then Network and power, Direction, Ignored files. Material's modal sheet
   stops at 640 px wide on a PC. It stands in for the family's floating
   card (A, no side-by-side comparison).
 - A choice of two or three is a segmented control (`ChoiceTrack` in
@@ -248,6 +248,14 @@ sibling file):
   `bodySmall` line explains the syntax with examples, and another
   counts what the last scan left out. Patterns use the theme's body
   text, not a monospace face: none ships with the app.
+- V, D29 widget tests. Network and power is a `bodySmall` line, then
+  one switch per rule with what it waits for as its subtitle: three on
+  a phone, two on a PC ("Not on mobile data" only if set). A folder
+  waiting for a rule shows the `clock` icon and "Waiting for Wi-Fi"
+  (or "an unmetered network", "charging", joined with "and") on its
+  card, as other waits do, and the sheet's Auto sync section offers
+  Sync now, as for a paused folder. Before the OS answers, the card
+  says "Checking network and power".
 - A paused folder shows the `pause` icon and "Paused" on its card, and
   Resume (`play` icon) as its first button. "Paused" is kept for the
   user's pause alone. Pause all sits in the app bar: a labeled button

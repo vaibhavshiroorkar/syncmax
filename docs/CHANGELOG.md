@@ -4,6 +4,18 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Network and power rules per folder (D29, folder options step 4, first
+  part). A folder's Settings has Network and power: "Not on mobile
+  data" (phone), "Not on metered connections" and "Only while
+  charging". Each device keeps its own rules. A phone waits for Wi-Fi
+  by default, folders made before this update included; a PC has every
+  rule off. A folder whose rule is unmet waits as a paused folder does,
+  its card says why ("Waiting for Wi-Fi", "Waiting for charging"), and
+  it resumes on its own. Sync now runs one sync anyway. On Android the
+  background job only wakes when the rules every folder shares are met.
+  `syncmax folder rules` lists and sets them. V in
+  `crates/app/tests/rules.rs`, the widget tests and the Android
+  emulator; U in the running Windows app.
 - Ignore patterns per folder (D28, folder options step 3). A folder's
   Settings has Ignored files: "Skip system files" (`.DS_Store`,
   `Thumbs.db`, `desktop.ini`, Office lock files and the like; on by

@@ -137,6 +137,7 @@ fn record(
                 name: g.folder_name.clone(),
                 path: offer.place(&g.folder_name)?,
                 paused: false,
+                rules: None,
             };
             cfg.folders.push(fc.clone());
             let i = cfg.folders.len() - 1;

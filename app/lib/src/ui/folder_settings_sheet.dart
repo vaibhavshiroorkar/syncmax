@@ -56,6 +56,7 @@ class FolderSettingsSheet extends StatelessWidget {
               ),
               const SizedBox(height: Space.l),
               _AutoSync(c: c, f: f),
+              _NetworkPower(c: c, f: f),
               _Direction(c: c, f: f),
               _Ignored(c: c, f: f),
             ],
@@ -87,7 +88,8 @@ class _Section extends StatelessWidget {
   );
 }
 
-/// Live or paused, and "Sync now" for a paused folder.
+/// Live or paused, and "Sync now" for a paused folder or one that waits
+/// for its network and power rules (D29).
 class _AutoSync extends StatefulWidget {
   const _AutoSync({required this.c, required this.f});
 
@@ -105,10 +107,18 @@ class _AutoSyncState extends State<_AutoSync> {
 
   FolderInfo get f => widget.f;
 
+  /// The folder is held: paused, or waiting for a rule.
+  bool get _held => f.paused || f.waiting.isNotEmpty;
+
   String get _explain {
     if (f.paused) {
       return 'Nothing goes in or out for this folder on this device until '
           'you resume. Sync now runs one sync and keeps it paused.';
+    }
+    final wait = waitText(f.waiting);
+    if (wait != null) {
+      return '$wait. The folder resumes on its own once its network and '
+          'power rules are met. Sync now runs one sync anyway.';
     }
     if (f.direction != SyncDirection.twoWay) {
       return widget.c.host.isPhone
@@ -139,7 +149,8 @@ class _AutoSyncState extends State<_AutoSync> {
       final r = await widget.c.syncFolderNow(f);
       _show(
         r.synced
-            ? 'Synced in ${r.seconds.round()} s. The folder stays paused.'
+            ? 'Synced in ${r.seconds.round()} s. The folder '
+                  '${f.paused ? 'stays paused' : 'waits again'}.'
             : 'Not synced: ${r.reason}.',
         failed: !r.synced,
       );
@@ -185,7 +196,7 @@ class _AutoSyncState extends State<_AutoSync> {
         ),
         const SizedBox(height: Space.s),
         Text(_explain, style: text.bodySmall),
-        if (f.paused) ...[
+        if (_held) ...[
           const SizedBox(height: Space.m),
           Align(
             alignment: Alignment.centerLeft,
@@ -204,6 +215,117 @@ class _AutoSyncState extends State<_AutoSync> {
             icon: _failed ? null : LinePaths.done,
             child: Text(_result!, key: const Key('sync-result')),
           ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Network and power rules (D29): when this device syncs the folder. A
+/// phone has all three; a PC has no mobile data, so it shows the metered
+/// and charging rules (Windows marks a hotspot or capped Wi-Fi metered).
+class _NetworkPower extends StatefulWidget {
+  const _NetworkPower({required this.c, required this.f});
+
+  final AppController c;
+  final FolderInfo f;
+
+  @override
+  State<_NetworkPower> createState() => _NetworkPowerState();
+}
+
+class _NetworkPowerState extends State<_NetworkPower> {
+  bool _busy = false;
+  String? _error;
+
+  FolderInfo get f => widget.f;
+
+  Future<void> _set(FolderRules r) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.c.setRules(f, r);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _rule(
+    String key,
+    String title,
+    String subtitle,
+    bool value,
+    FolderRules Function(bool) next,
+  ) => SwitchListTile(
+    key: Key('$key-${f.id}'),
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(subtitle),
+    value: value,
+    onChanged: _busy || f.syncingOnce ? null : (v) => _set(next(v)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = widget.c.host.isPhone;
+    final r = f.rules;
+    final text = Theme.of(context).textTheme;
+    return _Section(
+      key: const Key('network-section'),
+      title: 'Network and power',
+      children: [
+        Text(
+          'When this device syncs the folder. A folder that waits resumes on '
+          'its own. Other devices keep their own rules.',
+          style: text.bodySmall,
+        ),
+        // A PC shows this rule only if it was set (from the CLI).
+        if (phone || r.noMobileData)
+          _rule(
+            'rule-mobile',
+            'Not on mobile data',
+            'Waits for Wi-Fi or a wired network. A hotspot counts as Wi-Fi.',
+            r.noMobileData,
+            (v) => FolderRules(
+              noMobileData: v,
+              noMetered: r.noMetered,
+              onlyCharging: r.onlyCharging,
+            ),
+          ),
+        _rule(
+          'rule-metered',
+          'Not on metered connections',
+          phone
+              ? 'Also waits on Wi-Fi that is metered, such as a hotspot.'
+              : 'Waits while Windows marks the connection metered, such as '
+                    'a phone hotspot or a capped Wi-Fi.',
+          r.noMetered,
+          (v) => FolderRules(
+            noMobileData: r.noMobileData,
+            noMetered: v,
+            onlyCharging: r.onlyCharging,
+          ),
+        ),
+        _rule(
+          'rule-charging',
+          'Only while charging',
+          phone
+              ? 'Waits while the phone runs on battery.'
+              : 'Waits while a laptop runs on battery.',
+          r.onlyCharging,
+          (v) => FolderRules(
+            noMobileData: r.noMobileData,
+            noMetered: r.noMetered,
+            onlyCharging: v,
+          ),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: Space.s),
+          Note(danger: true, child: Text(_error!)),
         ],
       ],
     );

@@ -209,6 +209,39 @@ class FakeApp implements SyncmaxApp {
     ];
   }
 
+  /// What setRules answers next for the folder's waits; the fake has no
+  /// network, so a test says what the rules wait for.
+  List<WaitReason> waitAfterRules = const [];
+
+  @override
+  Future<void> setRules({
+    required String folderId,
+    required FolderRules rules,
+  }) async {
+    calls.add(
+      'rules $folderId ${rules.noMobileData} ${rules.noMetered} '
+      '${rules.onlyCharging}',
+    );
+    shown = [
+      for (final f in shown)
+        f.id == folderId
+            ? withSettings(f, rules: rules, waiting: waitAfterRules)
+            : f,
+    ];
+  }
+
+  @override
+  Future<FolderRules> backgroundRules() async {
+    final live = shown.where((f) => !f.paused && f.peers.isNotEmpty);
+    bool all(bool Function(FolderRules) need) =>
+        live.isNotEmpty && live.every((f) => need(f.rules));
+    return FolderRules(
+      noMobileData: all((r) => r.noMobileData),
+      noMetered: all((r) => r.noMetered),
+      onlyCharging: all((r) => r.onlyCharging),
+    );
+  }
+
   @override
   Future<void> pushMine({required String folderId}) async {
     calls.add('push $folderId');
@@ -367,6 +400,14 @@ class FakeHost implements Host {
   final calls = <String>[];
 
   @override
+  Future<void> scheduleBackgroundSync(FolderRules rules) async =>
+      calls.add('schedule ${jobRules(rules)}');
+
+  @override
+  Future<void> syncNowInBackground(FolderRules rules) async =>
+      calls.add('sync now ${jobRules(rules)}');
+
+  @override
   Future<DefaultParent?> defaultParent() async => parent;
 
   @override
@@ -387,6 +428,19 @@ class FakeHost implements Host {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+const noRules = FolderRules(
+  noMobileData: false,
+  noMetered: false,
+  onlyCharging: false,
+);
+
+/// A phone's rules for a new folder: wait for Wi-Fi (D29).
+const phoneRules = FolderRules(
+  noMobileData: true,
+  noMetered: false,
+  onlyCharging: false,
+);
+
 PeerInfo peer(String name, {bool connected = true, bool caughtUp = true}) =>
     PeerInfo(name: name, connected: connected, caughtUp: caughtUp);
 
@@ -398,7 +452,11 @@ FolderInfo folder(
   int conflicts = 0,
   String? lastError,
   bool paused = false,
+  FolderRules rules = noRules,
+  List<WaitReason> waiting = const [],
 }) => FolderInfo(
+  rules: rules,
+  waiting: waiting,
   id: name,
   name: name,
   location: location,
@@ -432,6 +490,8 @@ FolderInfo withPaused(FolderInfo f, bool paused) =>
 FolderInfo withSettings(
   FolderInfo f, {
   bool? paused,
+  FolderRules? rules,
+  List<WaitReason>? waiting,
   SyncDirection? direction,
   bool? keepDeleted,
   int? notSent,
@@ -441,6 +501,8 @@ FolderInfo withSettings(
   int? ignored,
   int? ignoredIncoming,
 }) => FolderInfo(
+  rules: rules ?? f.rules,
+  waiting: waiting ?? f.waiting,
   direction: direction ?? f.direction,
   keepDeleted: keepDeleted ?? f.keepDeleted,
   notSent: notSent ?? f.notSent,
@@ -489,6 +551,7 @@ AppController controller({
             'Camera',
             'Phone storage/DCIM/Camera',
             peers: [peer('DESK-PC')],
+            rules: phoneRules,
           ),
           folder(
             'Notes',
@@ -496,6 +559,7 @@ AppController controller({
             peers: [peer('DESK-PC')],
             needs: 12,
             conflicts: 2,
+            rules: phoneRules,
           ),
         ]
       : [

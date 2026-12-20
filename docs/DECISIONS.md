@@ -9,6 +9,117 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-20 D29. Network and power rules: the pause gate, fed by the OS
+
+**Question**: folder options step 4, first part (row 3b of
+[plans/folder-options.md](plans/folder-options.md)). Which rules does
+each platform offer, what are the defaults, how does a folder wait, and
+how does Syncmax read the network and power state without `unsafe`
+code?
+
+**Criteria**: a rule that stops being met leaves the folder as a crash
+or a pause would (must, never-lose-data rules 1 and 2); the folder
+resumes on its own (must); the card says why it waits (must); the
+Android background job does not wake for nothing (high); no `unsafe`
+in the workspace crates and no new heavy dependency (high); cheap to
+reverse.
+
+**Rules and platforms.** Three rules per folder, per device, saved in
+`config.json` (`FolderConf.rules`), as a pause is (D25):
+
+| Rule | Android | Windows | Waits while |
+|---|---|---|---|
+| Not on mobile data | Shown | Hidden (shown only if set from the CLI) | The connection is cellular. A hotspot counts as Wi-Fi |
+| Not on metered connections | Shown | Shown | The connection is metered: mobile data, a hotspot, a capped Wi-Fi |
+| Only while charging | Shown | Shown | No charger or AC power. On a desktop PC it is always met |
+
+On a PC "not on metered connections" is the useful network rule:
+Windows marks a phone hotspot or a capped Wi-Fi metered, and few PCs
+have a cellular modem. Laptops get "only while charging".
+
+**Defaults.** Off on a PC. On a phone, "Not on mobile data" is on: a
+folder with no saved rules gets `Rules::platform_default()`, so a
+phone waits for Wi-Fi unless the user turns it off. This follows
+ARCHITECTURE ("Wi-Fi only for big transfers") and what photo backup
+apps do (A: Google Photos and OneDrive back up on Wi-Fi only by
+default; not rechecked today). A size threshold ("small changes may use
+mobile data") would need per-file gating in the engine; it is a
+follow-up. Folders made on a phone before D29 have no saved rules, so
+they wait for Wi-Fi too after the update; their cards say so.
+
+**How a folder waits.** The D25 gate, unchanged in what it does: it is
+held when the folder is paused or a rule is unmet, and "Sync now"
+opens it once, as for a pause (the user's explicit ask; on a phone that
+may use mobile data). Every gate reads one shared `Conditions` (an
+atomic), so a change of network reaches every folder's thread, dial
+loops, accept loop and cloud threads within one tick, with no fan-out
+code. A held gate drops links between engine calls, the network-loss
+path, so a half-fetched file stays a temp file and is fetched again
+later. V, `crates/app/tests/rules.rs`, 2026-12-20: a 64 MB fetch cut by
+"only while charging" left no partial file and arrived whole once
+plugged in; a folder waiting for an unmetered network neither sent nor
+applied, survived a restart, and caught up on its own on home Wi-Fi.
+With the rule check removed from `Gate::held`, both of those tests
+fail; the third (the background job skips a waiting folder) checks the
+job's folder choice. No engine or simulator rule changed.
+
+Until the OS has answered, a folder with a rule waits ("Checking network
+and power"): a phone on mobile data must not sync a Wi-Fi-only folder
+in the moment before Android reports. A folder with no rules ignores
+the unknown state.
+
+**Reading the state.** Options, for each platform:
+
+| Option | No `unsafe` here | Weight | Metered on Windows | Notes |
+|---|---|---|---|---|
+| **(a) Windows: WinRT through the `windows` crate (chosen)** | Yes: safe wrappers | None new: 0.62 is already built for iroh's `netwatch` | Yes: `ConnectionCost` | Also `IsWwanConnectionProfile` and `PowerManager::PowerSupplyStatus` |
+| (b) Flutter plugins (`connectivity_plus`, `battery_plus`) | Yes | Two plugins | No: neither reports cost on Windows | Would not cover the CLI daemon either |
+| (c) Win32 `GetSystemPowerStatus` and Network List Manager | No: raw calls | `windows-sys` | Yes | Needs `unsafe` in the daemon |
+| **(d) Android: Kotlin platform APIs over JNI (chosen)** | Yes (Kotlin) | None | n/a | `ConnectivityManager` default-network callback, `NET_CAPABILITY_NOT_METERED`, `TRANSPORT_CELLULAR`, the sticky battery intent's `EXTRA_PLUGGED` |
+
+The Windows app and the CLI's `syncmax run` read the state every 5 s on
+a thread (`rules::follow_system`). V: `rules::tests::windows_answers`
+calls the WinRT APIs on the dev machine with no COM setup by the
+caller. A: a 5 s poll costs at most a few seconds of metered traffic
+after a switch; WinRT change events would close that gap. On Android,
+`Conditions.kt` pushes the state into Rust (`Native.setConditions`) on
+every change of the default network or the charger, from the activity
+and from each background job, so a rule that breaks mid-job makes the
+folder wait at once. Kotlin reaches the same `App` as Dart, since the
+bridge keeps one per home and process.
+
+V, Android 14 emulator (`syncmax_spike_api34`, `app/e2e/rules.sh`),
+2026-12-21: with a folder that has every rule on, `adb emu power ac
+off` made it wait for charging and `ac on` ended the wait; `svc wifi
+disable` (the emulator falls back to its cellular network) made it wait
+for Wi-Fi and `enable` ended it. Logcat shows Kotlin reporting each
+change. U: a metered Wi-Fi was not simulated on the emulator; the Rust
+tests cover that rule.
+
+**Background job.** The WorkManager constraints follow the rules every
+live, shared folder has (`App::background_rules`): all need "not
+metered" gives `UNMETERED`; all need "not on mobile data" gives a
+network request for Wi-Fi or Ethernet (Android 9 and later; before
+that `UNMETERED`, which is stricter); all need charging gives
+`setRequiresCharging`. The periodic job is re-enqueued with `UPDATE`
+when rules or pauses change. Expedited jobs (Sync now from the app
+bar, and the sync when the app leaves the screen) take only network
+constraints, so their charging rule is left to the gates. V, emulator,
+2026-12-21: `dumpsys jobscheduler` showed the periodic job with
+`charging=true` and a Wi-Fi or Ethernet network request, and the
+expedited job with the same request and no charging constraint. The gates
+decide in every case; the constraints only save wake-ups.
+
+**CLI.** `syncmax folder rules [RULE on|off]...` with the daemon
+stopped, RULE one of `no-mobile-data`, `no-metered`, `only-charging`.
+
+**Would change if**: testers want small files on mobile data (a size
+threshold, the plan's "big transfers"), the 5 s poll shows up as
+metered traffic (switch to WinRT events), or the app settings' global
+defaults for new folders (G6 and G7, 0.4) replace the platform default.
+
+---
+
 ## 2026-12-20 D28. Ignore patterns belong to one device and never delete
 
 **Question**: folder options step 3 (row 3a of

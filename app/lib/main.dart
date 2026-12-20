@@ -53,7 +53,7 @@ class _SyncmaxUiState extends State<SyncmaxUi> {
         },
         onPause: () async {
           await widget.c.stop();
-          await widget.c.host.syncNowInBackground();
+          await widget.c.syncInBackground();
         },
       );
     }

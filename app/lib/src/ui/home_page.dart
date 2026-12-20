@@ -34,7 +34,7 @@ class HomePage extends StatelessWidget {
                   key: const Key('sync-now'),
                   icon: const LineIcon(LinePaths.refresh, size: 20),
                   label: const Text('Sync now'),
-                  onPressed: c.host.syncNowInBackground,
+                  onPressed: c.syncInBackground,
                 ),
               ),
             if (c.folders.isNotEmpty) _PauseAll(c: c),
@@ -138,7 +138,9 @@ String _stateIcon(String state) {
   if (state.startsWith('Syncing')) return LinePaths.refresh;
   if (state.startsWith('Paused')) return LinePaths.pause;
   if (state.startsWith('Stopped')) return LinePaths.warning;
-  if (state.startsWith('Waiting') || state == 'Starting') {
+  if (state.startsWith('Waiting') ||
+      state.startsWith('Checking') ||
+      state == 'Starting') {
     return LinePaths.clock;
   }
   return LinePaths.folder;

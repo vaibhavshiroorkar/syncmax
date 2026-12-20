@@ -23,6 +23,7 @@ use crate::cloud;
 use crate::config::{Config, Home};
 use crate::folder::{self, Ev, Gate, Spec};
 use crate::opener::Opener;
+use crate::rules::Conditions;
 use crate::{Error, Result};
 
 /// Reconnect delays: start short, double, cap low enough that a device
@@ -55,6 +56,9 @@ pub struct RunOptions {
     /// Where to publish the folder gates; None if nobody changes them
     /// while the daemon runs (CLI).
     pub gates: Option<FolderGates>,
+    /// What the device is on now, for the folders' network and power
+    /// rules (D29). Whoever runs the daemon keeps it current.
+    pub conditions: Arc<Conditions>,
     /// Told the bound socket addresses once the node listens.
     pub ready: Option<oneshot::Sender<Vec<SocketAddr>>>,
 }
@@ -138,7 +142,8 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         let (tx, rx) = std::sync::mpsc::channel();
         let id = spec.folder;
         let name = spec.name.clone();
-        let gate = Arc::new(Gate::new(cfg.folders[i].paused));
+        let f = &cfg.folders[i];
+        let gate = Arc::new(Gate::new(f.paused, f.rules(), opts.conditions.clone()));
         let folder_gate = gate.clone();
         // The engine holds open temp files, which are not Send, so it is
         // opened on its own thread; the thread reports what to watch.
