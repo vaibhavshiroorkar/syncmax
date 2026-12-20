@@ -47,6 +47,27 @@ pub enum Direction {
     ReceiveOnly { keep_deleted: bool },
 }
 
+/// What this device leaves out of a folder (D28). Patterns use gitignore
+/// syntax; the engine compiles them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgnoreSettings {
+    /// One pattern per entry, in order: a later pattern overrides an
+    /// earlier one, as in git.
+    pub patterns: Vec<String>,
+    /// Also leave out the common system junk files.
+    pub defaults: bool,
+}
+
+impl Default for IgnoreSettings {
+    /// A new folder, or one made before D28: system junk is left out.
+    fn default() -> Self {
+        Self {
+            patterns: Vec::new(),
+            defaults: true,
+        }
+    }
+}
+
 pub struct Index {
     conn: Connection,
 }
@@ -154,6 +175,57 @@ impl Index {
         )
     }
 
+    fn setting(&self, key: &str) -> Result<Option<String>> {
+        self.conn
+            .query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| {
+                r.get(0)
+            })
+            .optional()
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
+    pub fn ignore_settings(&self) -> Result<IgnoreSettings> {
+        let mut s = IgnoreSettings::default();
+        if let Some(text) = self.setting("ignore_patterns")? {
+            s.patterns = text.lines().map(str::to_string).collect();
+        }
+        if let Some(on) = self.setting("ignore_defaults")? {
+            s.defaults = on == "1";
+        }
+        Ok(s)
+    }
+
+    /// Patterns cannot hold a line break: the engine refuses one before
+    /// they get here.
+    pub fn set_ignore_settings(&self, s: &IgnoreSettings) -> Result<()> {
+        self.set_setting("ignore_patterns", &s.patterns.join("\n"))?;
+        self.set_setting("ignore_defaults", if s.defaults { "1" } else { "0" })
+    }
+
+    /// The ignore settings of a stopped folder, read without changing the
+    /// file. An index no D28 build opened yet has no settings table: it
+    /// has the defaults.
+    pub fn ignore_settings_at(path: &Path) -> Result<IgnoreSettings> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let has_table: bool = conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
+            [],
+            |r| r.get(0),
+        )?;
+        if !has_table {
+            return Ok(IgnoreSettings::default());
+        }
+        Self { conn }.ignore_settings()
+    }
+
     /// Read settings even when the daemon has stopped. Older indexes
     /// have no direction key and need no migration for this query.
     pub fn direction_status(path: &Path) -> Result<(Direction, u64, u64)> {
@@ -228,5 +300,29 @@ mod tests {
         assert_eq!(ix.private_count().unwrap(), 0);
         assert_eq!(ix.held_count().unwrap(), 0);
         ix.migrate().unwrap();
+    }
+
+    #[test]
+    fn ignore_settings_default_to_junk_only_and_round_trip() {
+        let ix = Index::open_memory("ignore-settings-test").unwrap();
+        assert_eq!(ix.ignore_settings().unwrap(), IgnoreSettings::default());
+        let s = IgnoreSettings {
+            patterns: vec!["node_modules/".into(), "*.tmp".into(), "123".into()],
+            defaults: false,
+        };
+        ix.set_ignore_settings(&s).unwrap();
+        assert_eq!(ix.ignore_settings().unwrap(), s);
+    }
+
+    #[test]
+    fn a_stopped_index_without_a_settings_table_reads_the_defaults() {
+        let tmp = std::env::temp_dir().join(format!("syncmax-ix-{}.db", std::process::id()));
+        let conn = Connection::open(&tmp).unwrap();
+        conn.execute_batch("CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)")
+            .unwrap();
+        drop(conn);
+        let s = Index::ignore_settings_at(&tmp).unwrap();
+        std::fs::remove_file(&tmp).unwrap();
+        assert_eq!(s, IgnoreSettings::default());
     }
 }

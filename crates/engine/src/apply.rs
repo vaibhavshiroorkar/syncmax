@@ -133,6 +133,10 @@ impl<F: Fs> Engine<F> {
             if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted {
                 continue;
             }
+            if self.ignores.is_ignored(&path) {
+                self.ix.hold_ignored_need(need.id)?;
+                continue;
+            }
             if !need.entry.deleted
                 && self.cfg.windows_names
                 && let Some(why) = self.windows_problem(&path)?

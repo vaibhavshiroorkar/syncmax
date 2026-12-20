@@ -310,3 +310,45 @@ fn direction_cloud_never_publishes_private_edits() {
     assert!(w.settle(false));
     assert_eq!(w.devices[0].fs.user_files()["private"], b"secret");
 }
+
+#[test]
+fn ignore_cloud_never_carries_ignored_paths_until_they_stop_being_ignored() {
+    use syncmax_engine::IgnoreSettings;
+    let set = |w: &mut World, d: usize, patterns: &[&str]| {
+        let s = IgnoreSettings {
+            patterns: patterns.iter().map(|p| p.to_string()).collect(),
+            defaults: false,
+        };
+        assert_eq!(w.set_ignores(d, s), Some(true));
+    };
+    let mut w = world(&[false, false], HOUR);
+    set(&mut w, 0, &["*.tmp"]);
+    w.write(0, "scratch.tmp", b"stays on d0");
+    w.write(0, "notes", b"shared");
+    w.write(1, "theirs.tmp", b"stays on d1 for now");
+    assert!(w.settle(false));
+    assert!(w.engine(1).index().get_file("scratch.tmp").unwrap().is_none());
+    assert_eq!(w.devices[1].fs.user_files()["notes"], b"shared");
+    assert!(!w.devices[0].fs.user_files().contains_key("theirs.tmp"));
+    assert!(syncmax_sim::check::never_destroy(&w).is_empty());
+    set(&mut w, 0, &[]);
+    assert!(w.settle(false));
+    assert_eq!(w.devices[0].fs.user_files(), w.devices[1].fs.user_files());
+    assert_eq!(w.devices[0].fs.user_files().len(), 3);
+}
+
+#[test]
+fn ignore_changes_with_a_cloud_converge() {
+    for (mode, range) in [(CloudMode::Alone, 0..6), (CloudMode::Mixed, 0..6)] {
+        let p = Params {
+            cloud: mode,
+            gc_devices: 2,
+            ignore_ops: true,
+            ..Params::default()
+        };
+        for seed in range {
+            let r = run_seed(seed, &p);
+            assert!(r.problems.is_empty(), "{mode:?} seed {seed}: {:#?}", r.problems);
+        }
+    }
+}

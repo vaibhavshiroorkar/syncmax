@@ -32,6 +32,12 @@ pub struct FolderStatus {
     pub not_applied: u64,
     #[serde(default)]
     pub not_sent: u64,
+    /// Items the last scan left out (D28). Absent in files from before 0.3.
+    #[serde(default)]
+    pub ignored: u64,
+    /// Changes from other devices to ignored paths, not applied.
+    #[serde(default)]
+    pub ignored_incoming: u64,
     pub in_flight: usize,
     /// Nothing to send, apply or fetch.
     pub idle: bool,
@@ -89,6 +95,8 @@ pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
         needs: s.needs,
         not_applied: s.not_applied,
         not_sent: s.not_sent,
+        ignored: s.ignored,
+        ignored_incoming: s.ignored_incoming,
         in_flight: s.in_flight,
         idle: s.idle,
         state_hash: hex(&s.state_hash),

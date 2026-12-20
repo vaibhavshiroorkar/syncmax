@@ -124,6 +124,32 @@ pub trait Fs {
 
     /// Every regular file under the root, `.syncmax/` excluded, in any order.
     fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()>;
+    /// [`Fs::walk`] without the directories `skip` says true for, nor
+    /// anything in them (ignored directories, D28). `skip` sees a
+    /// directory before anything inside it. This default walks everything
+    /// and drops what is inside a skipped directory; a file system that
+    /// can list one directory at a time skips it without listing it.
+    fn walk_except(
+        &self,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
+        let mut skipped: std::collections::HashMap<String, bool> = Default::default();
+        self.walk(&mut |m| {
+            let inside_skipped = m.path.match_indices('/').any(|(i, _)| {
+                let dir = &m.path[..i];
+                if let Some(s) = skipped.get(dir) {
+                    return *s;
+                }
+                let s = skip(dir);
+                skipped.insert(dir.to_string(), s);
+                s
+            });
+            if !inside_skipped {
+                visit(m);
+            }
+        })
+    }
     fn stat(&self, path: &str) -> io::Result<Option<FileMeta>>;
     fn open_read(&self, path: &str) -> io::Result<Box<dyn ReadSeek>>;
 
@@ -198,6 +224,13 @@ impl<T: Fs + ?Sized> Fs for Box<T> {
     }
     fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
         (**self).walk(visit)
+    }
+    fn walk_except(
+        &self,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
+        (**self).walk_except(skip, visit)
     }
     fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {
         (**self).stat(path)

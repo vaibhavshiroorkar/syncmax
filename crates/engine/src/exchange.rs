@@ -215,7 +215,12 @@ impl<F: Fs> Engine<F> {
                     continue;
                 }
                 let (list, delta) = resolve_list(ix, w, &e)?;
-                ix.put_need(&peer, &e, delta.as_ref(), list.as_deref())?;
+                let id = ix.put_need(&peer, &e, delta.as_ref(), list.as_deref())?;
+                // Kept, so the version is here if the path stops being
+                // ignored; held, so it is neither fetched nor applied (D28).
+                if self.ignores.is_ignored(&e.path) {
+                    ix.hold_ignored_need(id)?;
+                }
             }
             ix.set_peer_progress(&peer, index_id, b.upto)?;
             Ok(())

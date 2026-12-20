@@ -17,6 +17,7 @@ pub const CHECKS: &[(&str, Check)] = &[
     ("temp then move into new folders", temp_then_move),
     ("a move never replaces", never_replaces),
     ("walk sees user files only", walk_user_only),
+    ("walk skips ignored directories", walk_except),
     ("move to history and back", history_round_trip),
     ("rename in the same folder", same_folder_rename),
     ("mtime round trips to the millisecond, where kept", mtime),
@@ -126,6 +127,24 @@ fn walk_user_only(fs: &dyn Fs) -> Result<(), String> {
     let seen = walk(fs)?;
     let want = vec![("a/b/c.txt".to_string(), 11), ("keep.txt".to_string(), 8)];
     ensure(seen == want, &format!("walk saw {seen:?}"))
+}
+
+/// The folder holds `a/b/c.txt` and `keep.txt` here (see
+/// [`walk_user_only`]). Skipping `a` hides everything under it, and the
+/// walk asks about `a` before anything inside it.
+fn walk_except(fs: &dyn Fs) -> Result<(), String> {
+    let mut asked = Vec::new();
+    let mut seen = Vec::new();
+    fs.walk_except(
+        &mut |dir| {
+            asked.push(dir.to_string());
+            dir == "a"
+        },
+        &mut |m| seen.push(m.path),
+    )
+    .map_err(io("walk"))?;
+    ensure(seen == ["keep.txt"], &format!("walk saw {seen:?}"))?;
+    ensure(asked == ["a"], &format!("walk asked about {asked:?}"))
 }
 
 fn history_round_trip(fs: &dyn Fs) -> Result<(), String> {

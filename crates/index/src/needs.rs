@@ -106,9 +106,12 @@ impl Index {
         rows.collect()
     }
 
+    /// Needs not held for an ignored path: those the direction decides.
     pub fn need_count(&self) -> Result<u64> {
         self.conn()
-            .query_row("SELECT COUNT(*) FROM needs", [], |r| r.get(0))
+            .query_row("SELECT COUNT(*) FROM needs WHERE held != 2", [], |r| {
+                r.get(0)
+            })
     }
 
     /// Needs the sync direction holds back (D27): not applied until the
@@ -125,6 +128,31 @@ impl Index {
             .prepare_cached("UPDATE needs SET held = 1 WHERE id = ?1")?
             .execute([id])?;
         Ok(())
+    }
+
+    /// Hold back a need because its path is ignored here (D28). Kept apart
+    /// from the direction's holds (`held = 2`): a direction change does not
+    /// release it, and it does not count as skipped by the direction.
+    pub fn hold_ignored_need(&self, id: i64) -> Result<()> {
+        self.conn()
+            .prepare_cached("UPDATE needs SET held = 2 WHERE id = ?1")?
+            .execute([id])?;
+        Ok(())
+    }
+
+    /// Release every need held for an ignored path, to decide again.
+    pub fn clear_ignored_holds(&self) -> Result<()> {
+        self.conn()
+            .execute("UPDATE needs SET held = 0 WHERE held = 2", [])?;
+        Ok(())
+    }
+
+    /// Changes from other devices to paths ignored here.
+    pub fn ignored_need_count(&self) -> Result<u64> {
+        self.conn()
+            .query_row("SELECT COUNT(*) FROM needs WHERE held = 2", [], |r| {
+                r.get(0)
+            })
     }
 
     /// Decide the need at `path` again at the next apply.

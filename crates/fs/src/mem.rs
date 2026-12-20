@@ -21,6 +21,19 @@ use crate::{FileMeta, Fs, MARKER, ReadSeek, TMP_DIR, TempFile, is_owned, refuse}
 pub enum Violation {
     RemovedUserPath(String),
     RenamedUnsynced { from: String, to: String },
+    /// The engine moved, replaced or re-timed a path the device ignores.
+    TouchedIgnored(String),
+}
+
+/// Paths the engine must leave alone (the device's ignored paths), set by
+/// the simulator. Shared by every clone of one [`MemFs`].
+#[derive(Clone)]
+struct Protect(Rc<dyn Fn(&str) -> bool>);
+
+impl std::fmt::Debug for Protect {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Protect")
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -40,6 +53,7 @@ struct State {
     crashed: bool,
     next_tmp: u64,
     violations: Vec<Violation>,
+    protect: Option<Protect>,
 }
 
 #[derive(Clone, Default)]
@@ -65,11 +79,25 @@ impl State {
         }
         Ok(())
     }
+
+    /// Record a change to a protected user path.
+    fn audit(&mut self, path: &str) {
+        let hit = !path.starts_with(".syncmax/") && self.protect.as_ref().is_some_and(|p| (p.0)(path));
+        if hit {
+            self.violations.push(Violation::TouchedIgnored(path.to_string()));
+        }
+    }
 }
 
 impl MemFs {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// From now on, an engine call that moves, replaces or re-times a path
+    /// for which `protect` says true is a [`Violation::TouchedIgnored`].
+    pub fn set_protected(&self, protect: Option<Rc<dyn Fn(&str) -> bool>>) {
+        self.0.borrow_mut().protect = protect.map(Protect);
     }
 
     /// Time stamped on user writes, in ns.
@@ -297,6 +325,8 @@ impl Fs for MemFs {
             return Err(io::Error::new(io::ErrorKind::AlreadyExists, to.to_string()));
         }
         let f = s.files.remove(from).ok_or_else(|| not_found(from))?;
+        s.audit(from);
+        s.audit(to);
         if !f.synced && !to.starts_with(".syncmax/") {
             s.violations.push(Violation::RenamedUnsynced {
                 from: from.to_string(),
@@ -311,6 +341,7 @@ impl Fs for MemFs {
         let mut s = self.0.borrow_mut();
         s.tick()?;
         s.files.get_mut(path).ok_or_else(|| not_found(path))?.mtime = mtime;
+        s.audit(path);
         Ok(())
     }
 
@@ -380,6 +411,18 @@ mod tests {
         let mut got = Vec::new();
         fs.open_read("user").unwrap().read_to_end(&mut got).unwrap();
         assert!(got.is_empty(), "unsynced bytes must be lost");
+    }
+
+    #[test]
+    fn moving_a_protected_path_is_a_violation() {
+        let fs = MemFs::new();
+        fs.user_write("a.tmp", b"x");
+        fs.user_write("b", b"y");
+        fs.set_protected(Some(Rc::new(|p: &str| p.ends_with(".tmp"))));
+        fs.rename_noreplace("b", "c").unwrap();
+        assert!(fs.violations().is_empty());
+        fs.rename_noreplace("a.tmp", ".syncmax/history/a.tmp").unwrap();
+        assert_eq!(fs.violations(), [Violation::TouchedIgnored("a.tmp".into())]);
     }
 
     #[test]

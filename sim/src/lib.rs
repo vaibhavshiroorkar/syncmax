@@ -44,6 +44,9 @@ pub struct Params {
     pub app_ops: bool,
     /// Switch directions and use both agreement actions during faults.
     pub direction_ops: bool,
+    /// Change ignore patterns now and then (D28). Users also write files
+    /// that only ignore runs use, so recorded seeds replay as before.
+    pub ignore_ops: bool,
 }
 
 impl Default for Params {
@@ -59,6 +62,7 @@ impl Default for Params {
             store_faults: true,
             app_ops: false,
             direction_ops: false,
+            ignore_ops: false,
         }
     }
 }
@@ -81,6 +85,31 @@ const PATHS: [&str; 8] = [
     "g",
     "h.doc",
 ];
+
+/// [`PATHS`] plus names the ignore runs' patterns and defaults pick out.
+const IGNORE_PATHS: [&str; 11] = [
+    "a.txt",
+    "b.bin",
+    "c.dat",
+    "dir/d.txt",
+    "dir/e.bin",
+    "dir/sub/f.txt",
+    "g",
+    "h.doc",
+    "Thumbs.db",
+    "dir/sub/x.tmp",
+    "dir/.DS_Store",
+];
+
+/// Patterns an ignore run draws from: names, extensions, anchored and
+/// directory-only patterns, and a negation.
+const PATTERNS: [&str; 10] = [
+    "*.bin", "*.tmp", "dir/", "sub", "/g", "*.txt", "!a.txt", "h.doc", "dir/sub/f.txt", "*.TXT",
+];
+
+fn paths(p: &Params) -> &'static [&'static str] {
+    if p.ignore_ops { &IGNORE_PATHS } else { &PATHS }
+}
 
 /// File contents: small random files, or medium ones stitched from shared
 /// segments so that files share chunks (dedupe, renames, splices).
@@ -120,7 +149,7 @@ impl Contents {
     }
 }
 
-fn user_op(w: &mut World, c: &Contents, d: usize) {
+fn user_op(w: &mut World, c: &Contents, d: usize, paths: &[&str]) {
     let existing: Vec<String> = w.devices[d].fs.user_files().into_keys().collect();
     let pick_existing = !existing.is_empty() && w.rng.random_bool(0.5);
     match w.rng.random_range(0..10) {
@@ -128,7 +157,7 @@ fn user_op(w: &mut World, c: &Contents, d: usize) {
             let path = if pick_existing {
                 existing[w.rng.random_range(0..existing.len())].clone()
             } else {
-                PATHS[w.rng.random_range(0..PATHS.len())].to_string()
+                paths[w.rng.random_range(0..paths.len())].to_string()
             };
             let data = c.make(w);
             w.write(d, &path, &data);
@@ -139,7 +168,7 @@ fn user_op(w: &mut World, c: &Contents, d: usize) {
         }
         _ if !existing.is_empty() => {
             let from = existing[w.rng.random_range(0..existing.len())].clone();
-            let to = PATHS[w.rng.random_range(0..PATHS.len())];
+            let to = paths[w.rng.random_range(0..paths.len())];
             w.devices[d].fs.user_rename(&from, to);
         }
         _ => {}
@@ -193,6 +222,24 @@ fn direction_op(w: &mut World) {
     w.app_call(d, |e, t| e.set_direction(mode, t));
 }
 
+/// Give one device a new random set of ignore patterns.
+fn ignore_op(w: &mut World) {
+    let d = w.rng.random_range(0..w.devices.len());
+    let n = w.rng.random_range(0..4);
+    let patterns = (0..n)
+        .map(|_| PATTERNS[w.rng.random_range(0..PATTERNS.len())].to_string())
+        .collect();
+    let defaults = w.rng.random_bool(0.5);
+    w.set_ignores(d, syncmax_engine::IgnoreSettings { patterns, defaults });
+}
+
+fn ignore_nothing() -> syncmax_engine::IgnoreSettings {
+    syncmax_engine::IgnoreSettings {
+        patterns: Vec::new(),
+        defaults: false,
+    }
+}
+
 fn random_step(w: &mut World, c: &Contents, p: &Params) {
     let n = w.devices.len();
     let d = w.rng.random_range(0..n);
@@ -208,7 +255,7 @@ fn random_step(w: &mut World, c: &Contents, p: &Params) {
     match step {
         0..3500 => {
             if !w.devices[d].fs.is_unplugged() {
-                user_op(w, c, d);
+                user_op(w, c, d, paths(p));
             }
         }
         3500..5000 => w.scan(d),
@@ -255,7 +302,7 @@ fn cloud_random_step(w: &mut World, c: &Contents, p: &Params) {
     match step {
         0..3000 => {
             if !w.devices[d].fs.is_unplugged() {
-                user_op(w, c, d);
+                user_op(w, c, d, paths(p));
             }
         }
         3000..4000 => w.scan(d),
@@ -349,7 +396,7 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
-        if (p.app_ops || p.direction_ops) && step == p.steps / 2 {
+        if (p.app_ops || p.direction_ops || p.ignore_ops) && step == p.steps / 2 {
             // Links are down most of the random phase, so little history
             // or conflict exists to act on. Sync once halfway; the second
             // half then restores and resolves among ongoing edits.
@@ -357,6 +404,8 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
         }
         if p.direction_ops && w.rng.random_bool(0.08) {
             direction_op(&mut w);
+        } else if p.ignore_ops && w.rng.random_bool(0.06) {
+            ignore_op(&mut w);
         } else if p.cloud == CloudMode::Off {
             random_step(&mut w, &c, p);
         } else {
@@ -381,6 +430,15 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
                     .set_direction(syncmax_engine::Direction::TwoWay, t)),
                 Some(true)
             );
+        }
+    }
+    if p.ignore_ops {
+        // Ignored files differ between devices by design. Stop ignoring
+        // everywhere, so the final check also covers files that stop
+        // being ignored and merge with what the others have.
+        for d in 0..w.devices.len() {
+            w.devices[d].fs.set_unplugged(false);
+            assert_eq!(w.set_ignores(d, ignore_nothing()), Some(true));
         }
     }
     w.corrupt_rate = 0.0;

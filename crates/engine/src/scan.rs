@@ -62,13 +62,33 @@ impl<F: Fs> Engine<F> {
         }
         self.rescan = false;
         let mut disk: BTreeMap<String, FileMeta> = BTreeMap::new();
-        self.fs.walk(&mut |m| {
-            disk.insert(m.path.clone(), m);
-        })?;
+        let ig = &self.ignores;
+        let (mut dirs, mut files) = (0, 0);
+        // Ignored paths are not read at all, and a skipped directory
+        // counts once, however much it holds (D28).
+        self.fs.walk_except(
+            &mut |dir| {
+                let skip = ig.dir_ignored(dir);
+                dirs += u64::from(skip);
+                skip
+            },
+            &mut |m| {
+                if ig.is_ignored(&m.path) {
+                    files += 1;
+                } else {
+                    disk.insert(m.path.clone(), m);
+                }
+            },
+        )?;
+        self.ignored = dirs + files;
         let mut changed: Vec<(FileMeta, Option<FileRow>)> = Vec::new();
         let mut gone: Vec<FileRow> = Vec::new();
+        let ig = &self.ignores;
         self.ix
+            // An ignored path keeps its row as it was: not changed, not
+            // gone. Its last version stays on every device.
             .for_each_file(|row| match disk.remove(&row.entry.path) {
+                _ if ig.is_ignored(&row.entry.path) => {}
                 Some(m) => {
                     if row.entry.deleted || m.size != row.entry.size || m.mtime != row.entry.mtime {
                         changed.push((m, Some(row)));

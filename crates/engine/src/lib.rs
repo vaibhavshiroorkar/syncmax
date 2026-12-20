@@ -15,6 +15,7 @@ mod direction;
 mod exchange;
 mod fetch;
 mod history;
+pub mod ignore;
 mod resolve;
 mod scan;
 pub mod wire;
@@ -27,6 +28,7 @@ use syncmax_fs::Fs;
 use syncmax_index::Index;
 use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
+pub use ignore::{DEFAULT_PATTERNS, IgnoreSettings, Ignores};
 pub use resolve::{Conflict, Keep};
 pub use syncmax_index::Direction;
 use wire::Kind;
@@ -103,6 +105,11 @@ pub struct Status {
     pub not_applied: u64,
     /// Changes made here and kept here, not sent (receive only).
     pub not_sent: u64,
+    /// Files and directories the last scan left out by the ignore
+    /// patterns (D28). A directory counts once, whatever it holds.
+    pub ignored: u64,
+    /// Changes from other devices to paths ignored here, not applied.
+    pub ignored_incoming: u64,
     pub peers: Vec<PeerStatus>,
     /// Nothing to send, apply or fetch.
     pub idle: bool,
@@ -111,6 +118,9 @@ pub struct Status {
 pub struct Engine<F: Fs> {
     cfg: Config,
     direction: Direction,
+    ignores: Ignores,
+    /// What the last scan left out, for the status.
+    ignored: u64,
     fs: F,
     ix: Index,
     peers: BTreeMap<DeviceId, exchange::Peer>,
@@ -138,6 +148,8 @@ impl<F: Fs> Engine<F> {
         }
         Ok(Self {
             direction: ix.direction()?,
+            ignores: Ignores::new(ix.ignore_settings()?).map_err(Error::Refused)?,
+            ignored: 0,
             cfg,
             fs,
             ix,
@@ -292,6 +304,7 @@ impl<F: Fs> Engine<F> {
 
     pub fn status(&self) -> Result<Status> {
         let local_seq = self.ix.local_seq()?;
+        // Without the versions held for ignored paths (D28).
         let total = self.ix.need_count()?;
         let not_applied = if self.direction == Direction::SendOnly {
             total
@@ -336,6 +349,8 @@ impl<F: Fs> Engine<F> {
             state_hash: *h.finalize().as_bytes(),
             not_applied,
             not_sent: self.ix.private_count()?,
+            ignored: self.ignored,
+            ignored_incoming: self.ix.ignored_need_count()?,
             peers,
             idle: needs == 0 && !self.fetch.busy() && quiet_peers && !self.rescan,
         })

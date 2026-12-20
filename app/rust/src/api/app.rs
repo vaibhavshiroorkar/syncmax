@@ -43,6 +43,15 @@ pub fn default_parent() -> Result<DefaultParent> {
 }
 
 /// Whether a pairing code shares a folder (true) or asks for one (false).
+/// The system junk patterns the "Skip system files" switch covers (D28).
+#[frb(sync)]
+pub fn default_ignore_patterns() -> Vec<String> {
+    syncmax_app::DEFAULT_PATTERNS
+        .iter()
+        .map(|p| p.to_string())
+        .collect()
+}
+
 #[frb(sync)]
 pub fn code_gives(code: String) -> Result<bool> {
     Ok(syncmax_app::code_gives(&code)?)
@@ -71,6 +80,14 @@ pub struct FolderInfo {
     pub keep_deleted: bool,
     pub not_applied: i64,
     pub not_sent: i64,
+    /// What this device leaves out (D28), in gitignore syntax.
+    pub ignore_patterns: Vec<String>,
+    /// The system junk patterns are on.
+    pub ignore_defaults: bool,
+    /// Items the last scan left out; a directory counts once.
+    pub ignored: i64,
+    /// Changes from other devices to ignored paths, not applied.
+    pub ignored_incoming: i64,
     pub id: String,
     pub name: String,
     pub location: String,
@@ -371,6 +388,18 @@ impl SyncmaxApp {
         Ok(self.0.set_direction(&folder_id, mode)?)
     }
 
+    /// Change what this device leaves out of a folder (D28). An invalid
+    /// pattern is refused with its text.
+    pub fn set_ignores(
+        &self,
+        folder_id: String,
+        patterns: Vec<String>,
+        defaults: bool,
+    ) -> Result<()> {
+        let s = syncmax_app::IgnoreSettings { patterns, defaults };
+        Ok(self.0.set_ignores(&folder_id, s)?)
+    }
+
     pub fn push_mine(&self, folder_id: String) -> Result<()> {
         Ok(self.0.push_mine(&folder_id)?)
     }
@@ -464,6 +493,10 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
         keep_deleted,
         not_applied: f.not_applied as i64,
         not_sent: f.not_sent as i64,
+        ignore_patterns: f.ignore.patterns,
+        ignore_defaults: f.ignore.defaults,
+        ignored: f.ignored as i64,
+        ignored_incoming: f.ignored_incoming as i64,
         id: f.id,
         name: f.name,
         location: f.location,

@@ -22,6 +22,10 @@ DefaultParent defaultParent() =>
     RustLib.instance.api.crateApiAppDefaultParent();
 
 /// Whether a pairing code shares a folder (true) or asks for one (false).
+/// The system junk patterns the "Skip system files" switch covers (D28).
+List<String> defaultIgnorePatterns() =>
+    RustLib.instance.api.crateApiAppDefaultIgnorePatterns();
+
 bool codeGives({required String code}) =>
     RustLib.instance.api.crateApiAppCodeGives(code: code);
 
@@ -110,6 +114,14 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required String folderId,
     required SyncDirection direction,
     required bool keepDeleted,
+  });
+
+  /// Change what this device leaves out of a folder (D28). An invalid
+  /// pattern is refused with its text.
+  Future<void> setIgnores({
+    required String folderId,
+    required List<String> patterns,
+    required bool defaults,
   });
 
   /// Turn auto sync off (`paused`) or back on for a folder (D25).
@@ -315,6 +327,18 @@ class FolderInfo {
   final bool keepDeleted;
   final PlatformInt64 notApplied;
   final PlatformInt64 notSent;
+
+  /// What this device leaves out (D28), in gitignore syntax.
+  final List<String> ignorePatterns;
+
+  /// The system junk patterns are on.
+  final bool ignoreDefaults;
+
+  /// Items the last scan left out; a directory counts once.
+  final PlatformInt64 ignored;
+
+  /// Changes from other devices to ignored paths, not applied.
+  final PlatformInt64 ignoredIncoming;
   final String id;
   final String name;
   final String location;
@@ -345,6 +369,10 @@ class FolderInfo {
     required this.keepDeleted,
     required this.notApplied,
     required this.notSent,
+    required this.ignorePatterns,
+    required this.ignoreDefaults,
+    required this.ignored,
+    required this.ignoredIncoming,
     required this.id,
     required this.name,
     required this.location,
@@ -369,6 +397,10 @@ class FolderInfo {
       keepDeleted.hashCode ^
       notApplied.hashCode ^
       notSent.hashCode ^
+      ignorePatterns.hashCode ^
+      ignoreDefaults.hashCode ^
+      ignored.hashCode ^
+      ignoredIncoming.hashCode ^
       id.hashCode ^
       name.hashCode ^
       location.hashCode ^
@@ -395,6 +427,10 @@ class FolderInfo {
           keepDeleted == other.keepDeleted &&
           notApplied == other.notApplied &&
           notSent == other.notSent &&
+          ignorePatterns == other.ignorePatterns &&
+          ignoreDefaults == other.ignoreDefaults &&
+          ignored == other.ignored &&
+          ignoredIncoming == other.ignoredIncoming &&
           id == other.id &&
           name == other.name &&
           location == other.location &&

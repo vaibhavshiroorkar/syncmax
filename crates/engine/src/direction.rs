@@ -84,12 +84,7 @@ impl<F: Fs> Engine<F> {
         }
         self.ix.tx(|ix| -> Result<()> {
             if release {
-                for row in ix.private_rows()? {
-                    let mut e = row.entry;
-                    e.version = e.version.bumped(self.cfg.device);
-                    ix.put_file(&e, None, None, &ix.file_chunks(row.id)?)?;
-                    report.changed.push(e);
-                }
+                report.changed = self.release_private(&self.ignores)?;
             }
             ix.clear_held()?;
             ix.set_direction(mode)?;
@@ -114,6 +109,10 @@ impl<F: Fs> Engine<F> {
         }
         self.ix.tx(|ix| -> Result<()> {
             for n in ix.needs(i64::MAX as usize)? {
+                // An ignored path is left as it is on every device (D28).
+                if self.ignores.is_ignored(&n.entry.path) {
+                    continue;
+                }
                 let (mut e, list) = match ix.get_file(&n.entry.path)? {
                     Some(r) => {
                         let mut e = r.entry;
@@ -144,6 +143,10 @@ impl<F: Fs> Engine<F> {
         }
         for row in self.ix.private_rows()? {
             let path = &row.entry.path;
+            // The engine leaves ignored files alone, Undo too (D28).
+            if self.ignores.is_ignored(path) {
+                continue;
+            }
             if let Some(need) = self.ix.get_need(path)? {
                 // A confirmed Undo includes private edits to files deleted
                 // elsewhere. Automatic sync still keeps those files.

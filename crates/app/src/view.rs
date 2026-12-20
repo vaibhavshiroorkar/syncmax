@@ -51,6 +51,13 @@ pub struct FolderView {
     pub direction: crate::Direction,
     pub not_applied: u64,
     pub not_sent: u64,
+    /// What this device leaves out (D28); from the index, so it shows
+    /// while the daemon is stopped too.
+    pub ignore: crate::IgnoreSettings,
+    /// Items the last scan left out, as of the last status.
+    pub ignored: u64,
+    /// Changes from other devices to ignored paths, not applied.
+    pub ignored_incoming: u64,
     /// A "sync now" runs on this paused folder.
     pub syncing_once: bool,
     /// When a peer's frame last came in, nanoseconds since 1970 (0 if
@@ -91,10 +98,15 @@ pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result
             let (direction, not_applied, not_sent) =
                 syncmax_index::Index::direction_status(&home.index_path(&f.id))
                     .map_err(syncmax_daemon::Error::Db)?;
+            let ignore = syncmax_index::Index::ignore_settings_at(&home.index_path(&f.id))
+                .map_err(syncmax_daemon::Error::Db)?;
             Ok(FolderView {
                 direction,
                 not_applied,
                 not_sent,
+                ignore,
+                ignored: s.as_ref().map_or(0, |s| s.ignored),
+                ignored_incoming: s.as_ref().map_or(0, |s| s.ignored_incoming),
                 id: f.id.clone(),
                 name: f.name.clone(),
                 location: f.path.to_string_lossy().into_owned(),

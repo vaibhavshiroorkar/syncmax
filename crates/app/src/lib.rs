@@ -25,7 +25,7 @@ pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;
 pub use syncmax_daemon::default_home;
-pub use syncmax_daemon::engine::{Direction, Keep};
+pub use syncmax_daemon::engine::{DEFAULT_PATTERNS, Direction, IgnoreSettings, Keep};
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};
@@ -180,6 +180,18 @@ impl App {
             folder,
             Box::new(move |e| {
                 e.set_direction(mode, syncmax_daemon::folder::now())
+                    .map(drop)
+            }),
+        )
+    }
+
+    /// Change what this device leaves out of `folder` (D28). A pattern
+    /// that is not valid is refused with its text.
+    pub fn set_ignores(&self, folder: &str, settings: IgnoreSettings) -> Result<()> {
+        self.with_engine(
+            folder,
+            Box::new(move |e| {
+                e.set_ignores(settings, syncmax_daemon::folder::now())
                     .map(drop)
             }),
         )

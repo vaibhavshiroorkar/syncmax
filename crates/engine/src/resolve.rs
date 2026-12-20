@@ -157,6 +157,11 @@ impl<F: Fs> Engine<F> {
             return Err(refused("the folder is stopped"));
         }
         for p in paths {
+            if self.ignores.is_ignored(p) {
+                return Err(refused(format!(
+                    "{p} is ignored on this device; change the ignore patterns first"
+                )));
+            }
             if self.fetch.jobs.contains_key(*p) {
                 return Err(refused(format!("{p} is still syncing; try again shortly")));
             }

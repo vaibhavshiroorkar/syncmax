@@ -185,6 +185,7 @@ impl World {
                 seen_seq: 0,
                 cfg,
             });
+            out.protect_ignored(i);
         }
         for i in 0..devices {
             for j in i + 1..devices {
@@ -292,6 +293,24 @@ impl World {
         }
     }
 
+    /// Change what device `d` ignores, as from the app (D28). From then
+    /// on, any engine call that touches a path it ignores is an I2
+    /// violation. Returns as [`World::app_call`] does.
+    pub fn set_ignores(&mut self, d: usize, s: syncmax_engine::IgnoreSettings) -> Option<bool> {
+        let r = self.app_call(d, |e, now| e.set_ignores(s, now));
+        self.protect_ignored(d);
+        r
+    }
+
+    /// Point the audit file system at what the engine ignores now: after a
+    /// change, and after a restart reads the settings from the index.
+    fn protect_ignored(&mut self, d: usize) {
+        let ig = self.engine(d).ignores().clone();
+        self.devices[d]
+            .fs
+            .set_protected(Some(std::rc::Rc::new(move |p: &str| ig.is_ignored(p))));
+    }
+
     /// Turn Windows name rules on or off for a device (reopens its engine).
     pub fn set_windows_names(&mut self, d: usize, on: bool) {
         let dev = &mut self.devices[d];
@@ -317,6 +336,7 @@ impl World {
         let dev = &mut self.devices[d];
         let ix = Index::open_memory(&dev.db).unwrap();
         dev.engine = Some(Engine::open(dev.cfg.clone(), dev.fs.clone(), ix).expect("reopen"));
+        self.protect_ignored(d);
         self.restart_cloud(d);
     }
 

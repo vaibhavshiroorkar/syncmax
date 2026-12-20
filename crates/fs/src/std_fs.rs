@@ -45,7 +45,13 @@ impl StdFs {
         Ok(out)
     }
 
-    fn walk_dir(&self, dir: &Path, rel: &str, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
+    fn walk_dir(
+        &self,
+        dir: &Path,
+        rel: &str,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
         for item in fs::read_dir(dir)? {
             let item = item?;
             let name = item.file_name();
@@ -65,7 +71,9 @@ impl StdFs {
             }
             let kind = item.file_type()?;
             if kind.is_dir() {
-                self.walk_dir(&item.path(), &child, visit)?;
+                if !skip(&child) {
+                    self.walk_dir(&item.path(), &child, skip, visit)?;
+                }
             } else if kind.is_file() {
                 let md = item.metadata()?;
                 visit(FileMeta {
@@ -136,7 +144,15 @@ impl Fs for StdFs {
     }
 
     fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
-        self.walk_dir(&self.root, "", visit)
+        self.walk_dir(&self.root, "", &mut |_| false, visit)
+    }
+
+    fn walk_except(
+        &self,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
+        self.walk_dir(&self.root, "", skip, visit)
     }
 
     fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {

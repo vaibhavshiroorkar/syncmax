@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 383815025;
+  int get rustContentHash => -330396014;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -184,6 +184,13 @@ abstract class RustLibApi extends BaseApi {
     required bool keepDeleted,
   });
 
+  Future<void> crateApiAppSyncmaxAppSetIgnores({
+    required SyncmaxApp that,
+    required String folderId,
+    required List<String> patterns,
+    required bool defaults,
+  });
+
   Future<void> crateApiAppSyncmaxAppSetPaused({
     required SyncmaxApp that,
     required String folderId,
@@ -221,6 +228,8 @@ abstract class RustLibApi extends BaseApi {
   bool crateApiAppCodeGives({required String code});
 
   String crateApiAppDefaultHome();
+
+  List<String> crateApiAppDefaultIgnorePatterns();
 
   DefaultParent crateApiAppDefaultParent();
 
@@ -1031,6 +1040,48 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiAppSyncmaxAppSetIgnores({
+    required SyncmaxApp that,
+    required String folderId,
+    required List<String> patterns,
+    required bool defaults,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncmaxApp(
+            that,
+            serializer,
+          );
+          sse_encode_String(folderId, serializer);
+          sse_encode_list_String(patterns, serializer);
+          sse_encode_bool(defaults, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppSyncmaxAppSetIgnoresConstMeta,
+        argValues: [that, folderId, patterns, defaults],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppSyncmaxAppSetIgnoresConstMeta =>
+      const TaskConstMeta(
+        debugName: "SyncmaxApp_set_ignores",
+        argNames: ["that", "folderId", "patterns", "defaults"],
+      );
+
+  @override
   Future<void> crateApiAppSyncmaxAppSetPaused({
     required SyncmaxApp that,
     required String folderId,
@@ -1049,7 +1100,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 23,
             port: port_,
           );
         },
@@ -1089,7 +1140,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 24,
             port: port_,
           );
         },
@@ -1122,7 +1173,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 24,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1153,7 +1204,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 26,
             port: port_,
           );
         },
@@ -1192,7 +1243,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 26,
+            funcId: 27,
             port: port_,
           );
         },
@@ -1232,7 +1283,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 27,
+            funcId: 28,
             port: port_,
           );
         },
@@ -1270,7 +1321,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1298,7 +1349,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(code, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1320,7 +1371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1337,12 +1388,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "default_home", argNames: []);
 
   @override
+  List<String> crateApiAppDefaultIgnorePatterns() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiAppDefaultIgnorePatternsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppDefaultIgnorePatternsConstMeta =>
+      const TaskConstMeta(debugName: "default_ignore_patterns", argNames: []);
+
+  @override
   DefaultParent crateApiAppDefaultParent() {
     return handler.executeSync(
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_default_parent,
@@ -1364,7 +1437,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_16,
@@ -1390,7 +1463,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1562,29 +1635,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FolderInfo dco_decode_folder_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 20)
-      throw Exception('unexpected arr length: expect 20 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return FolderInfo(
       direction: dco_decode_sync_direction(arr[0]),
       keepDeleted: dco_decode_bool(arr[1]),
       notApplied: dco_decode_i_64(arr[2]),
       notSent: dco_decode_i_64(arr[3]),
-      id: dco_decode_String(arr[4]),
-      name: dco_decode_String(arr[5]),
-      location: dco_decode_String(arr[6]),
-      hasStatus: dco_decode_bool(arr[7]),
-      idle: dco_decode_bool(arr[8]),
-      needs: dco_decode_i_64(arr[9]),
-      inFlight: dco_decode_u_32(arr[10]),
-      held: dco_decode_list_String(arr[11]),
-      guardWaiting: dco_decode_opt_box_autoadd_i_64(arr[12]),
-      stopped: dco_decode_opt_String(arr[13]),
-      lastError: dco_decode_opt_String(arr[14]),
-      updatedMs: dco_decode_i_64(arr[15]),
-      conflicts: dco_decode_u_32(arr[16]),
-      peers: dco_decode_list_peer_info(arr[17]),
-      paused: dco_decode_bool(arr[18]),
-      syncingOnce: dco_decode_bool(arr[19]),
+      ignorePatterns: dco_decode_list_String(arr[4]),
+      ignoreDefaults: dco_decode_bool(arr[5]),
+      ignored: dco_decode_i_64(arr[6]),
+      ignoredIncoming: dco_decode_i_64(arr[7]),
+      id: dco_decode_String(arr[8]),
+      name: dco_decode_String(arr[9]),
+      location: dco_decode_String(arr[10]),
+      hasStatus: dco_decode_bool(arr[11]),
+      idle: dco_decode_bool(arr[12]),
+      needs: dco_decode_i_64(arr[13]),
+      inFlight: dco_decode_u_32(arr[14]),
+      held: dco_decode_list_String(arr[15]),
+      guardWaiting: dco_decode_opt_box_autoadd_i_64(arr[16]),
+      stopped: dco_decode_opt_String(arr[17]),
+      lastError: dco_decode_opt_String(arr[18]),
+      updatedMs: dco_decode_i_64(arr[19]),
+      conflicts: dco_decode_u_32(arr[20]),
+      peers: dco_decode_list_peer_info(arr[21]),
+      paused: dco_decode_bool(arr[22]),
+      syncingOnce: dco_decode_bool(arr[23]),
     );
   }
 
@@ -1932,6 +2009,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_keepDeleted = sse_decode_bool(deserializer);
     var var_notApplied = sse_decode_i_64(deserializer);
     var var_notSent = sse_decode_i_64(deserializer);
+    var var_ignorePatterns = sse_decode_list_String(deserializer);
+    var var_ignoreDefaults = sse_decode_bool(deserializer);
+    var var_ignored = sse_decode_i_64(deserializer);
+    var var_ignoredIncoming = sse_decode_i_64(deserializer);
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_location = sse_decode_String(deserializer);
@@ -1953,6 +2034,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       keepDeleted: var_keepDeleted,
       notApplied: var_notApplied,
       notSent: var_notSent,
+      ignorePatterns: var_ignorePatterns,
+      ignoreDefaults: var_ignoreDefaults,
+      ignored: var_ignored,
+      ignoredIncoming: var_ignoredIncoming,
       id: var_id,
       name: var_name,
       location: var_location,
@@ -2364,6 +2449,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.keepDeleted, serializer);
     sse_encode_i_64(self.notApplied, serializer);
     sse_encode_i_64(self.notSent, serializer);
+    sse_encode_list_String(self.ignorePatterns, serializer);
+    sse_encode_bool(self.ignoreDefaults, serializer);
+    sse_encode_i_64(self.ignored, serializer);
+    sse_encode_i_64(self.ignoredIncoming, serializer);
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.location, serializer);
@@ -2766,6 +2855,19 @@ class SyncmaxAppImpl extends RustOpaque implements SyncmaxApp {
     folderId: folderId,
     direction: direction,
     keepDeleted: keepDeleted,
+  );
+
+  /// Change what this device leaves out of a folder (D28). An invalid
+  /// pattern is refused with its text.
+  Future<void> setIgnores({
+    required String folderId,
+    required List<String> patterns,
+    required bool defaults,
+  }) => RustLib.instance.api.crateApiAppSyncmaxAppSetIgnores(
+    that: this,
+    folderId: folderId,
+    patterns: patterns,
+    defaults: defaults,
   );
 
   /// Turn auto sync off (`paused`) or back on for a folder (D25).

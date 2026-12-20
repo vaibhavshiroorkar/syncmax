@@ -29,6 +29,8 @@ prost = "0.14.6"
 rand = "0.9"
 thiserror = "2"
 proptest = "1.12.0"
+# Gitignore pattern matching for per-folder ignores (D28).
+ignore = "0.4.35"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

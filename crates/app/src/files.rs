@@ -156,7 +156,10 @@ fn dir_item(path: String, name: String) -> FileItem {
 }
 
 fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Result<FileItem> {
-    let need = if e.direction() == crate::Direction::SendOnly {
+    // A send-only folder skips changes; an ignored path never takes one.
+    let skip = e.direction() == crate::Direction::SendOnly
+        || e.ignores().is_ignored(&row.entry.path);
+    let need = if skip {
         None
     } else {
         e.index().get_need(&row.entry.path)?.filter(|n| {
