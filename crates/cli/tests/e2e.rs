@@ -152,3 +152,31 @@ fn a_code_that_shares_a_folder_pairs_and_syncs() {
     phone.stop();
     std::fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn direction_backup_keeps_a_deleted_photo_and_never_sends_local_files() {
+    let tmp = common::temp("direction");
+    let (phone, pc, src, dst) = common::paired(&tmp);
+    ok(&phone, &["folder", "direction", "send-only"]);
+    ok(&pc, &["folder", "direction", "backup"]);
+    std::fs::write(src.join("photo"), b"from phone").unwrap();
+    std::fs::write(dst.join("private"), b"local").unwrap();
+    let a = Daemon::start(&phone);
+    let b = Daemon::start(&pc);
+    wait_until("photo reaches backup", || dst.join("photo").is_file());
+    std::fs::remove_file(src.join("photo")).unwrap();
+    wait_until("backup records the delete", || {
+        let s = ok(&pc, &["status"]);
+        s.contains("\"not_applied\": 1") && s.contains("\"not_sent\": 1")
+    });
+    b.stop();
+    a.stop();
+    assert_eq!(std::fs::read(dst.join("photo")).unwrap(), b"from phone");
+    assert!(ok(&phone, &["folder", "direction"]).contains("0 skipped"));
+    assert!(files(&src).is_empty());
+    ok(&pc, &["folder", "undo-local", "--confirm"]);
+    assert!(!dst.join("private").exists());
+    assert!(ok(&pc, &["history", "list"]).contains("private"));
+    assert!(dst.join("photo").exists());
+    std::fs::remove_dir_all(&tmp).unwrap();
+}

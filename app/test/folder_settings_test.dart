@@ -42,6 +42,57 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 bool shows(String text) => find.text(text).evaluate().isNotEmpty;
 
 void main() {
+  testWidgets('receive only can keep files and warns before sharing edits', (
+    tester,
+  ) async {
+    final c = await home(tester, phone: true);
+    await tapKey(tester, 'settings-Camera');
+    await tester.tap(find.text('Receive only'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep files deleted elsewhere'));
+    await tester.pumpAndSettle();
+    expect(rust(c).calls.last, 'direction Camera receiveOnly true');
+    await tester.tap(find.text('Two-way'));
+    await tester.pumpAndSettle();
+    expect(find.text('Share local changes?'), findsOneWidget);
+    await tapKey(tester, 'direction-confirm');
+    expect(rust(c).calls.last, 'direction Camera twoWay false');
+    expect(find.text('Keep files deleted elsewhere'), findsNothing);
+  });
+
+  for (final send in [true, false]) {
+    testWidgets(
+      'confirm or cancel ${send ? 'push' : 'undo'} with history explained',
+      (tester) async {
+        final c = await home(tester);
+        rust(c).shown = [
+          withSettings(
+            c.folders.first,
+            direction: send
+                ? SyncDirection.sendOnly
+                : SyncDirection.receiveOnly,
+            notApplied: send ? 2 : 0,
+            notSent: send ? 0 : 2,
+          ),
+        ];
+        await c.refresh();
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(send ? '2 skipped' : '2 changed here, not sent'),
+          findsOneWidget,
+        );
+        await tapKey(tester, 'settings-Documents');
+        await tapKey(tester, 'direction-action');
+        expect(find.textContaining('history'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(rust(c).calls, isEmpty);
+        await tapKey(tester, 'direction-action');
+        await tapKey(tester, 'direction-confirm');
+        expect(rust(c).calls, [send ? 'push Documents' : 'undo Documents']);
+      },
+    );
+  }
   testWidgets('a paused folder says Paused and offers Resume', (tester) async {
     final c = await home(tester);
     // Sample data: Music is paused, the others are live.

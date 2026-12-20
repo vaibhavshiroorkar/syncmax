@@ -27,6 +27,19 @@ pub struct FileRow {
     /// Peer this version came from; None for a local scan.
     pub source: Option<DeviceId>,
     pub delta: Option<Delta>,
+    /// A change made here and kept here, not sent (receive only, D27). Its
+    /// version is the one it started from, not bumped: it becomes a new
+    /// version only when it is released to the other devices.
+    pub private: bool,
+}
+
+/// The version a private row started from (D27).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BaseRow {
+    pub id: i64,
+    pub entry: Entry,
+    /// Peer that version came from; None if this device made it.
+    pub source: Option<DeviceId>,
 }
 
 /// Where a chunk's bytes can be read on this device.
@@ -38,7 +51,7 @@ pub struct Location {
 }
 
 pub(crate) const FILE_COLS: &str = "id, path, size, mtime, version, deleted, origin, list_hash, chunk_count, \
-     seq, source, base_path, base_hash, sp_start, sp_removed, sp_added";
+     seq, source, base_path, base_hash, sp_start, sp_removed, sp_added, private";
 
 pub(crate) fn delta_at(row: &Row, at: usize) -> Result<Option<Delta>> {
     let base_path: Option<String> = row.get(at)?;
@@ -62,6 +75,7 @@ pub(crate) fn file_row(row: &Row) -> Result<FileRow> {
         seq: row.get(9)?,
         source: source.and_then(|s| DeviceId::from_slice(&s)),
         delta: delta_at(row, 11)?,
+        private: row.get(16)?,
     })
 }
 
@@ -85,7 +99,8 @@ impl Index {
     }
 
     /// Record a new version of a path with a fresh local sequence, replacing
-    /// whatever was there. `chunks` must be empty for a tombstone.
+    /// whatever was there. `chunks` must be empty for a tombstone. The row
+    /// is shared: a private row there and its base are gone.
     pub fn put_file(
         &self,
         e: &Entry,
@@ -93,17 +108,47 @@ impl Index {
         delta: Option<&Delta>,
         chunks: &[ChunkRef],
     ) -> Result<FileRow> {
+        self.delete_base(&e.path)?;
+        self.write_file(e, source, delta, chunks, false)
+    }
+
+    /// Record a change kept on this device (D27). `base` is the version it
+    /// started from, with its chunks and source; None keeps the base
+    /// already recorded for the path (a private row changed again), or
+    /// none (a file made here).
+    pub fn put_private(
+        &self,
+        e: &Entry,
+        delta: Option<&Delta>,
+        chunks: &[ChunkRef],
+        base: Option<(&Entry, Option<DeviceId>, &[ChunkRef])>,
+    ) -> Result<FileRow> {
+        if let Some((b, source, list)) = base {
+            self.put_base(b, source, list)?;
+        }
+        self.write_file(e, None, delta, chunks, true)
+    }
+
+    fn write_file(
+        &self,
+        e: &Entry,
+        source: Option<DeviceId>,
+        delta: Option<&Delta>,
+        chunks: &[ChunkRef],
+        private: bool,
+    ) -> Result<FileRow> {
         let seq = self.next_seq()?;
         let sql = format!(
             "INSERT INTO files ({ENTRY_COLS}, seq, source, base_path, base_hash, sp_start, \
-             sp_removed, sp_added) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, \
-             ?13, ?14, ?15)
+             sp_removed, sp_added, private) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, \
+             ?12, ?13, ?14, ?15, ?16)
              ON CONFLICT(path) DO UPDATE SET size = excluded.size, mtime = excluded.mtime,
                version = excluded.version, deleted = excluded.deleted, origin = excluded.origin,
                list_hash = excluded.list_hash, chunk_count = excluded.chunk_count,
                seq = excluded.seq, source = excluded.source, base_path = excluded.base_path,
                base_hash = excluded.base_hash, sp_start = excluded.sp_start,
-               sp_removed = excluded.sp_removed, sp_added = excluded.sp_added"
+               sp_removed = excluded.sp_removed, sp_added = excluded.sp_added,
+               private = excluded.private"
         );
         self.conn().prepare_cached(&sql)?.execute(params![
             e.path,
@@ -121,10 +166,94 @@ impl Index {
             delta.map(|d| d.start),
             delta.map(|d| d.removed),
             delta.map(|d| d.added),
+            private,
         ])?;
         let row = self.get_file(&e.path)?.expect("row just written");
         self.put_chunks(ChunkTable::File, row.id, chunks)?;
         Ok(row)
+    }
+
+    /// Forget a path: its row, chunks and base. Only for a private row
+    /// no other device has seen (D27); a shared path keeps a tombstone.
+    pub fn remove_file(&self, path: &str) -> Result<()> {
+        if let Some(row) = self.get_file(path)? {
+            self.delete_chunks(ChunkTable::File, row.id)?;
+            self.conn()
+                .prepare_cached("DELETE FROM files WHERE id = ?1")?
+                .execute([row.id])?;
+        }
+        self.delete_base(path)
+    }
+
+    /// Private rows in path order.
+    pub fn private_rows(&self) -> Result<Vec<FileRow>> {
+        let sql = format!("SELECT {FILE_COLS} FROM files WHERE private = 1 ORDER BY path");
+        let mut stmt = self.conn().prepare_cached(&sql)?;
+        let rows = stmt.query_map([], file_row)?;
+        rows.collect()
+    }
+
+    pub fn private_count(&self) -> Result<u64> {
+        self.conn()
+            .query_row("SELECT COUNT(*) FROM files WHERE private = 1", [], |r| {
+                r.get(0)
+            })
+    }
+
+    /// The version the private row at `path` started from, if any.
+    pub fn get_base(&self, path: &str) -> Result<Option<BaseRow>> {
+        let sql = format!("SELECT id, {ENTRY_COLS}, source FROM private_base WHERE path = ?1");
+        self.conn()
+            .prepare_cached(&sql)?
+            .query_row([path], |r| {
+                let source: Option<Vec<u8>> = r.get(9)?;
+                Ok(BaseRow {
+                    id: r.get(0)?,
+                    entry: entry_at(r, 1)?,
+                    source: source.and_then(|s| DeviceId::from_slice(&s)),
+                })
+            })
+            .optional()
+    }
+
+    pub fn base_chunks(&self, base_id: i64) -> Result<Vec<ChunkRef>> {
+        self.get_chunks(ChunkTable::Base, base_id)
+    }
+
+    fn put_base(&self, e: &Entry, source: Option<DeviceId>, chunks: &[ChunkRef]) -> Result<()> {
+        self.delete_base(&e.path)?;
+        let sql = format!(
+            "INSERT INTO private_base ({ENTRY_COLS}, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+        );
+        self.conn().prepare_cached(&sql)?.execute(params![
+            e.path,
+            e.size,
+            e.mtime,
+            encode_vv(&e.version),
+            e.deleted,
+            e.origin.as_bytes().as_slice(),
+            e.list_hash.as_slice(),
+            e.chunk_count,
+            source.map(|s| s.as_bytes().to_vec()),
+        ])?;
+        let id = self.conn().last_insert_rowid();
+        self.put_chunks(ChunkTable::Base, id, chunks)
+    }
+
+    fn delete_base(&self, path: &str) -> Result<()> {
+        let id: Option<i64> = self
+            .conn()
+            .prepare_cached("SELECT id FROM private_base WHERE path = ?1")?
+            .query_row([path], |r| r.get(0))
+            .optional()?;
+        if let Some(id) = id {
+            self.delete_chunks(ChunkTable::Base, id)?;
+            self.conn()
+                .prepare_cached("DELETE FROM private_base WHERE id = ?1")?
+                .execute([id])?;
+        }
+        Ok(())
     }
 
     /// Update the stored mtime only: the scanner saw a new mtime but the
@@ -188,7 +317,9 @@ impl Index {
     pub fn list_by_hash(&self, hash: &[u8; 32]) -> Result<Option<Vec<ChunkRef>>> {
         let file: Option<i64> = self
             .conn()
-            .prepare_cached("SELECT id FROM files WHERE list_hash = ?1 AND deleted = 0 LIMIT 1")?
+            .prepare_cached(
+                "SELECT id FROM files WHERE list_hash = ?1 AND deleted = 0 AND private = 0 LIMIT 1",
+            )?
             .query_row([hash.as_slice()], |r| r.get(0))
             .optional()?;
         if let Some(id) = file {
@@ -210,7 +341,7 @@ impl Index {
     pub fn chunk_locations(&self, id: &ChunkId, limit: usize) -> Result<Vec<Location>> {
         let mut stmt = self.conn().prepare_cached(
             "SELECT f.path, c.off, c.len FROM file_chunks c JOIN files f ON f.id = c.owner
-               WHERE c.id = ?1
+               WHERE c.id = ?1 AND f.private = 0
              UNION ALL
              SELECT h.stored, c.off, c.len FROM history_chunks c JOIN history h ON h.id = c.owner
                WHERE c.id = ?1

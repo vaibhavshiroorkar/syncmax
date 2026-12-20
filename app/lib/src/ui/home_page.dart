@@ -219,6 +219,10 @@ class _FolderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = folderState(f);
+    final showDirection = f.direction != SyncDirection.twoWay;
+    final showCount = f.notSent > 0 || f.notApplied > 0;
+    final replaceState = showDirection && showCount && state == 'Up to date';
+    final summary = replaceState ? directionText(f) : state;
     final colors = MaxColors.of(context);
     final text = Theme.of(context).textTheme;
     final meta = text.bodySmall;
@@ -241,9 +245,9 @@ class _FolderCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(Radii.field),
                   ),
                   child: LineIcon(
-                    _stateIcon(state),
+                    _stateIcon(summary),
                     size: 22,
-                    semanticLabel: state,
+                    semanticLabel: summary,
                   ),
                 ),
                 const SizedBox(width: Space.m),
@@ -253,7 +257,9 @@ class _FolderCard extends StatelessWidget {
                     children: [
                       Text(f.name, style: text.titleSmall),
                       const SizedBox(height: 2),
-                      Text(state, style: text.bodyMedium),
+                      Text(summary, style: text.bodyMedium),
+                      if (showDirection && !replaceState)
+                        Text(directionText(f), style: meta),
                       if (f.conflicts > 0)
                         Text(
                           f.conflicts == 1

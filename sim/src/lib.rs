@@ -42,6 +42,8 @@ pub struct Params {
     /// Off by default: it draws from the random generator, so recorded
     /// seeds would replay differently.
     pub app_ops: bool,
+    /// Switch directions and use both agreement actions during faults.
+    pub direction_ops: bool,
 }
 
 impl Default for Params {
@@ -56,6 +58,7 @@ impl Default for Params {
             gc_devices: 0,
             store_faults: true,
             app_ops: false,
+            direction_ops: false,
         }
     }
 }
@@ -161,6 +164,33 @@ fn app_op(w: &mut World, d: usize) {
         let id = history[w.rng.random_range(0..history.len())].id;
         w.app_call(d, |e, now| e.restore_over(id, now));
     }
+}
+
+fn direction_op(w: &mut World) {
+    use syncmax_engine::Direction::*;
+    let d = w.rng.random_range(0..w.devices.len());
+    if w.rng.random_bool(0.35) {
+        match w.engine(d).direction() {
+            SendOnly => {
+                w.app_call(d, |e, t| e.push_mine(t));
+                return;
+            }
+            ReceiveOnly { .. } => {
+                w.app_call(d, |e, t| e.undo_local(t));
+                return;
+            }
+            TwoWay => {}
+        }
+    }
+    let mode = [
+        TwoWay,
+        SendOnly,
+        ReceiveOnly { keep_deleted: true },
+        ReceiveOnly {
+            keep_deleted: false,
+        },
+    ][w.rng.random_range(0..4)];
+    w.app_call(d, |e, t| e.set_direction(mode, t));
 }
 
 fn random_step(w: &mut World, c: &Contents, p: &Params) {
@@ -319,13 +349,15 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
-        if p.app_ops && step == p.steps / 2 {
+        if (p.app_ops || p.direction_ops) && step == p.steps / 2 {
             // Links are down most of the random phase, so little history
             // or conflict exists to act on. Sync once halfway; the second
             // half then restores and resolves among ongoing edits.
             w.settle(true);
         }
-        if p.cloud == CloudMode::Off {
+        if p.direction_ops && w.rng.random_bool(0.08) {
+            direction_op(&mut w);
+        } else if p.cloud == CloudMode::Off {
             random_step(&mut w, &c, p);
         } else {
             cloud_random_step(&mut w, &c, p);
@@ -340,6 +372,16 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     // Faults stop before settling: crashes armed but not fired are disarmed.
     for dev in &mut w.devices {
         dev.fs.disarm_crash();
+    }
+    if p.direction_ops {
+        for d in 0..w.devices.len() {
+            w.devices[d].fs.set_unplugged(false);
+            assert_eq!(
+                w.app_call(d, |e, t| e
+                    .set_direction(syncmax_engine::Direction::TwoWay, t)),
+                Some(true)
+            );
+        }
     }
     w.corrupt_rate = 0.0;
     let settled = w.settle(true);

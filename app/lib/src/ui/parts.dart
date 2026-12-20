@@ -289,9 +289,9 @@ class ChoiceTrack<T> extends StatelessWidget {
           borderRadius: radius,
           onTap: change == null || chosen ? null : () => change(o.value),
           child: Padding(
-            padding: const EdgeInsets.symmetric(
+            padding: EdgeInsets.symmetric(
               vertical: Space.s,
-              horizontal: Space.m,
+              horizontal: o.icon == null ? Space.xs : Space.m,
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -303,7 +303,7 @@ class ChoiceTrack<T> extends StatelessWidget {
                 Flexible(
                   child: Text(
                     o.label,
-                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelLarge!.copyWith(
                       color: tone,
                       fontWeight: chosen ? FontWeight.w600 : null,

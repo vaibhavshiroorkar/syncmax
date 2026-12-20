@@ -67,6 +67,23 @@ impl World {
     }
 
     pub(crate) fn enqueue(&mut self, from: usize, to_id: DeviceId, frame: &Frame) {
+        // Check both routes before delivery. A peer may ignore a leaked
+        // edit, so final file equality alone cannot catch this.
+        if let Some(Kind::Index(batch)) = &frame.kind
+            && matches!(
+                self.engine(from).direction(),
+                syncmax_engine::Direction::ReceiveOnly { .. }
+            )
+        {
+            for entry in &batch.entries {
+                let row = self.engine(from).index().get_file(&entry.path).unwrap();
+                assert!(
+                    !row.is_some_and(|r| r.private),
+                    "private path announced: {}",
+                    entry.path
+                );
+            }
+        }
         if let Some(c) = self.cloud.as_mut()
             && to_id == c.vid
         {

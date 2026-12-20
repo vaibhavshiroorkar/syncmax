@@ -30,6 +30,7 @@ pub struct FileItem {
     pub made_on: Option<String>,
     /// That device is this one.
     pub made_here: bool,
+    pub not_sent: bool,
     /// A different version from this peer waits to be applied here.
     pub incoming_from: Option<String>,
     /// That waiting version deletes the file.
@@ -148,13 +149,22 @@ fn dir_item(path: String, name: String) -> FileItem {
         local: true,
         made_on: None,
         made_here: false,
+        not_sent: false,
         incoming_from: None,
         incoming_deleted: false,
     }
 }
 
 fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Result<FileItem> {
-    let need = e.index().get_need(&row.entry.path)?;
+    let need = if e.direction() == crate::Direction::SendOnly {
+        None
+    } else {
+        e.index().get_need(&row.entry.path)?.filter(|n| {
+            !(n.entry.deleted
+                && e.direction() == crate::Direction::ReceiveOnly { keep_deleted: true })
+                && n.entry.version.dominates_or_equals(&row.entry.version)
+        })
+    };
     let me = e.config().device;
     let en = row.entry;
     Ok(FileItem {
@@ -164,6 +174,7 @@ fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Resu
         local: true,
         made_on: Some(e.device_name(&en.origin)),
         made_here: en.origin == me,
+        not_sent: row.private,
         incoming_from: need.as_ref().map(|n| e.device_name(&n.peer)),
         incoming_deleted: need.is_some_and(|n| n.entry.deleted),
         is_dir: false,

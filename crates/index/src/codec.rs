@@ -60,6 +60,7 @@ pub enum ChunkTable {
     File,
     History,
     Need,
+    Base,
 }
 
 impl ChunkTable {
@@ -68,6 +69,7 @@ impl ChunkTable {
             Self::File => "file_chunks",
             Self::History => "history_chunks",
             Self::Need => "need_chunks",
+            Self::Base => "base_chunks",
         }
     }
 }

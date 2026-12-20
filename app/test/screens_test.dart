@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
+import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/conflicts_page.dart';
 import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/history_page.dart';
@@ -81,6 +82,29 @@ final screens = <String, Screen>{
   'conflicts-empty': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
   // The home screen with the first folder's settings sheet open (D25).
   'settings': (c, phone) => HomePage(c: c),
+  'settings-backup': (c, phone) => HomePage(
+    c: c
+      ..folders = [
+        withSettings(
+          c.folders.first,
+          direction: SyncDirection.receiveOnly,
+          keepDeleted: true,
+          notSent: 2,
+        ),
+        ...c.folders.skip(1),
+      ],
+  ),
+  'settings-send': (c, phone) => HomePage(
+    c: c
+      ..folders = [
+        withSettings(
+          c.folders.first,
+          direction: SyncDirection.sendOnly,
+          notApplied: 3,
+        ),
+        ...c.folders.skip(1),
+      ],
+  ),
   // The PC's add-folder sheet with Documents/Syncmax (D26).
   'add-folder': (c, phone) => HomePage(c: c),
   'settings-paused': (c, phone) => HomePage(
@@ -92,7 +116,10 @@ final screens = <String, Screen>{
 String? _tapAfter(String screen, AppController c) => switch (screen) {
   'pair' => 'show-code',
   'add-folder' => 'add-folder',
-  'settings' || 'settings-paused' => 'settings-${c.folders.first.id}',
+  'settings' ||
+  'settings-backup' ||
+  'settings-send' ||
+  'settings-paused' => 'settings-${c.folders.first.id}',
   _ => null,
 };
 

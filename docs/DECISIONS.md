@@ -9,6 +9,55 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-20 D27. Sync direction belongs to one device
+
+A phone can send photos to a PC and then free space. The PC chooses
+Receive only and turns on Keep files deleted elsewhere. The phone can
+choose Send only. Other folders keep their own settings.
+
+**Decision (V, engine and simulator tests).** Store direction in the
+folder index. Existing indexes default to Two-way. The setting and any
+edits released by a switch commit in one transaction. A pause remains
+independent of direction.
+
+- Send only keeps the latest incoming version per path in the needs
+  table. These paths count as skipped and do not block idle. "Make the
+  others match this device" records a version above both known versions
+  for each skipped path. A missing local file means a deletion. The
+  receiving device keeps replaced files in history. Later edits can
+  still conflict.
+- Receive only keeps local changes private. The index saves the last
+  shared version and its chunk list on the first local change. Private
+  edits keep that version vector. Bumping it on every edit would make
+  an unsent change compete with the group's next version. The engine
+  skips private rows when it announces changes to devices and cloud
+  peers. Shared versions can still pass through.
+- A newer shared version replaces a private edit through the normal
+  verified write and history path. "Undo my changes here" moves local
+  additions to history and requests the saved version for edited or
+  deleted files. The current file stays in place until the replacement
+  is available. A pending deletion of a locally edited file also moves
+  that edit to history on explicit Undo.
+- Keep files deleted elsewhere holds remote deletions of live files.
+  A later version or a change of direction reopens that decision.
+  Concurrent shared versions wait for a resolution from another device
+  or a return to Two-way.
+- Leaving Receive only records each remaining local change as a new
+  shared version. The app asks first. Skipped changes go through the
+  ordinary conflict and mass-change checks when the mode permits them.
+
+V, 2026-12-20. The direction tests in `sim/tests/rules.rs` and
+`sim/tests/cloud.rs` cover recovery, reconnects and changes in flight.
+Run `cargo run --release -p syncmax-sim -- --direction-ops --app-ops`
+to mix changes of direction with edits, faults and app actions. The
+final check returns all devices to Two-way.
+
+V, `crates/engine/src/direction.rs`. Undo needs a source for the old
+bytes. The saved chunk list alone cannot recreate them. U whether a
+peer still has every chunk when the folder comes back online.
+
+---
+
 ## 2026-12-19 D26: Default folder: Documents/Syncmax, found in Rust; OneDrive and Dropbox found by their paths
 
 **Question**: the user asked (2026-12-19) for all of Syncmax to live under

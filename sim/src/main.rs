@@ -3,7 +3,9 @@
 //! `cargo run --release -p syncmax-sim -- [--seeds N] [--start S] [--threads T] [--steps K]`
 //! `[--cloud alone|mixed] [--gc G]`: sync through a faulty in-memory store,
 //! with GC running on the first G devices. `--app-ops`: users also restore
-//! kept versions and resolve conflicts, as from the app.
+//! kept versions and resolve conflicts, as from the app. `--direction-ops`
+//! adds mode switches, Undo and Make the others match. All devices
+//! return to two-way before the final convergence check.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -47,6 +49,7 @@ fn main() {
         devices: arg(&args, "--devices", Params::default().devices as u64) as usize,
         cloud: cloud_mode(&args),
         gc_devices: arg(&args, "--gc", 0) as usize,
+        direction_ops: args.iter().any(|a| a == "--direction-ops"),
         app_ops: args.iter().any(|a| a == "--app-ops"),
         ..Params::default()
     };
@@ -106,7 +109,7 @@ fn main() {
         failures.len(),
         runs as f64 / secs
     );
-    if params.app_ops {
+    if params.app_ops || params.direction_ops {
         println!("app actions: {app_done} ran, {app_refused} refused");
     }
     if !failures.is_empty() {

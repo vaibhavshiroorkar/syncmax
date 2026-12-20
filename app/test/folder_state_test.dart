@@ -27,6 +27,10 @@ FolderInfo folder({
   updatedMs: 1,
   conflicts: 0,
   peers: peers,
+  direction: SyncDirection.twoWay,
+  keepDeleted: false,
+  notSent: 0,
+  notApplied: 0,
   paused: paused,
   syncingOnce: syncingOnce,
 );

@@ -48,6 +48,9 @@ pub struct FolderView {
     /// Auto sync is off on this device (D25); from the config, so it shows
     /// while the daemon is stopped too.
     pub paused: bool,
+    pub direction: crate::Direction,
+    pub not_applied: u64,
+    pub not_sent: u64,
     /// A "sync now" runs on this paused folder.
     pub syncing_once: bool,
     /// When a peer's frame last came in, nanoseconds since 1970 (0 if
@@ -62,8 +65,7 @@ pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result
         .into_iter()
         .map(|s| (s.folder.clone(), s))
         .collect();
-    Ok(cfg
-        .folders
+    cfg.folders
         .iter()
         .map(|f| {
             let s = by_id.remove(&f.id);
@@ -86,7 +88,13 @@ pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result
                     }
                 })
                 .collect();
-            FolderView {
+            let (direction, not_applied, not_sent) =
+                syncmax_index::Index::direction_status(&home.index_path(&f.id))
+                    .map_err(syncmax_daemon::Error::Db)?;
+            Ok(FolderView {
+                direction,
+                not_applied,
+                not_sent,
                 id: f.id.clone(),
                 name: f.name.clone(),
                 location: f.path.to_string_lossy().into_owned(),
@@ -109,7 +117,7 @@ pub(crate) fn folders(home: &Home, gates: &HashMap<String, Arc<Gate>>) -> Result
                 paused: f.paused,
                 syncing_once: gates.get(&f.id).is_some_and(|g| g.syncing_once()),
                 last_frame_at: s.as_ref().map_or(0, |s| s.last_frame_at),
-            }
+            })
         })
-        .collect())
+        .collect()
 }

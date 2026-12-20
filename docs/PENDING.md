@@ -66,6 +66,13 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    the folder lands in `Documents\Syncmax\<its name>`. If a PC with
    Documents in OneDrive is at hand, the sheet should name
    `C:\Users\<you>\Syncmax` and say why.
+10. **Direction on Windows (D27, U)**. Pair a spare folder. Pick Send
+    only on one device. Change a file on the other, check the skipped
+    count, then make the devices match and check the other device's
+    history. Switch the PC to Receive only. Edit a file on the PC,
+    check the unsent count, undo it and inspect history. Turn on Keep
+    files deleted elsewhere and delete a test photo on the phone. Check
+    the PC keeps its copy after restarting.
 
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
@@ -132,7 +139,7 @@ Follow-ups (suggestions, not started):
   whether the Files app answers `ACTION_VIEW` of a directory may differ
   by maker (A).
 
-## Folder options (planned 2026-12-19; steps 1 and 1b done, hand checks wait on items 8 and 9)
+## Folder options (planned 2026-12-19; steps 1, 1b and 2 done, hand checks wait on items 8 to 10)
 
 Plan: [plans/folder-options.md](plans/folder-options.md). The user asked
 for auto sync (live, or paused) and a sync direction per folder. The plan
@@ -170,8 +177,12 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         business account (D26, point 2).
       - Android 10: make `Documents/Syncmax` through MediaStore, since
         `mkdirs` needs Android 11 (D26, point 5).
-- [ ] 2. Direction: send only, receive only, keep files deleted
-      elsewhere. Simulator tests first.
+- [x] 2. Direction. Send only, Receive only and Keep files deleted
+      elsewhere (D27, 2026-12-20). V in 9 direction scenarios, the
+      app test, the CLI loopback test and the Flutter widget tests.
+      All 1,000 seeds with `--direction-ops --app-ops` passed, as did
+      64 with `--direction-ops --cloud mixed --gc 1`. Both runs started
+      at seed 0. See item 10 for the Windows hand check.
 - [ ] 3. Ignore patterns. Simulator tests first.
 - [ ] 4. Network and power rules, history settings, folder
       management, in the order the user picks.

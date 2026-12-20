@@ -17,6 +17,12 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
   folder add PATH [--name NAME]        start syncing a folder
   folder pause [--folder NAME]         stop syncing a folder until resumed
   folder resume [--folder NAME]        sync a paused folder live again
+  folder direction [MODE] [--folder NAME]
+                                       two-way, send-only, receive-only or backup
+  folder push-mine --confirm [--folder NAME]
+                                       replace skipped changes on other devices
+  folder undo-local --confirm [--folder NAME]
+                                       undo unsent changes here
   pair listen --path DIR               show a code; receive a folder into DIR
   pair listen [--folder NAME]          show a code; share a folder
   pair dial CODE [--folder NAME]       pair with a code that asks for a folder
@@ -172,6 +178,42 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             println!("folder {} is {state}", f.name);
             Ok(())
         }
+        ["folder", "direction", rest @ ..] => {
+            use syncmax_daemon::engine::Direction::*;
+            let mut e = syncmax_daemon::engine_for(&home, folder, opener())?;
+            let mode = match rest {
+                [] => e.direction(),
+                ["two-way"] => TwoWay,
+                ["send-only"] => SendOnly,
+                ["receive-only"] => ReceiveOnly {
+                    keep_deleted: false,
+                },
+                ["backup"] => ReceiveOnly { keep_deleted: true },
+                _ => {
+                    return Err(Error::Config(
+                        "Use two-way, send-only, receive-only or backup.".into(),
+                    ));
+                }
+            };
+            e.set_direction(mode, syncmax_daemon::folder::now())?;
+            let s = e.status()?;
+            println!(
+                "{mode:?}, {} skipped, {} changed here and not sent",
+                s.not_applied, s.not_sent
+            );
+            Ok(())
+        }
+        ["folder", action @ ("push-mine" | "undo-local"), "--confirm"] => {
+            let mut e = syncmax_daemon::engine_for(&home, folder, opener())?;
+            let now = syncmax_daemon::folder::now();
+            if *action == "push-mine" {
+                e.push_mine(now)?;
+            } else {
+                e.undo_local(now)?;
+            }
+            println!("Run sync to finish applying the changes.");
+            Ok(())
+        }
         ["pair", "listen", rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
             let offer = offer(take_opt(&mut rest, "--path")?, folder)?;
@@ -235,7 +277,10 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             if let Some(why) = stopped {
                 println!("stopped: {why}");
             }
-            println!("{} change(s) recorded", r.changed.len());
+            println!("{} change(s) recorded", r.changed.len() + r.kept_here.len());
+            if !r.kept_here.is_empty() {
+                println!("{} kept on this device", r.kept_here.len());
+            }
             Ok(())
         }
         ["history", "list", rest @ ..] => {

@@ -90,9 +90,17 @@ impl Index {
             .optional()
     }
 
-    /// Up to `limit` needs in arrival order.
+    /// Up to `limit` needs in arrival order, held ones included.
     pub fn needs(&self, limit: usize) -> Result<Vec<NeedRow>> {
         let sql = format!("SELECT {COLS} FROM needs ORDER BY id LIMIT ?1");
+        let mut stmt = self.conn().prepare_cached(&sql)?;
+        let rows = stmt.query_map([limit as i64], need_row)?;
+        rows.collect()
+    }
+
+    /// Up to `limit` needs not held back, in arrival order.
+    pub fn needs_to_apply(&self, limit: usize) -> Result<Vec<NeedRow>> {
+        let sql = format!("SELECT {COLS} FROM needs WHERE held = 0 ORDER BY id LIMIT ?1");
         let mut stmt = self.conn().prepare_cached(&sql)?;
         let rows = stmt.query_map([limit as i64], need_row)?;
         rows.collect()
@@ -103,12 +111,45 @@ impl Index {
             .query_row("SELECT COUNT(*) FROM needs", [], |r| r.get(0))
     }
 
-    /// Needs whose path holds a live local file: what applying them could
-    /// replace or delete (the mass-change guard counts these).
-    pub fn needs_touching_live(&self) -> Result<u64> {
+    /// Needs the sync direction holds back (D27): not applied until the
+    /// path or the direction changes, or a newer version arrives.
+    pub fn held_count(&self) -> Result<u64> {
+        self.conn()
+            .query_row("SELECT COUNT(*) FROM needs WHERE held = 1", [], |r| {
+                r.get(0)
+            })
+    }
+
+    pub fn hold_need(&self, id: i64) -> Result<()> {
+        self.conn()
+            .prepare_cached("UPDATE needs SET held = 1 WHERE id = ?1")?
+            .execute([id])?;
+        Ok(())
+    }
+
+    /// Decide the need at `path` again at the next apply.
+    pub fn unhold_need(&self, path: &str) -> Result<()> {
+        self.conn()
+            .prepare_cached("UPDATE needs SET held = 0 WHERE path = ?1 AND held = 1")?
+            .execute([path])?;
+        Ok(())
+    }
+
+    pub fn clear_held(&self) -> Result<()> {
+        self.conn()
+            .execute("UPDATE needs SET held = 0 WHERE held = 1", [])?;
+        Ok(())
+    }
+
+    /// Needs not held back whose path holds a live local file: what
+    /// applying them could replace or delete (the mass-change guard counts
+    /// these). Without `deletes`, tombstones do not count: a device that
+    /// keeps files deleted elsewhere (D27) deletes nothing.
+    pub fn needs_touching_live(&self, deletes: bool) -> Result<u64> {
         self.conn().query_row(
-            "SELECT COUNT(*) FROM needs n JOIN files f ON f.path = n.path WHERE f.deleted = 0",
-            [],
+            "SELECT COUNT(*) FROM needs n JOIN files f ON f.path = n.path
+               WHERE f.deleted = 0 AND n.held = 0 AND (?1 OR n.deleted = 0)",
+            [deletes],
             |r| r.get(0),
         )
     }

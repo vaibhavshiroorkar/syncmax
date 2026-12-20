@@ -1,4 +1,5 @@
-//! Schema version 1. Index migrations run at start once there is a v2.
+//! Schema version 2. An index made by version 1 gets the columns version
+//! 2 added through [`MIGRATE`] when it opens.
 
 pub const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -19,7 +20,8 @@ CREATE TABLE IF NOT EXISTS files (
     base_hash BLOB,
     sp_start INTEGER,
     sp_removed INTEGER,
-    sp_added INTEGER
+    sp_added INTEGER,
+    private INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS files_seq ON files (seq);
 CREATE INDEX IF NOT EXISTS files_hash ON files (list_hash);
@@ -69,10 +71,31 @@ CREATE TABLE IF NOT EXISTS needs (
     base_hash BLOB,
     sp_start INTEGER,
     sp_removed INTEGER,
-    sp_added INTEGER
+    sp_added INTEGER,
+    held INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS need_chunks (
+    owner INTEGER NOT NULL, idx INTEGER NOT NULL, id BLOB NOT NULL,
+    len INTEGER NOT NULL, off INTEGER NOT NULL,
+    PRIMARY KEY (owner, idx)) WITHOUT ROWID;
+
+-- The version a private row (a change kept here, D27) started from, so
+-- undo can bring it back.
+CREATE TABLE IF NOT EXISTS private_base (
+    id INTEGER PRIMARY KEY,
+    path TEXT NOT NULL UNIQUE,
+    size INTEGER NOT NULL,
+    mtime INTEGER NOT NULL,
+    version BLOB NOT NULL,
+    deleted INTEGER NOT NULL,
+    origin BLOB NOT NULL,
+    list_hash BLOB NOT NULL,
+    chunk_count INTEGER NOT NULL,
+    source BLOB
+);
+
+CREATE TABLE IF NOT EXISTS base_chunks (
     owner INTEGER NOT NULL, idx INTEGER NOT NULL, id BLOB NOT NULL,
     len INTEGER NOT NULL, off INTEGER NOT NULL,
     PRIMARY KEY (owner, idx)) WITHOUT ROWID;
@@ -82,4 +105,16 @@ CREATE TABLE IF NOT EXISTS peers (
     index_id INTEGER NOT NULL,
     recv_seq INTEGER NOT NULL
 );
+";
+
+/// Columns version 2 added, as (table, column, definition).
+pub const MIGRATE: [(&str, &str, &str); 2] = [
+    ("files", "private", "INTEGER NOT NULL DEFAULT 0"),
+    ("needs", "held", "INTEGER NOT NULL DEFAULT 0"),
+];
+
+/// Indexes on version 2 columns: made after [`MIGRATE`].
+pub const INDEXES_V2: &str = "
+-- Status counts private rows several times a second.
+CREATE INDEX IF NOT EXISTS files_private ON files (path) WHERE private = 1;
 ";

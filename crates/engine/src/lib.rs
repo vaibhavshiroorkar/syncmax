@@ -11,6 +11,7 @@
 
 mod apply;
 pub mod decide;
+mod direction;
 mod exchange;
 mod fetch;
 mod history;
@@ -27,6 +28,7 @@ use syncmax_index::Index;
 use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
 pub use resolve::{Conflict, Keep};
+pub use syncmax_index::Direction;
 use wire::Kind;
 pub use wire::{BadMessage, Frame};
 
@@ -64,8 +66,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// What a scan recorded.
 #[derive(Debug, Default)]
 pub struct ScanReport {
-    /// New local versions, tombstones included.
+    /// New local versions, tombstones included: they go out to peers.
     pub changed: Vec<Entry>,
+    /// Local changes kept on this device and not sent (receive only).
+    pub kept_here: Vec<Entry>,
     /// True if the folder is missing and the scan did nothing (rule 6).
     pub stopped: bool,
 }
@@ -93,6 +97,12 @@ pub struct Status {
     pub rescan: bool,
     /// Hash over every entry: equal on devices that agree.
     pub state_hash: [u8; 32],
+    /// Changes from other devices this device does not apply now: send
+    /// only skips them, receive only waits while other devices settle a
+    /// conflict between them.
+    pub not_applied: u64,
+    /// Changes made here and kept here, not sent (receive only).
+    pub not_sent: u64,
     pub peers: Vec<PeerStatus>,
     /// Nothing to send, apply or fetch.
     pub idle: bool,
@@ -100,6 +110,7 @@ pub struct Status {
 
 pub struct Engine<F: Fs> {
     cfg: Config,
+    direction: Direction,
     fs: F,
     ix: Index,
     peers: BTreeMap<DeviceId, exchange::Peer>,
@@ -126,6 +137,7 @@ impl<F: Fs> Engine<F> {
             _ => {}
         }
         Ok(Self {
+            direction: ix.direction()?,
             cfg,
             fs,
             ix,
@@ -280,7 +292,13 @@ impl<F: Fs> Engine<F> {
 
     pub fn status(&self) -> Result<Status> {
         let local_seq = self.ix.local_seq()?;
-        let needs = self.ix.need_count()?;
+        let total = self.ix.need_count()?;
+        let not_applied = if self.direction == Direction::SendOnly {
+            total
+        } else {
+            self.ix.held_count()?
+        };
+        let needs = total - not_applied;
         let mut h = blake3::Hasher::new();
         self.ix.for_each_file(|r| {
             h.update(r.entry.path.as_bytes());
@@ -316,6 +334,8 @@ impl<F: Fs> Engine<F> {
             stopped: self.stopped.clone(),
             rescan: self.rescan,
             state_hash: *h.finalize().as_bytes(),
+            not_applied,
+            not_sent: self.ix.private_count()?,
             peers,
             idle: needs == 0 && !self.fetch.busy() && quiet_peers && !self.rescan,
         })

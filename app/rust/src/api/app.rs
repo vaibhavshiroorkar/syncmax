@@ -60,7 +60,17 @@ pub struct PeerInfo {
     pub caught_up: bool,
 }
 
+pub enum SyncDirection {
+    TwoWay,
+    SendOnly,
+    ReceiveOnly,
+}
+
 pub struct FolderInfo {
+    pub direction: SyncDirection,
+    pub keep_deleted: bool,
+    pub not_applied: i64,
+    pub not_sent: i64,
     pub id: String,
     pub name: String,
     pub location: String,
@@ -133,6 +143,7 @@ pub struct FileInfo {
     /// The device that made this version; None for a directory.
     pub made_on: Option<String>,
     pub made_here: bool,
+    pub not_sent: bool,
     /// A different version from this device waits to be applied here.
     pub incoming_from: Option<String>,
     /// That waiting version deletes the file.
@@ -345,6 +356,29 @@ impl SyncmaxApp {
         Ok(sync_result(r))
     }
 
+    pub fn set_direction(
+        &self,
+        folder_id: String,
+        direction: SyncDirection,
+        keep_deleted: bool,
+    ) -> Result<()> {
+        use syncmax_app::Direction;
+        let mode = match direction {
+            SyncDirection::TwoWay => Direction::TwoWay,
+            SyncDirection::SendOnly => Direction::SendOnly,
+            SyncDirection::ReceiveOnly => Direction::ReceiveOnly { keep_deleted },
+        };
+        Ok(self.0.set_direction(&folder_id, mode)?)
+    }
+
+    pub fn push_mine(&self, folder_id: String) -> Result<()> {
+        Ok(self.0.push_mine(&folder_id)?)
+    }
+
+    pub fn undo_local(&self, folder_id: String) -> Result<()> {
+        Ok(self.0.undo_local(&folder_id)?)
+    }
+
     /// Turn auto sync off (`paused`) or back on for a folder (D25).
     pub fn set_paused(&self, folder_id: String, paused: bool) -> Result<()> {
         Ok(self.0.set_paused(&folder_id, paused)?)
@@ -404,6 +438,7 @@ fn file_info(f: syncmax_app::FileItem) -> FileInfo {
         local: f.local,
         made_on: f.made_on,
         made_here: f.made_here,
+        not_sent: f.not_sent,
         incoming_from: f.incoming_from,
         incoming_deleted: f.incoming_deleted,
     }
@@ -418,7 +453,17 @@ fn side(s: syncmax_app::SideView) -> SideInfo {
 }
 
 fn folder(f: syncmax_app::FolderView) -> FolderInfo {
+    use syncmax_app::Direction;
+    let (direction, keep_deleted) = match f.direction {
+        Direction::TwoWay => (SyncDirection::TwoWay, false),
+        Direction::SendOnly => (SyncDirection::SendOnly, false),
+        Direction::ReceiveOnly { keep_deleted } => (SyncDirection::ReceiveOnly, keep_deleted),
+    };
     FolderInfo {
+        direction,
+        keep_deleted,
+        not_applied: f.not_applied as i64,
+        not_sent: f.not_sent as i64,
         id: f.id,
         name: f.name,
         location: f.location,

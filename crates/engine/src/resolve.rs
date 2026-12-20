@@ -90,10 +90,10 @@ impl<F: Fs> Engine<F> {
             Keep::Current => {
                 let stored = self.stash(copy_path, now)?;
                 self.fs.prune_empty_dirs(copy_path)?;
-                let gone = self.tombstone(&copy.entry, now);
+                let mut gone = self.tombstone(&copy.entry, now);
                 self.ix.tx(|ix| -> Result<()> {
                     ix.add_history(&copy.entry, &stored, &chunks, now, RESOLVED)?;
-                    ix.put_file(&gone, None, None, &[])?;
+                    self.record_local(&mut gone, Some(&copy), None, &[])?;
                     Ok(())
                 })?;
                 vec![gone]
@@ -103,7 +103,7 @@ impl<F: Fs> Engine<F> {
                     Keep::Copy => path,
                     _ => self.free_plain_path(&path)?,
                 };
-                let gone = self.tombstone(&copy.entry, now);
+                let mut gone = self.tombstone(&copy.entry, now);
                 let moved = self.move_from(
                     copy_path,
                     copy.entry.list_hash,
@@ -111,15 +111,12 @@ impl<F: Fs> Engine<F> {
                     &to,
                     now,
                     RESOLVED,
-                    |ix| ix.put_file(&gone, None, None, &[]).map(drop),
+                    |_| self.record_local(&mut gone, Some(&copy), None, &[]),
                 )?;
                 vec![moved, gone]
             }
         };
-        Ok(ScanReport {
-            changed,
-            stopped: false,
-        })
+        Ok(self.local_report(changed))
     }
 
     /// Put kept version `id` back at its path. A live file there goes to
@@ -147,10 +144,7 @@ impl<F: Fs> Engine<F> {
             "replaced",
             |ix| ix.remove_history(id),
         )?;
-        Ok(ScanReport {
-            changed: vec![restored],
-            stopped: false,
-        })
+        Ok(self.local_report(vec![restored]))
     }
 
     /// Refuse a user action the engine cannot do safely right now: the
@@ -158,7 +152,7 @@ impl<F: Fs> Engine<F> {
     /// paths, or the disk changed under the index (the scanner has not
     /// recorded it yet, so the change could be filed under the wrong
     /// version). The user tries again a moment later.
-    fn ready_for_user(&mut self, paths: &[&str]) -> Result<()> {
+    pub(crate) fn ready_for_user(&mut self, paths: &[&str]) -> Result<()> {
         if !self.marker_ok()? {
             return Err(refused("the folder is stopped"));
         }
@@ -183,7 +177,7 @@ impl<F: Fs> Engine<F> {
     /// same transaction.
     #[allow(clippy::too_many_arguments)]
     fn move_from(
-        &mut self,
+        &self,
         from_path: &str,
         list_hash: [u8; 32],
         chunks: &[ChunkRef],
@@ -217,7 +211,7 @@ impl<F: Fs> Engine<F> {
                 format!("{to} vanished as it moved"),
             )
         })?;
-        let e = Entry {
+        let mut e = Entry {
             path: to.to_string(),
             size: meta.size,
             mtime: meta.mtime,
@@ -235,7 +229,7 @@ impl<F: Fs> Engine<F> {
             if let (Some(l), Some((old, stored))) = (live, &stashed) {
                 ix.add_history(&l.entry, stored, old, now, why)?;
             }
-            ix.put_file(&e, None, delta.as_ref(), chunks)?;
+            self.record_local(&mut e, prior.as_ref(), delta.as_ref(), chunks)?;
             also(ix)?;
             Ok(())
         })?;

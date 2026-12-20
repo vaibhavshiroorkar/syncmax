@@ -154,11 +154,19 @@ impl<F: Fs> Engine<F> {
             let mut skipped = false;
             loop {
                 let rows = self.ix.files_since(sent, BATCH_ENTRIES)?;
-                let Some(last) = rows.last() else { break };
+                let Some(last) = rows.last() else {
+                    // Undo can remove the highest private row entirely.
+                    let high = self.ix.local_seq()?;
+                    if high > sent {
+                        sent = high;
+                        skipped = true;
+                    }
+                    break;
+                };
                 let upto = last.seq;
                 let mut entries = Vec::new();
                 // Skip versions that came from this peer: it has them.
-                for row in rows.iter().filter(|r| r.source != Some(peer)) {
+                for row in rows.iter().filter(|r| !r.private && r.source != Some(peer)) {
                     entries.push(wire_entry(&self.ix, row)?);
                 }
                 skipped = entries.is_empty();
@@ -222,7 +230,10 @@ impl<F: Fs> Engine<F> {
 
     /// GetList for every need whose list has not arrived yet.
     pub(crate) fn request_lists(&mut self, out: &mut Vec<(DeviceId, Frame)>) -> Result<()> {
-        for n in self.ix.needs(usize::MAX >> 1)? {
+        if self.direction == crate::Direction::SendOnly {
+            return Ok(());
+        }
+        for n in self.ix.needs_to_apply(usize::MAX >> 1)? {
             if n.has_list {
                 continue;
             }
@@ -250,7 +261,7 @@ impl<F: Fs> Engine<F> {
     pub(crate) fn serve_list(&self, g: GetList) -> Result<Vec<Frame>> {
         let hash = hash32(&g.list_hash, "list hash")?;
         let list = match self.ix.get_file(&g.path)? {
-            Some(f) if !f.entry.deleted && f.entry.list_hash == hash => {
+            Some(f) if !f.private && !f.entry.deleted && f.entry.list_hash == hash => {
                 Some(self.ix.file_chunks(f.id)?)
             }
             _ => self.ix.list_by_hash(&hash)?,

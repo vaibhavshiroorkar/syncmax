@@ -96,6 +96,7 @@ FileInfo fileItem(
   modifiedMs: dir ? 0 : ago(changedAgo),
   local: true,
   madeOn: dir ? null : madeOn,
+  notSent: false,
   madeHere: !dir && madeOn == null,
   incomingFrom: incomingFrom,
   incomingDeleted: incomingDeleted,
@@ -167,6 +168,31 @@ class FakeApp implements SyncmaxApp {
     reason: 'synced',
     seconds: 3.2,
   );
+
+  @override
+  Future<void> setDirection({
+    required String folderId,
+    required SyncDirection direction,
+    required bool keepDeleted,
+  }) async {
+    calls.add('direction $folderId ${direction.name} $keepDeleted');
+    shown = [
+      for (final f in shown)
+        f.id == folderId
+            ? withSettings(f, direction: direction, keepDeleted: keepDeleted)
+            : f,
+    ];
+  }
+
+  @override
+  Future<void> pushMine({required String folderId}) async {
+    calls.add('push $folderId');
+  }
+
+  @override
+  Future<void> undoLocal({required String folderId}) async {
+    calls.add('undo $folderId');
+  }
 
   @override
   Future<void> setPaused({
@@ -362,12 +388,30 @@ FolderInfo folder(
   updatedMs: 1,
   conflicts: conflicts,
   peers: peers,
+  direction: SyncDirection.twoWay,
+  keepDeleted: false,
+  notSent: 0,
+  notApplied: 0,
   paused: paused,
   syncingOnce: false,
 );
 
 /// [f] with its auto sync setting changed.
-FolderInfo withPaused(FolderInfo f, bool paused) => FolderInfo(
+FolderInfo withPaused(FolderInfo f, bool paused) =>
+    withSettings(f, paused: paused);
+
+FolderInfo withSettings(
+  FolderInfo f, {
+  bool? paused,
+  SyncDirection? direction,
+  bool? keepDeleted,
+  int? notSent,
+  int? notApplied,
+}) => FolderInfo(
+  direction: direction ?? f.direction,
+  keepDeleted: keepDeleted ?? f.keepDeleted,
+  notSent: notSent ?? f.notSent,
+  notApplied: notApplied ?? f.notApplied,
   id: f.id,
   name: f.name,
   location: f.location,
@@ -382,7 +426,7 @@ FolderInfo withPaused(FolderInfo f, bool paused) => FolderInfo(
   updatedMs: f.updatedMs,
   conflicts: f.conflicts,
   peers: f.peers,
-  paused: paused,
+  paused: paused ?? f.paused,
   syncingOnce: f.syncingOnce,
 );
 

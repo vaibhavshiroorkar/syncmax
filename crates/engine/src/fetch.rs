@@ -219,6 +219,9 @@ impl Fetch {
     }
 
     pub fn requests(&mut self, online: &BTreeSet<DeviceId>) -> Vec<(DeviceId, Frame)> {
+        // Undo may try a locally authored base before any peer is
+        // online. Its aborted job must not reserve those chunks forever.
+        self.queue.retain(|peer, _| online.contains(peer));
         self.rearm();
         let mut out = Vec::new();
         let peers: Vec<DeviceId> = self

@@ -178,7 +178,9 @@ fn rule_6_missing_folder_is_not_everything_deleted() {
         Call::Done(r) => r,
         Call::Crashed => unreachable!(),
     };
-    let ScanReport { changed, stopped } = report;
+    let ScanReport {
+        changed, stopped, ..
+    } = report;
     assert!(stopped && changed.is_empty());
     w.settle(false);
     assert_eq!(files(&w, 1).len(), 5, "nothing may be deleted on d1");
@@ -555,4 +557,184 @@ fn random_seeds_with_app_calls_hold_the_invariants() {
         let r = syncmax_sim::run_seed(seed, &params);
         assert!(r.problems.is_empty(), "seed {seed}: {:#?}", r.problems);
     }
+}
+
+use syncmax_engine::Direction::{self, ReceiveOnly, SendOnly, TwoWay};
+const RECEIVE: Direction = ReceiveOnly {
+    keep_deleted: false,
+};
+fn switch(w: &mut World, d: usize, mode: Direction) {
+    assert_eq!(
+        w.app_call(d, |e, now| e.set_direction(mode, now)),
+        Some(true)
+    );
+}
+
+#[test]
+fn direction_send_skips_then_overrides_edits_and_additions() {
+    let mut w = world(2);
+    w.write(0, "x", b"mine");
+    switch(&mut w, 0, SendOnly);
+    settle(&mut w);
+    w.write(1, "x", b"theirs");
+    w.write(1, "y", b"extra");
+    settle(&mut w);
+    assert_eq!(files(&w, 0)["x"], b"mine");
+    assert_eq!(w.engine(0).status().unwrap().not_applied, 2);
+    w.restart(0);
+    assert_eq!(w.engine(0).direction(), SendOnly);
+    assert_eq!(w.app_call(0, |e, t| e.push_mine(t)), Some(true));
+    settle(&mut w);
+    assert_eq!(files(&w, 0), files(&w, 1));
+    assert!(history_holds(&w, 1, b"theirs") && history_holds(&w, 1, b"extra"));
+    w.write(1, "z", b"new");
+    settle(&mut w);
+    assert!(!files(&w, 0).contains_key("z"));
+    switch(&mut w, 0, TwoWay);
+    settle(&mut w);
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_receive_undo_edits_deletes_and_additions() {
+    let mut w = world(2);
+    switch(&mut w, 1, RECEIVE);
+    w.write(0, "x", b"original");
+    w.write(0, "y", b"another");
+    settle(&mut w);
+    w.write(1, "x", b"local");
+    w.write(1, "z", b"extra");
+    w.devices[1].fs.user_delete("y");
+    settle(&mut w);
+    assert_eq!(files(&w, 0)["x"], b"original");
+    assert_eq!(w.engine(1).status().unwrap().not_sent, 3);
+    w.restart(1);
+    assert_eq!(w.app_call(1, |e, t| e.undo_local(t)), Some(true));
+    settle(&mut w);
+    assert_eq!(files(&w, 1), files(&w, 0));
+    assert!(history_holds(&w, 1, b"local") && history_holds(&w, 1, b"extra"));
+    assert_eq!(w.engine(1).status().unwrap().not_sent, 0);
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_receive_keeps_private_edit_in_history_then_releases_new_edits() {
+    let mut w = world(2);
+    switch(&mut w, 1, RECEIVE);
+    w.write(0, "x", b"old");
+    settle(&mut w);
+    w.write(1, "x", b"secret");
+    settle(&mut w);
+    w.write(0, "x", b"replacement");
+    settle(&mut w);
+    assert!(history_holds(&w, 1, b"secret"));
+    assert_eq!(files(&w, 1)["x"], b"replacement");
+    w.write(1, "x", b"release");
+    settle(&mut w);
+    assert_eq!(files(&w, 0)["x"], b"replacement");
+    switch(&mut w, 1, TwoWay);
+    settle(&mut w);
+    assert_eq!(files(&w, 0)["x"], b"release");
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_backup_survives_delete_and_can_follow_a_recreation() {
+    let mut w = world(2);
+    switch(&mut w, 1, ReceiveOnly { keep_deleted: true });
+    w.write(0, "photo", b"keep");
+    settle(&mut w);
+    w.devices[0].fs.user_delete("photo");
+    settle(&mut w);
+    assert_eq!(files(&w, 1)["photo"], b"keep");
+    assert!(files(&w, 0).is_empty());
+    w.write(0, "photo", b"retake");
+    settle(&mut w);
+    assert!(history_holds(&w, 1, b"keep"));
+    w.devices[0].fs.user_delete("photo");
+    settle(&mut w);
+    switch(&mut w, 1, RECEIVE);
+    settle(&mut w);
+    assert!(files(&w, 1).is_empty());
+    assert!(history_holds(&w, 1, b"retake"));
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_switch_cancels_a_download_before_placement() {
+    let mut w = world(2);
+    w.write(0, "x", &noise(2, 300_000));
+    w.scan(0);
+    w.set_link(0, 1, true);
+    while w.deliver(1, 0) {}
+    w.poll(0);
+    while w.deliver(0, 1) {}
+    w.poll(1);
+    assert_eq!(w.engine(1).status().unwrap().in_flight, 1);
+    switch(&mut w, 1, SendOnly);
+    settle(&mut w);
+    assert!(files(&w, 1).is_empty());
+    assert_eq!(w.engine(1).status().unwrap().not_applied, 1);
+    switch(&mut w, 1, TwoWay);
+    settle(&mut w);
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_local_history_restore_stays_private_even_after_reconnect() {
+    let mut w = world(2);
+    w.write(0, "x", b"one");
+    settle(&mut w);
+    switch(&mut w, 1, RECEIVE);
+    w.write(0, "x", b"replacement");
+    settle(&mut w);
+    let id = w.engine(1).history(None).unwrap()[0].id;
+    assert_eq!(w.app_call(1, |e, t| e.restore_over(id, t)), Some(true));
+    w.restart(1);
+    settle(&mut w);
+    assert_eq!(files(&w, 1)["x"], b"one");
+    assert_eq!(files(&w, 0)["x"], b"replacement");
+    assert_eq!(w.engine(1).status().unwrap().not_sent, 1);
+    w.app_call(1, |e, t| e.undo_local(t));
+    settle(&mut w);
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_bulk_backup_deletes_do_not_block_later_additions() {
+    let mut w = world(2);
+    switch(&mut w, 1, ReceiveOnly { keep_deleted: true });
+    for i in 0..520 {
+        w.write(0, &format!("p{i}"), b"data");
+    }
+    settle(&mut w);
+    for i in 0..520 {
+        w.devices[0].fs.user_delete(&format!("p{i}"));
+    }
+    w.scan(0);
+    w.write(0, "next", b"next");
+    settle(&mut w);
+    assert_eq!(files(&w, 1).len(), 521);
+    assert_eq!(w.engine(1).status().unwrap().not_applied, 520);
+    switch(&mut w, 1, TwoWay);
+    w.poll(1);
+    assert_eq!(w.engine(1).status().unwrap().guard_waiting, Some(520));
+    assert!(w.settle(true));
+    assert_clean(&w);
+}
+
+#[test]
+fn direction_kept_delete_does_not_prevent_undo_of_private_edit() {
+    let mut w = world(2);
+    switch(&mut w, 1, ReceiveOnly { keep_deleted: true });
+    w.write(0, "photo", b"shared");
+    settle(&mut w);
+    w.write(1, "photo", b"edited here");
+    w.devices[0].fs.user_delete("photo");
+    settle(&mut w);
+    assert_eq!(files(&w, 1)["photo"], b"edited here");
+    assert_eq!(w.app_call(1, |e, t| e.undo_local(t)), Some(true));
+    settle(&mut w);
+    assert!(history_holds(&w, 1, b"edited here"));
+    assert_eq!(w.engine(1).status().unwrap().not_sent, 0);
 }

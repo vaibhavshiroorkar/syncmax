@@ -3,8 +3,7 @@
 The user asked for an auto sync option, so a folder syncs live, and a sync
 direction option (2026-12-19), and asked what else to plan. This plan
 lists what exists, designs those two, and proposes the rest in order.
-Step 1 (auto sync and pause) is built (D25, 2026-12-19); the rest is
-not.
+Steps 1 and 2 are built (V, D25 and D27 tests).
 
 Labels: V verified (how), A assumed, U unknown.
 
@@ -66,8 +65,8 @@ Each one-way choice has a button that makes the devices agree again:
 
 - **Send only**: "Make the others match this device". The others' replaced
   files go to their history first (rule 2), so nothing is lost.
-- **Receive only**: "Undo my changes here". The local edits go to history,
-  then the group's version comes in.
+- **Receive only**: "Undo my changes here". Local edits go to history
+  once the group's version is available.
 
 A third option goes with Receive only: **Keep files deleted elsewhere**.
 When another device deletes a file, this device keeps its copy. Example:
@@ -85,8 +84,9 @@ come first (repo rule):
    "Undo my changes here".
 4. The cloud peer stays two-way. The settings live on the devices.
 
-U: how a device that turns one-way and back to two-way catches up. The
-simulator has to cover that switch.
+V, D27 simulator tests. Switching back to Two-way releases local edits
+as new versions and reconsiders skipped changes. The normal conflict
+rules apply. See [D27](../DECISIONS.md) for Undo while offline.
 
 ## Part 3: more a folder needs (suggested; the user picks)
 

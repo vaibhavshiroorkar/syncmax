@@ -229,13 +229,18 @@ sibling file):
 - A folder's settings (D25) are a bottom sheet from the card's
   Settings button (`sliders` icon), Syncmax's first tool in a sheet.
   The sheet is a list of sections, a `titleSmall` heading each; Auto
-  sync is the first, and direction, ignores and network rules join as
-  later sections. Material's modal sheet stops at 640 px wide on a PC,
-  which stands in for the family's floating card (A: close enough; not
-  compared side by side).
+  sync comes first, followed by Direction. Material's modal sheet
+  stops at 640 px wide on a PC. It stands in for the family's floating
+  card (A, no side-by-side comparison).
 - A choice of two or three is a segmented control (`ChoiceTrack` in
   `parts.dart`): the options on a sheet-fill pill track, the chosen one
-  raised with a line border and 600 weight, each with its icon.
+  raised with a line border and 600 weight. Auto sync includes icons.
+- V, D27 widget tests. The Direction control uses text labels for
+  Two-way, Send only and Receive only. Receive only adds a switch for
+  Keep files deleted elsewhere. A one-way card shows the mode and
+  counts skipped or unsent paths. The files list marks unsent edits.
+  Undo and Make the others match explain which files move to history
+  before asking for confirmation.
 - A paused folder shows the `pause` icon and "Paused" on its card, and
   Resume (`play` icon) as its first button. "Paused" is kept for the
   user's pause alone. Pause all sits in the app bar: a labeled button

@@ -25,7 +25,7 @@ pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;
 pub use syncmax_daemon::default_home;
-pub use syncmax_daemon::engine::Keep;
+pub use syncmax_daemon::engine::{Direction, Keep};
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};
@@ -173,6 +173,30 @@ impl App {
             .to_str()
             .ok_or_else(|| Error::State(format!("{} is not valid text", dir.display())))?;
         self.add_folder(location, Some(name))
+    }
+
+    pub fn set_direction(&self, folder: &str, mode: Direction) -> Result<()> {
+        self.with_engine(
+            folder,
+            Box::new(move |e| {
+                e.set_direction(mode, syncmax_daemon::folder::now())
+                    .map(drop)
+            }),
+        )
+    }
+
+    pub fn push_mine(&self, folder: &str) -> Result<()> {
+        self.with_engine(
+            folder,
+            Box::new(|e| e.push_mine(syncmax_daemon::folder::now()).map(drop)),
+        )
+    }
+
+    pub fn undo_local(&self, folder: &str) -> Result<()> {
+        self.with_engine(
+            folder,
+            Box::new(|e| e.undo_local(syncmax_daemon::folder::now()).map(drop)),
+        )
     }
 
     /// Every folder with its latest status.

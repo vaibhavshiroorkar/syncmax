@@ -57,6 +57,7 @@ impl<F: Fs> Engine<F> {
             return Ok(ScanReport {
                 changed: Vec::new(),
                 stopped: true,
+                kept_here: Vec::new(),
             });
         }
         self.rescan = false;
@@ -78,7 +79,7 @@ impl<F: Fs> Engine<F> {
             })?;
         changed.extend(disk.into_values().map(|m| (m, None)));
 
-        let mut report = ScanReport::default();
+        let mut entries = Vec::new();
         // New and changed files first, while a renamed file's old path is
         // still live in the index and can serve as the splice base.
         for batch in changed.chunks(BATCH) {
@@ -100,7 +101,7 @@ impl<F: Fs> Engine<F> {
                         continue;
                     }
                     let delta = local_delta(ix, &meta.path, live, list, hash)?;
-                    let e = Entry {
+                    let mut e = Entry {
                         path: meta.path.clone(),
                         size: meta.size,
                         mtime: meta.mtime,
@@ -114,21 +115,21 @@ impl<F: Fs> Engine<F> {
                         list_hash: hash,
                         chunk_count: list.len() as u32,
                     };
-                    ix.put_file(&e, None, delta.as_ref(), list)?;
-                    report.changed.push(e);
+                    self.record_local(&mut e, prior.as_ref(), delta.as_ref(), list)?;
+                    entries.push(e);
                 }
                 Ok(())
             })?;
         }
-        self.ix.tx(|ix| -> Result<()> {
+        self.ix.tx(|_| -> Result<()> {
             for row in &gone {
-                let e = self.tombstone(&row.entry, now);
-                ix.put_file(&e, None, None, &[])?;
-                report.changed.push(e);
+                let mut e = self.tombstone(&row.entry, now);
+                self.record_local(&mut e, Some(row), None, &[])?;
+                entries.push(e);
             }
             Ok(())
         })?;
-        Ok(report)
+        Ok(self.local_report(entries))
     }
 
     /// A local delete of `e`, as the next version after it.

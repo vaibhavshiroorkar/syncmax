@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Each folder can send only, receive only or sync both ways on this
+  device (D27). A backup can keep files deleted elsewhere. The card
+  counts skipped and unsent changes. Folder settings can undo local
+  edits or make other devices match. Replaced files go to history.
+  V in the simulator, `crates/app/tests/direction.rs` and
+  `app/test/folder_settings_test.dart`. U on a real phone.
+
 - New folders default to `Documents/Syncmax/<name>`, for Preview 1
   (D26, folder options step 1b). On a PC, Add folder opens a sheet:
   type a name and the folder is made under `Documents\Syncmax` (found

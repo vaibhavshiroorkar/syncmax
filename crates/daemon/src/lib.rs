@@ -118,7 +118,8 @@ pub fn folder_set_paused(home: &Home, name: Option<&str>, paused: bool) -> Resul
 }
 
 /// Open one folder's engine for an offline command.
-fn engine_for(
+/// Open by folder name while the caller holds the home lock.
+pub fn engine_for(
     home: &Home,
     name: Option<&str>,
     opener: Arc<dyn Opener>,

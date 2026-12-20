@@ -184,6 +184,16 @@ These rules are the product's core promise. Each one has a simulator test.
    Windows, case-only differences on case-insensitive disks) are held back with
    a clear message and a rename button, never silently mangled.
 
+### One-way folders (D27)
+
+V, checked by the direction tests in `sim/tests/rules.rs`. Rules 3 and 4
+compare shared versions. A receive-only edit stays local until the user
+changes direction. A newer shared version takes the path and the local
+edit goes to history under rule 2. With Keep files deleted elsewhere,
+the device holds a deletion until the user changes that setting or
+explicitly undoes a local edit. Send only holds incoming versions.
+Neither choice changes the protocol or the cloud peer.
+
 ## Cloud peer format
 
 The storage needs only list, get, put and delete. No locks, no atomic rename,

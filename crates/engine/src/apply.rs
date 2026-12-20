@@ -11,7 +11,7 @@ use syncmax_types::{ChunkRef, Entry, Mtime, VersionVector, time::utc_parts};
 
 use crate::decide::{Action, Ctx, decide};
 use crate::fetch::{Job, MAX_JOBS, Want};
-use crate::{Engine, Result};
+use crate::{Direction, Engine, Result};
 
 const APPLY_BATCH: usize = 512;
 
@@ -84,12 +84,45 @@ impl<F: Fs> Engine<F> {
         })
     }
 
+    fn plan_need(&self, local: Option<&FileRow>, remote: &Entry) -> Result<Option<Action>> {
+        if let Direction::ReceiveOnly { keep_deleted } = self.direction
+            && let Some(row) = local
+        {
+            let mine = &row.entry;
+            let order = remote.version.compare(&mine.version);
+            // Only Undo queues the base itself. A peer echo cannot undo
+            // a local edit because on_index drops equal versions.
+            let undo = row.private && order == syncmax_types::Order::Equal;
+            if !undo && mine.version.dominates_or_equals(&remote.version) {
+                return Ok(Some(Action::Ignore));
+            }
+            if order == syncmax_types::Order::Concurrent
+                || (!undo && keep_deleted && remote.deleted && !mine.deleted)
+            {
+                return Ok(None);
+            }
+            if row.private {
+                return Ok(Some(if remote.same_content(mine) {
+                    Action::Meta(remote.clone())
+                } else if remote.deleted {
+                    Action::Delete(remote.clone())
+                } else {
+                    Action::Write {
+                        entry: remote.clone(),
+                        copy: None,
+                    }
+                }));
+            }
+        }
+        self.plan(local.map(|r| &r.entry), remote).map(Some)
+    }
+
     /// Apply as many needs as possible now.
     pub(crate) fn apply(&mut self, now: Mtime) -> Result<()> {
-        if !self.marker_ok()? || self.guard_blocks()? {
+        if self.direction == Direction::SendOnly || !self.marker_ok()? || self.guard_blocks()? {
             return Ok(());
         }
-        for need in self.ix.needs(APPLY_BATCH)? {
+        for need in self.ix.needs_to_apply(APPLY_BATCH)? {
             let path = need.entry.path.clone();
             if self.fetch.jobs.contains_key(&path) {
                 continue;
@@ -109,7 +142,11 @@ impl<F: Fs> Engine<F> {
                 continue;
             }
             let local = self.ix.get_file(&path)?;
-            match self.plan(local.as_ref().map(|r| &r.entry), &need.entry)? {
+            let Some(action) = self.plan_need(local.as_ref(), &need.entry)? else {
+                self.ix.hold_need(need.id)?;
+                continue;
+            };
+            match action {
                 Action::Ignore => self.ix.remove_need(&path)?,
                 Action::Meta(e) => self.apply_meta(&need, local.as_ref(), &e)?,
                 Action::Delete(e) => self.apply_delete(&need, local.as_ref(), &e, now)?,
@@ -145,6 +182,13 @@ impl<F: Fs> Engine<F> {
     fn fetch_from(&mut self, need: &NeedRow) -> Option<syncmax_types::DeviceId> {
         let path = &need.entry.path;
         let Some(stall) = self.fetch.stalled.get(path) else {
+            // A saved base may have originated here or its sender may
+            // be offline. Any connected peer can serve its chunks by id.
+            if !self.peers.get(&need.peer).is_some_and(|p| p.sent.is_some())
+                && let Some((id, _)) = self.peers.iter().find(|(_, p)| p.sent.is_some())
+            {
+                return Some(*id);
+            }
             return Some(need.peer);
         };
         if stall.want != Want::of(&need.entry) {
@@ -170,7 +214,10 @@ impl<F: Fs> Engine<F> {
 
     /// Rule 5: hold back a batch that would replace or delete too much.
     fn guard_blocks(&mut self) -> Result<bool> {
-        let n = self.ix.needs_touching_live()?;
+        let n = self.ix.needs_touching_live(!matches!(
+            self.direction,
+            Direction::ReceiveOnly { keep_deleted: true }
+        ))?;
         if n == 0 {
             self.guard_approved = 0;
             self.guard_waiting = None;
@@ -215,7 +262,7 @@ impl<F: Fs> Engine<F> {
         })
     }
 
-    fn apply_delete(
+    pub(crate) fn apply_delete(
         &mut self,
         need: &NeedRow,
         local: Option<&FileRow>,
@@ -339,7 +386,7 @@ impl<F: Fs> Engine<F> {
             return Ok(None); // a newer version arrived meanwhile
         };
         let local = self.ix.get_file(path)?;
-        if self.plan(local.as_ref().map(|r| &r.entry), &need.entry)? != job.action {
+        if self.plan_need(local.as_ref(), &need.entry)?.as_ref() != Some(&job.action) {
             return Ok(None); // the local side changed: decide again
         }
         if !self.disk_matches(path, local.as_ref())? {
@@ -488,6 +535,7 @@ impl<F: Fs> Engine<F> {
             self.rescan = true;
         }
         let delta = match live {
+            Some(l) if l.private => None,
             Some(l) => Some(delta_from(path, l.entry.list_hash, &old, list)),
             None => need.delta.clone(),
         };

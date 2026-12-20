@@ -282,6 +282,8 @@ class _FileRow extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (!f.isDir) Text(fileMeta(f), style: text.bodySmall),
+                      if (f.notSent)
+                        Text('Changed here, not sent', style: text.bodySmall),
                       if (incoming != null)
                         Text(
                           incoming,

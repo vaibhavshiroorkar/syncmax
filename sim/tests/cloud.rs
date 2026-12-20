@@ -284,3 +284,29 @@ fn a_device_that_only_received_reports_its_progress() {
     let st = w.cloud().devs[1].peer.status();
     assert_eq!(st.committed_upto, seq, "{st:?}");
 }
+
+#[test]
+fn direction_cloud_never_publishes_private_edits() {
+    use syncmax_engine::Direction::*;
+    let mut w = world(&[false, false], HOUR);
+    w.app_call(1, |e, t| {
+        e.set_direction(
+            ReceiveOnly {
+                keep_deleted: false,
+            },
+            t,
+        )
+    });
+    w.app_call(0, |e, t| e.set_direction(SendOnly, t));
+    w.write(0, "photo", b"original");
+    w.write(1, "private", b"secret");
+    assert!(w.settle(false));
+    assert_eq!(w.devices[1].fs.user_files()["photo"], b"original");
+    assert_eq!(w.engine(0).status().unwrap().not_applied, 0);
+    w.app_call(0, |e, t| e.set_direction(TwoWay, t));
+    assert!(w.settle(false));
+    assert!(!w.devices[0].fs.user_files().contains_key("private"));
+    w.app_call(1, |e, t| e.set_direction(TwoWay, t));
+    assert!(w.settle(false));
+    assert_eq!(w.devices[0].fs.user_files()["private"], b"secret");
+}

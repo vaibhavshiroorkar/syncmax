@@ -136,6 +136,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SideInfo dco_decode_side_info(dynamic raw);
 
   @protected
+  SyncDirection dco_decode_sync_direction(dynamic raw);
+
+  @protected
   SyncResult dco_decode_sync_result(dynamic raw);
 
   @protected
@@ -265,6 +268,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SideInfo sse_decode_side_info(SseDeserializer deserializer);
+
+  @protected
+  SyncDirection sse_decode_sync_direction(SseDeserializer deserializer);
 
   @protected
   SyncResult sse_decode_sync_result(SseDeserializer deserializer);
@@ -424,6 +430,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_side_info(SideInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sync_direction(SyncDirection self, SseSerializer serializer);
 
   @protected
   void sse_encode_sync_result(SyncResult self, SseSerializer serializer);

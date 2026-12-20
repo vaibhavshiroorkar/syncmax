@@ -34,6 +34,19 @@ files list per folder that opens files in their app or shows them in
 Explorer (D24); Explorer and the Files app stay the file browser. What is
 verified and what waits is in [PENDING.md](PENDING.md).
 
+V, D27. Set direction in a folder's Settings on each device. For a
+photo backup, choose Send only on the phone. Choose Receive only on
+the PC and turn on Keep files deleted elsewhere. Try a spare folder
+first. A switch back to Two-way shares local changes and applies pending
+deletions.
+
+With the daemon stopped, `syncmax folder direction [MODE] [--folder NAME]`
+shows or sets the mode. Use `two-way`, `send-only`, `receive-only` or
+`backup` (receive only with deletion protection). The commands to make devices agree
+are `syncmax folder push-mine --confirm` and
+`syncmax folder undo-local --confirm`. Both accept `--folder NAME`.
+Start sync again to transfer changes.
+
 ## Read in this order
 
 | Doc | What it holds |

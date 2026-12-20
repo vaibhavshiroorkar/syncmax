@@ -28,6 +28,10 @@ pub struct FolderStatus {
     pub path: String,
     pub local_seq: u64,
     pub needs: u64,
+    #[serde(default)]
+    pub not_applied: u64,
+    #[serde(default)]
+    pub not_sent: u64,
     pub in_flight: usize,
     /// Nothing to send, apply or fetch.
     pub idle: bool,
@@ -83,6 +87,8 @@ pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
         path: spec.path.display().to_string(),
         local_seq: s.local_seq,
         needs: s.needs,
+        not_applied: s.not_applied,
+        not_sent: s.not_sent,
         in_flight: s.in_flight,
         idle: s.idle,
         state_hash: hex(&s.state_hash),

@@ -91,6 +91,8 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// Wait for the other device to use the shown code.
   Future<PairResult> pairWait({required int timeoutSecs});
 
+  Future<void> pushMine({required String folderId});
+
   Future<void> resolve({
     required String folderId,
     required String copyPath,
@@ -103,6 +105,12 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   /// Pause or resume every folder.
   Future<void> setAllPaused({required bool paused});
+
+  Future<void> setDirection({
+    required String folderId,
+    required SyncDirection direction,
+    required bool keepDeleted,
+  });
 
   /// Turn auto sync off (`paused`) or back on for a folder (D25).
   Future<void> setPaused({required String folderId, required bool paused});
@@ -126,6 +134,8 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required int budgetSecs,
     required int connectSecs,
   });
+
+  Future<void> undoLocal({required String folderId});
 }
 
 /// An open conflict: two devices changed `path` at once (rule 4).
@@ -226,6 +236,7 @@ class FileInfo {
   /// The device that made this version; None for a directory.
   final String? madeOn;
   final bool madeHere;
+  final bool notSent;
 
   /// A different version from this device waits to be applied here.
   final String? incomingFrom;
@@ -242,6 +253,7 @@ class FileInfo {
     required this.local,
     this.madeOn,
     required this.madeHere,
+    required this.notSent,
     this.incomingFrom,
     required this.incomingDeleted,
   });
@@ -256,6 +268,7 @@ class FileInfo {
       local.hashCode ^
       madeOn.hashCode ^
       madeHere.hashCode ^
+      notSent.hashCode ^
       incomingFrom.hashCode ^
       incomingDeleted.hashCode;
 
@@ -272,6 +285,7 @@ class FileInfo {
           local == other.local &&
           madeOn == other.madeOn &&
           madeHere == other.madeHere &&
+          notSent == other.notSent &&
           incomingFrom == other.incomingFrom &&
           incomingDeleted == other.incomingDeleted;
 }
@@ -297,6 +311,10 @@ class FileListing {
 }
 
 class FolderInfo {
+  final SyncDirection direction;
+  final bool keepDeleted;
+  final PlatformInt64 notApplied;
+  final PlatformInt64 notSent;
   final String id;
   final String name;
   final String location;
@@ -323,6 +341,10 @@ class FolderInfo {
   final bool syncingOnce;
 
   const FolderInfo({
+    required this.direction,
+    required this.keepDeleted,
+    required this.notApplied,
+    required this.notSent,
     required this.id,
     required this.name,
     required this.location,
@@ -343,6 +365,10 @@ class FolderInfo {
 
   @override
   int get hashCode =>
+      direction.hashCode ^
+      keepDeleted.hashCode ^
+      notApplied.hashCode ^
+      notSent.hashCode ^
       id.hashCode ^
       name.hashCode ^
       location.hashCode ^
@@ -365,6 +391,10 @@ class FolderInfo {
       identical(this, other) ||
       other is FolderInfo &&
           runtimeType == other.runtimeType &&
+          direction == other.direction &&
+          keepDeleted == other.keepDeleted &&
+          notApplied == other.notApplied &&
+          notSent == other.notSent &&
           id == other.id &&
           name == other.name &&
           location == other.location &&
@@ -461,6 +491,8 @@ class SideInfo {
           size == other.size &&
           modifiedMs == other.modifiedMs;
 }
+
+enum SyncDirection { twoWay, sendOnly, receiveOnly }
 
 class SyncResult {
   final bool synced;

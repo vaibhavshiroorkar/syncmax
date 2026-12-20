@@ -9,6 +9,8 @@
 //! - `history`: replaced and deleted versions kept as whole files.
 //! - `needs`: remote versions waiting to be applied, decided when applied.
 //! - `peers`: how far this device has read each peer's index.
+//! - `private_base`, `base_chunks`: the version a change kept on this
+//!   device started from (receive only, D27).
 //!
 //! All writes happen inside [`Index::tx`]; a crash rolls the open one back.
 
@@ -25,12 +27,25 @@ use rand::Rng;
 use rusqlite::{Connection, OptionalExtension, params};
 use syncmax_types::DeviceId;
 
-pub use files::{Delta, FileRow, Location};
+pub use files::{BaseRow, Delta, FileRow, Location};
 pub use history::HistoryRow;
 pub use needs::NeedRow;
 pub use rusqlite::Error as DbError;
 
 pub type Result<T> = std::result::Result<T, DbError>;
+
+/// Which way changes travel for a folder on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Direction {
+    /// Changes made here go out; changes from others come in.
+    #[default]
+    TwoWay,
+    /// Changes made here go out; changes from others are not applied.
+    SendOnly,
+    /// Changes from others come in; changes made here stay here.
+    /// `keep_deleted`: a delete from another device leaves this copy.
+    ReceiveOnly { keep_deleted: bool },
+}
 
 pub struct Index {
     conn: Connection,
@@ -60,11 +75,27 @@ impl Index {
         conn.busy_timeout(std::time::Duration::from_secs(10))?;
         conn.execute_batch(schema::SCHEMA)?;
         let ix = Self { conn };
+        ix.migrate()?;
         if ix.meta_u64("index_id")?.is_none() {
             ix.set_meta_u64("index_id", rand::rng().random::<u64>() >> 1)?;
             ix.set_meta_u64("seq", 0)?;
         }
         Ok(ix)
+    }
+
+    /// Add the columns a version 1 index lacks.
+    fn migrate(&self) -> Result<()> {
+        for (table, column, def) in schema::MIGRATE {
+            let mut stmt = self.conn.prepare(&format!("PRAGMA table_info({table})"))?;
+            let names: Vec<String> = stmt
+                .query_map([], |r| r.get::<_, String>(1))?
+                .collect::<Result<_>>()?;
+            if !names.iter().any(|n| n == column) {
+                self.conn
+                    .execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {def}"))?;
+            }
+        }
+        self.conn.execute_batch(schema::INDEXES_V2)
     }
 
     /// Run `f` in one transaction: commit on Ok, roll back on Err.
@@ -95,6 +126,47 @@ impl Index {
             params![key, value],
         )?;
         Ok(())
+    }
+
+    pub fn direction(&self) -> Result<Direction> {
+        Ok(match self.meta_u64("direction")?.unwrap_or(0) {
+            0 => Direction::TwoWay,
+            1 => Direction::SendOnly,
+            2 => Direction::ReceiveOnly {
+                keep_deleted: false,
+            },
+            3 => Direction::ReceiveOnly { keep_deleted: true },
+            _ => return Err(DbError::InvalidQuery),
+        })
+    }
+
+    pub fn set_direction(&self, mode: Direction) -> Result<()> {
+        self.set_meta_u64(
+            "direction",
+            match mode {
+                Direction::TwoWay => 0,
+                Direction::SendOnly => 1,
+                Direction::ReceiveOnly {
+                    keep_deleted: false,
+                } => 2,
+                Direction::ReceiveOnly { keep_deleted: true } => 3,
+            },
+        )
+    }
+
+    /// Read settings even when the daemon has stopped. Older indexes
+    /// have no direction key and need no migration for this query.
+    pub fn direction_status(path: &Path) -> Result<(Direction, u64, u64)> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let ix = Self { conn };
+        ix.tx(|ix| {
+            let mode = ix.direction()?;
+            Ok(match mode {
+                Direction::TwoWay => (mode, 0, 0),
+                Direction::SendOnly => (mode, ix.need_count()?, 0),
+                Direction::ReceiveOnly { .. } => (mode, ix.held_count()?, ix.private_count()?),
+            })
+        })
     }
 
     /// Random id of this index. Peers compare it to notice a reset index,
@@ -133,5 +205,28 @@ impl Index {
             params![peer.as_bytes().as_slice(), index_id, seq],
         )?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_indexes_gain_direction_columns_without_resetting_progress() {
+        let conn = Connection::open_in_memory().unwrap();
+        let old = schema::SCHEMA
+            .replace(",\n    private INTEGER NOT NULL DEFAULT 0", "")
+            .replace(",\n    held INTEGER NOT NULL DEFAULT 0", "");
+        conn.execute_batch(&old).unwrap();
+        conn.execute_batch("INSERT INTO meta VALUES ('index_id',7),('seq',42)")
+            .unwrap();
+        let ix = Index::init(conn).unwrap();
+        assert_eq!(ix.direction().unwrap(), Direction::TwoWay);
+        assert_eq!(ix.index_id().unwrap(), 7);
+        assert_eq!(ix.local_seq().unwrap(), 42);
+        assert_eq!(ix.private_count().unwrap(), 0);
+        assert_eq!(ix.held_count().unwrap(), 0);
+        ix.migrate().unwrap();
     }
 }

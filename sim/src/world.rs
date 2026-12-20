@@ -286,7 +286,9 @@ impl World {
             .unwrap();
         for r in rows {
             dev.seen_seq = dev.seen_seq.max(r.seq);
-            self.obs.rows.insert(row_of(&r.entry));
+            if !r.private {
+                self.obs.rows.insert(row_of(&r.entry));
+            }
         }
     }
 

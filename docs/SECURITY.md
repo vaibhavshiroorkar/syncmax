@@ -51,6 +51,7 @@ A countermeasure stays **assumed** until a test or review proves it.
 | 17 | Another Android app reads Syncmax's keys | The phone's home (device key, folder keys) is in the app's private `filesDir`, which other apps cannot read without root. Same gap as row 7: not in the Android Keystore yet | assumed | M4 gap |
 | 18 | The phone app reaches more files than the user chose | Folders come only from the system picker (SAF), one tree per folder; no storage permission is requested; only the phone's own storage provider is accepted | assumed | M4 |
 | 19 | A fake update (a hijacked release, account or download) | Each release is signed with a key only the maintainer holds; the app pins the public key and installs only an update whose signature checks. HTTPS from GitHub alone is not trusted. Android also refuses an APK signed with another key | assumed | design (app settings G16) |
+| 20 | Local edits on a receive-only device reach peers or cloud storage | Skip private entries in index batches. Ask before switching to a mode that sends edits. Direction does not revoke access to previously shared files. | V for direct and cloud sync in `sim/tests/rules.rs` and `sim/tests/cloud.rs`. U for hostile paired peers. | D27 |
 
 ## Before 1.0
 

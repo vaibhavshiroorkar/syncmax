@@ -1,6 +1,5 @@
 // A folder's settings (D25, docs/plans/folder-options.md): a bottom sheet
-// from the folder card, one section per option. Auto sync is the first;
-// direction, ignore patterns and network rules join it as later sections.
+// from the folder card, one section per option.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -56,8 +55,8 @@ class FolderSettingsSheet extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               const SizedBox(height: Space.l),
-              // One entry per section, in order; later options add theirs.
               _AutoSync(c: c, f: f),
+              _Direction(c: c, f: f),
             ],
           ),
         ),
@@ -109,6 +108,11 @@ class _AutoSyncState extends State<_AutoSync> {
     if (f.paused) {
       return 'Nothing goes in or out for this folder on this device until '
           'you resume. Sync now runs one sync and keeps it paused.';
+    }
+    if (f.direction != SyncDirection.twoWay) {
+      return widget.c.host.isPhone
+          ? 'Sync runs while the app is open and about every 15 minutes in the background.'
+          : 'Sync runs as soon as a file changes.';
     }
     return widget.c.host.isPhone
         ? 'Changes go out and come in as soon as they happen while Syncmax '
@@ -200,6 +204,178 @@ class _AutoSyncState extends State<_AutoSync> {
             child: Text(_result!, key: const Key('sync-result')),
           ),
         ],
+      ],
+    );
+  }
+}
+
+String directionText(FolderInfo f, {bool includeMode = true}) {
+  final details = [
+    if (includeMode && f.direction == SyncDirection.sendOnly) 'Send only',
+    if (includeMode && f.direction == SyncDirection.receiveOnly) 'Receive only',
+    if (f.notApplied > 0) '${f.notApplied} skipped',
+    if (f.notSent > 0) '${f.notSent} changed here, not sent',
+  ];
+  return details.join(', ');
+}
+
+class _Direction extends StatefulWidget {
+  const _Direction({required this.c, required this.f});
+  final AppController c;
+  final FolderInfo f;
+
+  @override
+  State<_Direction> createState() => _DirectionState();
+}
+
+class _DirectionState extends State<_Direction> {
+  bool busy = false;
+  String? error;
+  FolderInfo get f => widget.f;
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await action();
+      await widget.c.refresh();
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<bool> _confirm(String title, String body, String button) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('direction-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(button),
+          ),
+        ],
+      ),
+    );
+    return yes == true && mounted;
+  }
+
+  Future<void> _set(SyncDirection mode, {bool keep = false}) async {
+    if (f.direction == SyncDirection.receiveOnly && mode != f.direction) {
+      if (!await _confirm(
+        'Share local changes?',
+        'This device will send its local edits and deletions to other devices.'
+            '${f.keepDeleted && mode == SyncDirection.twoWay ? ' Files deleted elsewhere will move to history here.' : ''}',
+        'Share changes',
+      )) {
+        return;
+      }
+    } else if (f.keepDeleted && !keep) {
+      if (!await _confirm(
+        'Apply deletions?',
+        'Files already deleted elsewhere will move to history here when this folder syncs.',
+        'Apply deletions',
+      )) {
+        return;
+      }
+    }
+    await _run(
+      () => widget.c.app.setDirection(
+        folderId: f.id,
+        direction: mode,
+        keepDeleted: keep,
+      ),
+    );
+  }
+
+  Future<void> _agree() async {
+    final send = f.direction == SyncDirection.sendOnly;
+    final ok = send
+        ? await _confirm(
+            'Make the others match this device?',
+            'Other devices will replace their edits and remove files that only exist there. They will keep those files in history first.',
+            'Make them match',
+          )
+        : await _confirm(
+            'Undo my changes here?',
+            'Local edits and additions will move to history, including edits to files deleted elsewhere. Shared files return when a copy is available.',
+            'Undo changes',
+          );
+    if (!ok) return;
+    await _run(
+      () => send
+          ? widget.c.app.pushMine(folderId: f.id)
+          : widget.c.app.undoLocal(folderId: f.id),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = busy || f.syncingOnce;
+    final send = f.direction == SyncDirection.sendOnly;
+    final receive = f.direction == SyncDirection.receiveOnly;
+    final explanation = switch (f.direction) {
+      SyncDirection.twoWay => 'Changes sync in both directions.',
+      SyncDirection.sendOnly =>
+        'This device sends changes and skips changes from other devices.',
+      SyncDirection.receiveOnly =>
+        'Changes from other devices come in. Edits here stay on this device.',
+    };
+    return _Section(
+      title: 'Direction',
+      children: [
+        ChoiceTrack<SyncDirection>(
+          value: f.direction,
+          onChanged: disabled ? null : _set,
+          options: const [
+            Choice(SyncDirection.twoWay, 'Two-way'),
+            Choice(SyncDirection.sendOnly, 'Send only'),
+            Choice(SyncDirection.receiveOnly, 'Receive only'),
+          ],
+        ),
+        const SizedBox(height: Space.s),
+        Text(explanation, style: Theme.of(context).textTheme.bodySmall),
+        if (receive)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keep files deleted elsewhere'),
+            value: f.keepDeleted,
+            onChanged: disabled ? null : (v) => _set(f.direction, keep: v),
+          ),
+        if (send || receive) ...[
+          const SizedBox(height: Space.s),
+          if (f.notSent > 0 || f.notApplied > 0)
+            Text(
+              directionText(f, includeMode: false),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          const SizedBox(height: Space.s),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              key: const Key('direction-action'),
+              onPressed: disabled || (send ? f.notApplied == 0 : f.notSent == 0)
+                  ? null
+                  : _agree,
+              child: Text(
+                send
+                    ? 'Make the others match this device'
+                    : 'Undo my changes here',
+              ),
+            ),
+          ),
+        ],
+        if (error != null) Note(danger: true, child: Text(error!)),
       ],
     );
   }

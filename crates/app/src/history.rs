@@ -79,7 +79,9 @@ impl App {
             Box::new(move |e| {
                 let r = e.restore_over(id, syncmax_daemon::folder::now())?;
                 Ok(r.changed
-                    .first()
+                    .iter()
+                    .chain(&r.kept_here)
+                    .next()
                     .map(|c| c.path.clone())
                     .unwrap_or_default())
             }),
