@@ -206,4 +206,47 @@ void main() {
     await tapKey(tester, 'settings-Camera');
     expect(find.textContaining('every 15 minutes'), findsOneWidget);
   });
+
+  testWidgets('ignored files: add, remove, defaults switch and a bad pattern', (
+    tester,
+  ) async {
+    final c = await home(tester);
+    rust(c).shown = [
+      withSettings(c.folders.first, ignored: 3, ignoredIncoming: 1),
+      ...c.folders.skip(1),
+    ];
+    await c.refresh();
+    await tester.pumpAndSettle();
+    final id = c.folders.first.id;
+    await tapKey(tester, 'settings-$id');
+    await tester.ensureVisible(find.byKey(const Key('ignore-section')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        '3 items left out here, 1 change from other devices not applied',
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('ignore-new')),
+      ' node_modules/ ',
+    );
+    await tapKey(tester, 'ignore-add');
+    expect(rust(c).calls.last, 'ignore $id node_modules/ true');
+    await tester.enterText(find.byKey(const Key('ignore-new')), '*.tmp');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(rust(c).calls.last, 'ignore $id node_modules/|*.tmp true');
+    expect(find.text('*.tmp'), findsOneWidget);
+    await tapKey(tester, 'ignore-remove-0');
+    expect(rust(c).calls.last, 'ignore $id *.tmp true');
+    await tester.ensureVisible(find.byKey(Key('ignore-defaults-$id')));
+    await tapKey(tester, 'ignore-defaults-$id');
+    expect(rust(c).calls.last, 'ignore $id *.tmp false');
+    rust(c).badPattern = '[z-a';
+    await tester.enterText(find.byKey(const Key('ignore-new')), '[z-a');
+    await tapKey(tester, 'ignore-add');
+    expect(find.textContaining('is not valid'), findsOneWidget);
+    expect(c.folders.first.ignorePatterns, ['*.tmp']);
+  });
 }

@@ -184,6 +184,31 @@ class FakeApp implements SyncmaxApp {
     ];
   }
 
+  /// What setIgnores refuses, as Rust would an invalid pattern.
+  String? badPattern;
+
+  @override
+  Future<void> setIgnores({
+    required String folderId,
+    required List<String> patterns,
+    required bool defaults,
+  }) async {
+    calls.add('ignore $folderId ${patterns.join('|')} $defaults');
+    if (badPattern != null && patterns.contains(badPattern)) {
+      throw 'Pattern "$badPattern" is not valid';
+    }
+    shown = [
+      for (final f in shown)
+        f.id == folderId
+            ? withSettings(
+                f,
+                ignorePatterns: patterns,
+                ignoreDefaults: defaults,
+              )
+            : f,
+    ];
+  }
+
   @override
   Future<void> pushMine({required String folderId}) async {
     calls.add('push $folderId');
@@ -391,7 +416,10 @@ FolderInfo folder(
   direction: SyncDirection.twoWay,
   keepDeleted: false,
   notSent: 0,
-  ignorePatterns: const [], ignoreDefaults: true, ignored: 0, ignoredIncoming: 0,
+  ignorePatterns: const [],
+  ignoreDefaults: true,
+  ignored: 0,
+  ignoredIncoming: 0,
   notApplied: 0,
   paused: paused,
   syncingOnce: false,
@@ -408,14 +436,18 @@ FolderInfo withSettings(
   bool? keepDeleted,
   int? notSent,
   int? notApplied,
+  List<String>? ignorePatterns,
+  bool? ignoreDefaults,
+  int? ignored,
+  int? ignoredIncoming,
 }) => FolderInfo(
   direction: direction ?? f.direction,
   keepDeleted: keepDeleted ?? f.keepDeleted,
   notSent: notSent ?? f.notSent,
-  ignorePatterns: f.ignorePatterns,
-  ignoreDefaults: f.ignoreDefaults,
-  ignored: f.ignored,
-  ignoredIncoming: f.ignoredIncoming,
+  ignorePatterns: ignorePatterns ?? f.ignorePatterns,
+  ignoreDefaults: ignoreDefaults ?? f.ignoreDefaults,
+  ignored: ignored ?? f.ignored,
+  ignoredIncoming: ignoredIncoming ?? f.ignoredIncoming,
   notApplied: notApplied ?? f.notApplied,
   id: f.id,
   name: f.name,

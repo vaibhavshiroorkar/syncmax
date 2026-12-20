@@ -9,6 +9,102 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-20 D28. Ignore patterns belong to one device and never delete
+
+**Question**: folder options step 3 (row 3a of
+[plans/folder-options.md](plans/folder-options.md)). Which pattern
+syntax, where do the patterns live, and what does the engine do with a
+path that is, was, or becomes ignored, without breaking the
+never-lose-data rules?
+
+**Criteria**: a syntax people already know (must); nothing is deleted
+on any device because of an ignore (must, rules 2 and 3); a path that
+stops being ignored meets the normal conflict rules (must, rule 4);
+works with one-way folders (D27) and the cloud peer (must); cheap to
+reverse.
+
+**Syntax.** Gitignore patterns, matched by the `ignore` crate
+(ripgrep's matcher). V, `crates/engine/src/ignore.rs` tests. `*.tmp`
+matches anywhere, `/build` at the top only, `logs/` directories only,
+`!keep.tmp` takes a file back, and nothing inside an ignored directory
+can be taken back. A later pattern wins, as in git. Syncthing's
+`.stignore` uses a similar syntax, but its first match wins (V, its
+docs at docs.syncthing.net/users/ignoring.html, read 2026-12-20).
+Matching ignores case, because one folder syncs between Windows and
+phones. A small custom matcher was the alternative; the crate gives
+exact gitignore behavior for about the same cost. Reversible: the
+matcher sits behind `Ignores`.
+
+**Where patterns live.** Per device, in the folder's index, like
+direction (D27). Options:
+
+| Option | For | Against |
+|---|---|---|
+| A synced file in the folder | Every device agrees with no effort | A change on one device hides or exposes files on all; a rule file and the files it rules arrive in either order, a new engine race |
+| Per device (chosen) | A phone can skip what a PC keeps; no new race; same model as D27 | Set on each device |
+| Both (a synced include) | Shares a base list | Has both costs; later if people ask |
+
+False: "Syncthing's `.stignore` syncs to every device". Its docs say the
+file is never synced; a synced file can be pulled in with `#include`.
+
+**Defaults.** A "Skip system files" switch, on for new folders and for
+folders made before D28: `.DS_Store`, `._*`, `.Spotlight-V100/`,
+`.Trashes/`, `.fseventsd/`, `Thumbs.db`, `ehthumbs.db`, `desktop.ini`,
+`$RECYCLE.BIN/`, `System Volume Information/`, `~$*` and `.~lock.*#`
+(Office and LibreOffice lock files). A junk file already synced simply
+stops syncing; nothing is deleted.
+
+**Engine rules (V, `sim/tests/ignores.rs`, written first; 11 of 12
+failed before the engine change).**
+
+- An ignored path is not walked (a PC skips an ignored directory
+  without listing it), not sent and not applied. Its index row stays as
+  it was, so a file that becomes ignored is neither deleted here nor on
+  other devices.
+- Remote versions of an ignored path are kept as needs, held apart from
+  direction's holds (`held = 2`). They are not fetched, applied or
+  counted by the mass-change guard, nor shown as skipped by a direction.
+- When a path stops being ignored, the next scan records the local file
+  as a change, and any waiting remote version meets it under the normal
+  rules: an edit made while ignored and a newer remote edit both stay
+  (rule 4); a delete made while ignored loses to a remote edit (rule 3).
+  `set_ignores` commits the settings, the holds and the release below
+  in one transaction and asks for a scan; the app and CLI run it at
+  once. Until then the executor's disk check holds back a version that
+  would replace an unseen local change.
+- What the user does to an ignored file is not a sync event until the
+  path stops being ignored: a delete made meanwhile then goes out (and
+  loses to any remote edit, rule 3). Renaming a synced file to an
+  ignored name sends a delete of the old name, as in git; the other
+  devices keep that version in history (rule 2).
+- A directory deleted elsewhere keeps its ignored files and so stays
+  here. There is no Syncthing `(?d)` option: deleting ignored files is
+  never worth the risk (V, `crates/app/tests/ignores.rs`, real files).
+- Direction: Make the others match skips ignored paths, so it never
+  deletes them elsewhere. Undo skips them. A receive-only change to a
+  path ignored before it was released stays private, and goes out when
+  the path stops being ignored. Restore and resolve refuse an ignored
+  path.
+- A conflict copy is ignored exactly when the file it copies is. With
+  `*.txt` and `!a.txt`, the copy `a (conflict, ...).txt` would match
+  `*.txt`; rule 4 must still get its copy (seen by the simulator audit
+  before the fix).
+- The cloud peer needs no change: ignored paths never reach the log,
+  and remote ones wait as needs (V, `sim/tests/cloud.rs`).
+
+The simulator's file system now records any engine call that moves,
+replaces or re-times an ignored path as an I2 violation, and
+`--ignore-ops` mixes pattern changes into random runs. All devices stop
+ignoring before the final convergence check. V, 2026-12-20, all from
+seed 0: 1,000 seeds with `--ignore-ops`, 1,000 adding `--direction-ops
+--app-ops`, 200 each with `--cloud mixed --gc 1` and `--cloud alone
+--gc 2`, 0 failed.
+
+U: Android's SAF walk lists an ignored directory before skipping it
+(the default `walk_except`); slow only for huge ignored trees.
+
+---
+
 ## 2026-12-20 D27. Sync direction belongs to one device
 
 A phone can send photos to a PC and then free space. The PC chooses

@@ -73,6 +73,14 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     check the unsent count, undo it and inspect history. Turn on Keep
     files deleted elsewhere and delete a test photo on the phone. Check
     the PC keeps its copy after restarting.
+11. **Ignore patterns on Windows (D28, U), about 3 minutes**, once the
+    branch is merged: in a folder's Settings, scroll to Ignored files;
+    add `*.tmp` and `build/`; save `a.tmp` and `build\x.o` in the
+    folder and check the phone never gets them and the sheet's count
+    says 2 items. Make `Thumbs.db` and check it stays local. Remove
+    `*.tmp`: `a.tmp` reaches the phone. Type `[z-a` and check the
+    sheet shows the error and keeps the old list. Quit and start the
+    app: the list is still there.
 
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
@@ -183,7 +191,26 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
       All 1,000 seeds with `--direction-ops --app-ops` passed, as did
       64 with `--direction-ops --cloud mixed --gc 1`. Both runs started
       at seed 0. See item 10 for the Windows hand check.
-- [ ] 3. Ignore patterns. Simulator tests first.
+- [x] 3. Ignore patterns (D28, 2026-12-20). Gitignore patterns per
+      device in the folder's index, a "Skip system files" switch (on by
+      default) and an editable list in the folder's settings sheet, plus
+      `syncmax folder ignore`. Ignored paths are not scanned, sent or
+      applied, and nothing is deleted when patterns change. V in 14
+      simulator scenarios (`sim/tests/ignores.rs`, 2 in `sim/tests/cloud.rs`;
+      written first, 11 of 12 failed before the engine change), the app
+      test with real files (`crates/app/tests/ignores.rs`), the CLI test,
+      and the widget test. Seed runs from seed 0 with `--ignore-ops`:
+      1,000 seeds alone, 1,000 with `--direction-ops --app-ops`, 200 with
+      `--cloud mixed --gc 1` and 200 with `--cloud alone --gc 2`: 0 failed
+      (V, 2026-12-20). The combined run first failed seeds 866 and 918:
+      `set_ignores` scanned after its commit, so a crash in that scan hid
+      a released change from the simulator. It now commits and only asks
+      for a scan. 1,000 plain seeds still pass.
+      See item 11 for the Windows hand check.
+      Follow-ups (suggestions, not started):
+      - Android's SAF walk still lists an ignored directory before
+        skipping it; prune it there too if big trees show up.
+      - A synced include file of shared patterns, if people ask (D28).
 - [ ] 4. Network and power rules, history settings, folder
       management, in the order the user picks.
 

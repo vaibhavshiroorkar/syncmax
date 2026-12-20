@@ -20,7 +20,10 @@ use crate::{FileMeta, Fs, MARKER, ReadSeek, TMP_DIR, TempFile, is_owned, refuse}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Violation {
     RemovedUserPath(String),
-    RenamedUnsynced { from: String, to: String },
+    RenamedUnsynced {
+        from: String,
+        to: String,
+    },
     /// The engine moved, replaced or re-timed a path the device ignores.
     TouchedIgnored(String),
 }
@@ -28,7 +31,10 @@ pub enum Violation {
 /// Paths the engine must leave alone (the device's ignored paths), set by
 /// the simulator. Shared by every clone of one [`MemFs`].
 #[derive(Clone)]
-struct Protect(Rc<dyn Fn(&str) -> bool>);
+struct Protect(Guard);
+
+/// Says true for a path the engine must leave alone.
+pub type Guard = Rc<dyn Fn(&str) -> bool>;
 
 impl std::fmt::Debug for Protect {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -82,9 +88,11 @@ impl State {
 
     /// Record a change to a protected user path.
     fn audit(&mut self, path: &str) {
-        let hit = !path.starts_with(".syncmax/") && self.protect.as_ref().is_some_and(|p| (p.0)(path));
+        let hit =
+            !path.starts_with(".syncmax/") && self.protect.as_ref().is_some_and(|p| (p.0)(path));
         if hit {
-            self.violations.push(Violation::TouchedIgnored(path.to_string()));
+            self.violations
+                .push(Violation::TouchedIgnored(path.to_string()));
         }
     }
 }
@@ -96,7 +104,7 @@ impl MemFs {
 
     /// From now on, an engine call that moves, replaces or re-times a path
     /// for which `protect` says true is a [`Violation::TouchedIgnored`].
-    pub fn set_protected(&self, protect: Option<Rc<dyn Fn(&str) -> bool>>) {
+    pub fn set_protected(&self, protect: Option<Guard>) {
         self.0.borrow_mut().protect = protect.map(Protect);
     }
 
@@ -421,7 +429,8 @@ mod tests {
         fs.set_protected(Some(Rc::new(|p: &str| p.ends_with(".tmp"))));
         fs.rename_noreplace("b", "c").unwrap();
         assert!(fs.violations().is_empty());
-        fs.rename_noreplace("a.tmp", ".syncmax/history/a.tmp").unwrap();
+        fs.rename_noreplace("a.tmp", ".syncmax/history/a.tmp")
+            .unwrap();
         assert_eq!(fs.violations(), [Violation::TouchedIgnored("a.tmp".into())]);
     }
 

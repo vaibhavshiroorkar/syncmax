@@ -104,7 +104,16 @@ const IGNORE_PATHS: [&str; 11] = [
 /// Patterns an ignore run draws from: names, extensions, anchored and
 /// directory-only patterns, and a negation.
 const PATTERNS: [&str; 10] = [
-    "*.bin", "*.tmp", "dir/", "sub", "/g", "*.txt", "!a.txt", "h.doc", "dir/sub/f.txt", "*.TXT",
+    "*.bin",
+    "*.tmp",
+    "dir/",
+    "sub",
+    "/g",
+    "*.txt",
+    "!a.txt",
+    "h.doc",
+    "dir/sub/f.txt",
+    "*.TXT",
 ];
 
 fn paths(p: &Params) -> &'static [&'static str] {

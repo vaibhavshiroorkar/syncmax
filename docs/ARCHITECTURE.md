@@ -194,6 +194,17 @@ the device holds a deletion until the user changes that setting or
 explicitly undoes a local edit. Send only holds incoming versions.
 Neither choice changes the protocol or the cloud peer.
 
+### Ignored paths (D28)
+
+V, checked by `sim/tests/ignores.rs` and the simulator's audit of every
+engine call. An ignored path is outside these rules' reach on this
+device: the engine never moves, replaces or deletes it, and it never
+deletes it on another device. Its last shared version stays in the
+index. When it stops being ignored, the local file meets waiting
+versions under rules 3 and 4. A directory deleted elsewhere stays here
+while it holds ignored files. A conflict copy is ignored only when its
+original is, so rule 4 always keeps both sides.
+
 ## Cloud peer format
 
 The storage needs only list, get, put and delete. No locks, no atomic rename,

@@ -57,6 +57,7 @@ class FolderSettingsSheet extends StatelessWidget {
               const SizedBox(height: Space.l),
               _AutoSync(c: c, f: f),
               _Direction(c: c, f: f),
+              _Ignored(c: c, f: f),
             ],
           ),
         ),
@@ -67,7 +68,7 @@ class FolderSettingsSheet extends StatelessWidget {
 
 /// A titled group of settings in the sheet.
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.children});
+  const _Section({super.key, required this.title, required this.children});
 
   final String title;
   final List<Widget> children;
@@ -376,6 +377,152 @@ class _DirectionState extends State<_Direction> {
           ),
         ],
         if (error != null) Note(danger: true, child: Text(error!)),
+      ],
+    );
+  }
+}
+
+/// What the count line says about ignored items, or null for nothing.
+String? ignoredText(FolderInfo f) {
+  final parts = [
+    if (f.ignored > 0)
+      '${f.ignored} ${f.ignored == 1 ? 'item' : 'items'} left out here',
+    if (f.ignoredIncoming > 0)
+      '${f.ignoredIncoming} ${f.ignoredIncoming == 1 ? 'change' : 'changes'} '
+          'from other devices not applied',
+  ];
+  return parts.isEmpty ? null : parts.join(', ');
+}
+
+/// Ignore patterns (D28): the system junk switch and the user's own
+/// patterns, in gitignore syntax. They belong to this device only.
+class _Ignored extends StatefulWidget {
+  const _Ignored({required this.c, required this.f});
+  final AppController c;
+  final FolderInfo f;
+
+  @override
+  State<_Ignored> createState() => _IgnoredState();
+}
+
+class _IgnoredState extends State<_Ignored> {
+  final _new = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  FolderInfo get f => widget.f;
+
+  @override
+  void dispose() {
+    _new.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(List<String> patterns, bool defaults) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.c.app.setIgnores(
+        folderId: f.id,
+        patterns: patterns,
+        defaults: defaults,
+      );
+      _new.clear();
+      await widget.c.refresh();
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _add() {
+    final p = _new.text.trim();
+    if (p.isEmpty || f.ignorePatterns.contains(p)) return;
+    _save([...f.ignorePatterns, p], f.ignoreDefaults);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final count = ignoredText(f);
+    final off = _busy || f.syncingOnce;
+    return _Section(
+      key: const Key('ignore-section'),
+      title: 'Ignored files',
+      children: [
+        Text(
+          'Matching files stay on this device and are not synced. Other '
+          'devices keep their own list.',
+          style: text.bodySmall,
+        ),
+        SwitchListTile(
+          key: Key('ignore-defaults-${f.id}'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Skip system files'),
+          subtitle: const Text(
+            '.DS_Store, Thumbs.db, desktop.ini, Office lock files',
+          ),
+          value: f.ignoreDefaults,
+          onChanged: off ? null : (v) => _save(f.ignorePatterns, v),
+        ),
+        for (final (i, p) in f.ignorePatterns.indexed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(p),
+            trailing: IconButton(
+              key: Key('ignore-remove-$i'),
+              tooltip: 'Remove $p',
+              icon: const LineIcon(LinePaths.close, size: 18),
+              onPressed: off
+                  ? null
+                  : () => _save(
+                      [...f.ignorePatterns]..removeAt(i),
+                      f.ignoreDefaults,
+                    ),
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('ignore-new'),
+                controller: _new,
+                enabled: !off,
+                decoration: const InputDecoration(
+                  labelText: 'Add a pattern',
+                  hintText: 'node_modules/ or *.tmp',
+                ),
+                onSubmitted: (_) => _add(),
+              ),
+            ),
+            const SizedBox(width: Space.s),
+            IconButton(
+              key: const Key('ignore-add'),
+              tooltip: 'Add pattern',
+              icon: const LineIcon(LinePaths.plus, size: 20),
+              onPressed: off ? null : _add,
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.s),
+        Text(
+          'Patterns work as in .gitignore: *.tmp anywhere, /build at the top '
+          'only, logs/ for folders, !keep.tmp to take a file back. Case is '
+          'ignored.',
+          style: text.bodySmall,
+        ),
+        if (count != null) ...[
+          const SizedBox(height: Space.s),
+          Text(count, key: const Key('ignore-count'), style: text.bodySmall),
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: Space.s),
+          Note(danger: true, child: Text(_error!)),
+        ],
       ],
     );
   }

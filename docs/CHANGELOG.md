@@ -2,6 +2,21 @@
 
 Finished work, grouped by version, newest first.
 
+## Unreleased
+
+- Ignore patterns per folder (D28, folder options step 3). A folder's
+  Settings has Ignored files: "Skip system files" (`.DS_Store`,
+  `Thumbs.db`, `desktop.ini`, Office lock files and the like; on by
+  default) and the device's own patterns in .gitignore syntax, such as
+  `node_modules/`, `*.tmp` or `/build`, with a count of what the last
+  scan left out. Each device keeps its own list. Ignored files stay where
+  they are: they are not sent, changes from others are not applied to
+  them, and changing the patterns deletes nothing on any device. A file
+  that stops being ignored syncs like a new local file, with the usual
+  conflict rules. `syncmax folder ignore` lists and changes the
+  patterns. V in the simulator, the app and CLI tests and the widget
+  test; U in the running Windows app.
+
 ## 0.2.2 (2026-12-20)
 
 - Each folder can send only, receive only or sync both ways on this

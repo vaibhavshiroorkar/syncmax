@@ -19,6 +19,8 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
   folder resume [--folder NAME]        sync a paused folder live again
   folder direction [MODE] [--folder NAME]
                                        two-way, send-only, receive-only or backup
+  folder ignore [add|remove PATTERN | defaults on|off] [--folder NAME]
+                                       list or change what this device skips
   folder push-mine --confirm [--folder NAME]
                                        replace skipped changes on other devices
   folder undo-local --confirm [--folder NAME]
@@ -201,6 +203,39 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
                 "{mode:?}, {} skipped, {} changed here and not sent",
                 s.not_applied, s.not_sent
             );
+            Ok(())
+        }
+        ["folder", "ignore", rest @ ..] => {
+            let mut e = syncmax_daemon::engine_for(&home, folder, opener())?;
+            let mut s = e.ignores().settings().clone();
+            match rest {
+                [] => {}
+                ["add", p] => {
+                    if !s.patterns.iter().any(|x| x == p) {
+                        s.patterns.push(p.to_string());
+                    }
+                }
+                ["remove", p] => s.patterns.retain(|x| x != p),
+                ["defaults", on @ ("on" | "off")] => s.defaults = *on == "on",
+                _ => {
+                    return Err(Error::Config(
+                        "Use add PATTERN, remove PATTERN or defaults on|off.".into(),
+                    ));
+                }
+            }
+            if !rest.is_empty() {
+                let now = syncmax_daemon::folder::now();
+                e.set_ignores(s.clone(), now)?;
+                e.scan(now)?;
+            }
+            let defaults = if s.defaults { "on" } else { "off" };
+            println!("system files skipped: {defaults}");
+            for p in &s.patterns {
+                println!("  {p}");
+            }
+            if !rest.is_empty() {
+                println!("{} item(s) left out here", e.status()?.ignored);
+            }
             Ok(())
         }
         ["folder", action @ ("push-mine" | "undo-local"), "--confirm"] => {

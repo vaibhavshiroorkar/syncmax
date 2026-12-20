@@ -106,7 +106,10 @@ fn ignored_paths_are_neither_sent_nor_applied() {
     assert!(s.idle && s.needs == 0, "{s:?}");
     assert_eq!(s.ignored, 2, "a.tmp and the node_modules directory");
     assert_eq!(s.ignored_incoming, 2, "c.tmp and d1's module");
-    assert_eq!(s.not_applied, 0, "ignored changes are not skipped by a direction");
+    assert_eq!(
+        s.not_applied, 0,
+        "ignored changes are not skipped by a direction"
+    );
     // Thumbs.db is a default pattern on d1 too: nothing in d1's index.
     assert!(w.engine(1).index().get_file("Thumbs.db").unwrap().is_none());
     ignore_nothing(&mut w, 0);

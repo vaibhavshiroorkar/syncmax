@@ -327,7 +327,13 @@ fn ignore_cloud_never_carries_ignored_paths_until_they_stop_being_ignored() {
     w.write(0, "notes", b"shared");
     w.write(1, "theirs.tmp", b"stays on d1 for now");
     assert!(w.settle(false));
-    assert!(w.engine(1).index().get_file("scratch.tmp").unwrap().is_none());
+    assert!(
+        w.engine(1)
+            .index()
+            .get_file("scratch.tmp")
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(w.devices[1].fs.user_files()["notes"], b"shared");
     assert!(!w.devices[0].fs.user_files().contains_key("theirs.tmp"));
     assert!(syncmax_sim::check::never_destroy(&w).is_empty());
@@ -348,7 +354,11 @@ fn ignore_changes_with_a_cloud_converge() {
         };
         for seed in range {
             let r = run_seed(seed, &p);
-            assert!(r.problems.is_empty(), "{mode:?} seed {seed}: {:#?}", r.problems);
+            assert!(
+                r.problems.is_empty(),
+                "{mode:?} seed {seed}: {:#?}",
+                r.problems
+            );
         }
     }
 }

@@ -47,6 +47,15 @@ are `syncmax folder push-mine --confirm` and
 `syncmax folder undo-local --confirm`. Both accept `--folder NAME`.
 Start sync again to transfer changes.
 
+V, D28. To stop syncing junk or build output, open a folder's Settings
+and add patterns under Ignored files, in .gitignore syntax
+(`node_modules/`, `*.tmp`, `/build`). Each device has its own list.
+Ignored files stay where they are, and a pattern change deletes nothing
+anywhere. Renaming a file to an ignored name still deletes the old name
+elsewhere (into history), as in git.
+`syncmax folder ignore [add|remove PATTERN | defaults on|off]` does the
+same from the CLI, with the daemon stopped.
+
 ## Read in this order
 
 | Doc | What it holds |

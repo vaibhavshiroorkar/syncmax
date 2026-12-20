@@ -105,6 +105,19 @@ final screens = <String, Screen>{
         ...c.folders.skip(1),
       ],
   ),
+  // The settings sheet scrolled to ignore patterns (D28).
+  'settings-ignore': (c, phone) => HomePage(
+    c: c
+      ..folders = [
+        withSettings(
+          c.folders.first,
+          ignorePatterns: const ['node_modules/', '*.tmp', '/build'],
+          ignored: 4,
+          ignoredIncoming: 2,
+        ),
+        ...c.folders.skip(1),
+      ],
+  ),
   // The PC's add-folder sheet with Documents/Syncmax (D26).
   'add-folder': (c, phone) => HomePage(c: c),
   'settings-paused': (c, phone) => HomePage(
@@ -119,6 +132,7 @@ String? _tapAfter(String screen, AppController c) => switch (screen) {
   'settings' ||
   'settings-backup' ||
   'settings-send' ||
+  'settings-ignore' ||
   'settings-paused' => 'settings-${c.folders.first.id}',
   _ => null,
 };
@@ -164,6 +178,9 @@ void main() {
           if (tap != null) {
             await tester.tap(find.byKey(Key(tap)));
             await tester.pump(const Duration(milliseconds: 300));
+          }
+          if (entry.key == 'settings-ignore') {
+            await tester.ensureVisible(find.byKey(const Key('ignore-section')));
           }
           await tester.pump(const Duration(milliseconds: 300));
           expect(tester.takeException(), isNull);

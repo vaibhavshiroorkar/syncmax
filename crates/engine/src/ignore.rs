@@ -13,8 +13,8 @@
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use syncmax_fs::Fs;
-use syncmax_index::Index;
 pub use syncmax_index::IgnoreSettings;
+use syncmax_index::Index;
 use syncmax_types::{Entry, Mtime};
 
 use crate::decide::parse_conflict_name;
@@ -117,15 +117,18 @@ impl<F: Fs> Engine<F> {
         &self.ignores
     }
 
-    /// Change what this device leaves out of the folder (D28).
+    /// Change what this device leaves out of the folder (D28), in one
+    /// transaction with what it implies, so a crash cannot split them.
     ///
     /// A path that becomes ignored keeps its file here and its last
-    /// version in the index; nothing is deleted anywhere. A path that
-    /// stops being ignored is scanned at once, so a local file there meets
-    /// any waiting remote version through the usual conflict rules. A
-    /// change kept here under receive only (D27) that the ignore held back
-    /// goes out now if the direction allows it.
-    pub fn set_ignores(&mut self, settings: IgnoreSettings, now: Mtime) -> Result<ScanReport> {
+    /// version in the index; nothing is deleted anywhere. A change kept
+    /// here under receive only (D27) that the ignore held back goes out
+    /// now if the direction allows it. Scan next (the app does): a path
+    /// that stops being ignored then meets any waiting remote version
+    /// through the usual conflict rules. Until that scan, the executor's
+    /// own disk check holds back a version that would replace a local
+    /// change it has not seen.
+    pub fn set_ignores(&mut self, settings: IgnoreSettings, _now: Mtime) -> Result<ScanReport> {
         let ignores = Ignores::new(settings).map_err(Error::Refused)?;
         for path in self.fetch.jobs.keys().cloned().collect::<Vec<_>>() {
             if ignores.is_ignored(&path) {
@@ -145,14 +148,8 @@ impl<F: Fs> Engine<F> {
         self.ignores = ignores;
         self.guard_waiting = None;
         self.fetch.stalled.clear();
-        if !self.marker_ok()? {
-            // Saved; the first scan once the folder is back does the rest.
-            return Ok(self.local_report(released));
-        }
-        let mut report = self.scan(now)?;
-        released.append(&mut report.changed);
-        report.changed = released;
-        Ok(report)
+        self.rescan = true;
+        Ok(self.local_report(released))
     }
 
     /// Record each private row (D27) outside `ignores` as a new shared
@@ -166,7 +163,8 @@ impl<F: Fs> Engine<F> {
             }
             let mut e = row.entry;
             e.version = e.version.bumped(self.cfg.device);
-            self.ix.put_file(&e, None, None, &self.ix.file_chunks(row.id)?)?;
+            self.ix
+                .put_file(&e, None, None, &self.ix.file_chunks(row.id)?)?;
             out.push(e);
         }
         Ok(out)
@@ -198,7 +196,14 @@ mod tests {
 
     #[test]
     fn gitignore_patterns_match_names_anchors_and_directories() {
-        let ig = with(&["*.tmp", "node_modules", "/build", "logs/", "# a comment", ""]);
+        let ig = with(&[
+            "*.tmp",
+            "node_modules",
+            "/build",
+            "logs/",
+            "# a comment",
+            "",
+        ]);
         assert!(ig.is_ignored("a.tmp"));
         assert!(ig.is_ignored("deep/er/a.TMP"));
         assert!(ig.is_ignored("app/node_modules/x/y.js"));
@@ -225,7 +230,13 @@ mod tests {
     #[test]
     fn defaults_cover_system_junk_and_can_be_turned_off() {
         let on = Ignores::default();
-        for p in ["Thumbs.db", "a/.DS_Store", "x/desktop.ini", "~$report.docx", "._photo.jpg"] {
+        for p in [
+            "Thumbs.db",
+            "a/.DS_Store",
+            "x/desktop.ini",
+            "~$report.docx",
+            "._photo.jpg",
+        ] {
             assert!(on.is_ignored(p), "{p}");
         }
         assert!(on.is_ignored("$RECYCLE.BIN/S-1/x"));

@@ -180,3 +180,29 @@ fn direction_backup_keeps_a_deleted_photo_and_never_sends_local_files() {
     assert!(dst.join("photo").exists());
     std::fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn folder_ignore_lists_adds_removes_and_refuses_a_bad_pattern() {
+    let tmp = common::temp("ignore");
+    let (phone, _pc, src, _dst) = common::paired(&tmp);
+    std::fs::write(src.join("a.tmp"), b"scratch").unwrap();
+    assert!(ok(&phone, &["folder", "ignore"]).contains("system files skipped: on"));
+    let out = ok(&phone, &["folder", "ignore", "add", "*.tmp"]);
+    assert!(
+        out.contains("  *.tmp") && out.contains("1 item(s) left out"),
+        "{out}"
+    );
+    let bad = common::cmd(&phone, &["folder", "ignore", "add", "[z-a"])
+        .output()
+        .unwrap();
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("[z-a"));
+    let out = ok(&phone, &["folder", "ignore", "defaults", "off"]);
+    assert!(
+        out.contains("skipped: off") && out.contains("*.tmp"),
+        "{out}"
+    );
+    let out = ok(&phone, &["folder", "ignore", "remove", "*.tmp"]);
+    assert!(!out.contains("*.tmp"), "{out}");
+    std::fs::remove_dir_all(&tmp).unwrap();
+}

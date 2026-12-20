@@ -63,7 +63,10 @@ fn ignored_files_stay_local_and_keep_their_directory() {
     assert!(pc.set_ignores(&folder, settings(&["[z-a"])).is_err());
     pc.set_ignores(&folder, settings(&["*.tmp", "build/"]))
         .unwrap();
-    assert_eq!(pc.folders().unwrap()[0].ignore.patterns, ["*.tmp", "build/"]);
+    assert_eq!(
+        pc.folders().unwrap()[0].ignore.patterns,
+        ["*.tmp", "build/"]
+    );
 
     let code = pc.pair_show(Offer::Give(None), Some(LOOPBACK)).unwrap();
     let waiter = {
@@ -92,7 +95,10 @@ fn ignored_files_stay_local_and_keep_their_directory() {
     wait_until("the delete on the pc", || {
         !dir_pc.join("keep/d.txt").exists()
     });
-    assert_eq!(std::fs::read(dir_pc.join("keep/x.tmp")).unwrap(), b"scratch");
+    assert_eq!(
+        std::fs::read(dir_pc.join("keep/x.tmp")).unwrap(),
+        b"scratch"
+    );
     let h = pc.history(&folder).unwrap();
     assert!(h.iter().any(|v| v.path == "keep/d.txt"), "{h:?}");
     assert!(
@@ -105,5 +111,8 @@ fn ignored_files_stay_local_and_keep_their_directory() {
     );
     pc.stop().unwrap();
     phone.stop().unwrap();
-    assert_eq!(pc.folders().unwrap()[0].ignore.patterns, ["*.tmp", "build/"]);
+    assert_eq!(
+        pc.folders().unwrap()[0].ignore.patterns,
+        ["*.tmp", "build/"]
+    );
 }

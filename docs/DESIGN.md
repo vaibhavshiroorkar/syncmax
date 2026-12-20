@@ -229,7 +229,7 @@ sibling file):
 - A folder's settings (D25) are a bottom sheet from the card's
   Settings button (`sliders` icon), Syncmax's first tool in a sheet.
   The sheet is a list of sections, a `titleSmall` heading each; Auto
-  sync comes first, followed by Direction. Material's modal sheet
+  sync comes first, then Direction, then Ignored files. Material's modal sheet
   stops at 640 px wide on a PC. It stands in for the family's floating
   card (A, no side-by-side comparison).
 - A choice of two or three is a segmented control (`ChoiceTrack` in
@@ -241,6 +241,13 @@ sibling file):
   counts skipped or unsent paths. The files list marks unsent edits.
   Undo and Make the others match explain which files move to history
   before asking for confirmation.
+- V, D28 widget test. Ignored files is a switch, "Skip system files",
+  with the junk it covers as its subtitle, then the device's patterns
+  one per row with a remove button (`close` icon), then a field to add
+  one (`plus` icon) with `node_modules/ or *.tmp` as its hint. A
+  `bodySmall` line explains the syntax with examples, and another
+  counts what the last scan left out. Patterns use the theme's body
+  text, not a monospace face: none ships with the app.
 - A paused folder shows the `pause` icon and "Paused" on its card, and
   Resume (`play` icon) as its first button. "Paused" is kept for the
   user's pause alone. Pause all sits in the app bar: a labeled button

@@ -191,8 +191,11 @@ impl App {
         self.with_engine(
             folder,
             Box::new(move |e| {
-                e.set_ignores(settings, syncmax_daemon::folder::now())
-                    .map(drop)
+                let now = syncmax_daemon::folder::now();
+                e.set_ignores(settings, now)?;
+                // Count what is left out and pick up files that stop
+                // being ignored now, not at the next rescan.
+                e.scan(now).map(drop)
             }),
         )
     }
