@@ -16,6 +16,8 @@ pub struct PeerView {
     pub id: String,
     pub name: String,
     pub connected: bool,
+    /// Unix nanoseconds, or zero before the first contact.
+    pub last_seen: i64,
     /// Every local version has been sent to this peer.
     pub caught_up: bool,
 }
@@ -99,7 +101,12 @@ pub(crate) fn folders(
                     PeerView {
                         id: p.id.clone(),
                         name: p.name.clone(),
-                        connected,
+                        connected: gates.contains_key(&f.id) && connected,
+                        last_seen: s
+                            .as_ref()
+                            .and_then(|s| s.last_seen.get(&p.id))
+                            .copied()
+                            .unwrap_or_default(),
                         caught_up,
                     }
                 })

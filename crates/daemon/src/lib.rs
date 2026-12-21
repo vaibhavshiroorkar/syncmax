@@ -108,6 +108,46 @@ pub fn folder_add(
     Ok(fc)
 }
 
+/// Change the local label without moving the folder.
+pub fn folder_rename(home: &Home, id: &str, name: &str) -> Result<()> {
+    let mut cfg = home.load()?;
+    let name = name.trim();
+    places::check_name(name)?;
+    if name.is_empty() || name.contains(char::is_control) {
+        return Err(Error::Config("Enter a folder name on one line.".into()));
+    }
+    if cfg.folders.iter().any(|f| f.id != id && f.name == name) {
+        return Err(Error::Config(format!("a folder named {name} exists")));
+    }
+    let f = cfg
+        .folders
+        .iter_mut()
+        .find(|f| f.id == id)
+        .ok_or_else(|| Error::Config(format!("no folder with id {id}")))?;
+    f.name = name.into();
+    home.save(&cfg)
+}
+
+/// Detach a folder without opening its storage.
+pub fn folder_remove(home: &Home, id: &str) -> Result<()> {
+    let mut cfg = home.load()?;
+    let i = cfg
+        .folders
+        .iter()
+        .position(|f| f.id == id)
+        .ok_or_else(|| Error::Config(format!("no folder with id {id}")))?;
+    cfg.folders.remove(i);
+    cfg.peers.retain_mut(|p| {
+        p.folders.retain(|f| f != id);
+        !p.folders.is_empty()
+    });
+    cfg.clouds.retain_mut(|c| {
+        c.folders.retain(|f| f != id);
+        !c.folders.is_empty()
+    });
+    home.save(&cfg)
+}
+
 /// Turn auto sync off (`paused`) or on for a folder on this device, by
 /// name (None if there is one). A running daemon reads it at its next
 /// start; the app also flips the running folder's gate (D25).

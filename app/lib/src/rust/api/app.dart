@@ -101,6 +101,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<void> pushMine({required String folderId});
 
+  Future<void> removeFolder({required String folderId});
+
+  Future<void> renameFolder({required String folderId, required String name});
+
   Future<void> resolve({
     required String folderId,
     required String copyPath,
@@ -529,24 +533,35 @@ class PairResult {
 }
 
 class PeerInfo {
+  final String id;
+  final PlatformInt64 lastSeenMs;
   final String name;
   final bool connected;
   final bool caughtUp;
 
   const PeerInfo({
+    required this.id,
+    required this.lastSeenMs,
     required this.name,
     required this.connected,
     required this.caughtUp,
   });
 
   @override
-  int get hashCode => name.hashCode ^ connected.hashCode ^ caughtUp.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      lastSeenMs.hashCode ^
+      name.hashCode ^
+      connected.hashCode ^
+      caughtUp.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is PeerInfo &&
           runtimeType == other.runtimeType &&
+          id == other.id &&
+          lastSeenMs == other.lastSeenMs &&
           name == other.name &&
           connected == other.connected &&
           caughtUp == other.caughtUp;

@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 250051246;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 285762212;
 
 // Section: executor
 
@@ -1010,6 +1010,118 @@ fn wire__crate__api__app__SyncmaxApp_push_mine_impl(
                         let output_ok = crate::api::app::SyncmaxApp::push_mine(
                             &*api_that_guard,
                             api_folder_id,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__app__SyncmaxApp_remove_folder_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SyncmaxApp_remove_folder",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>,
+            >>::sse_decode(&mut deserializer);
+            let api_folder_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::app::SyncmaxApp::remove_folder(
+                            &*api_that_guard,
+                            api_folder_id,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__app__SyncmaxApp_rename_folder_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SyncmaxApp_rename_folder",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>,
+            >>::sse_decode(&mut deserializer);
+            let api_folder_id = <String>::sse_decode(&mut deserializer);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::app::SyncmaxApp::rename_folder(
+                            &*api_that_guard,
+                            api_folder_id,
+                            api_name,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),
@@ -2335,10 +2447,14 @@ impl SseDecode for crate::api::app::PairResult {
 impl SseDecode for crate::api::app::PeerInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_lastSeenMs = <i64>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_connected = <bool>::sse_decode(deserializer);
         let mut var_caughtUp = <bool>::sse_decode(deserializer);
         return crate::api::app::PeerInfo {
+            id: var_id,
+            last_seen_ms: var_lastSeenMs,
             name: var_name,
             connected: var_connected,
             caught_up: var_caughtUp,
@@ -2500,29 +2616,35 @@ fn pde_ffi_dispatcher_primary_impl(
         }
         17 => wire__crate__api__app__SyncmaxApp_pair_wait_impl(port, ptr, rust_vec_len, data_len),
         18 => wire__crate__api__app__SyncmaxApp_push_mine_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__app__SyncmaxApp_resolve_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__app__SyncmaxApp_restore_impl(port, ptr, rust_vec_len, data_len),
-        21 => {
+        19 => {
+            wire__crate__api__app__SyncmaxApp_remove_folder_impl(port, ptr, rust_vec_len, data_len)
+        }
+        20 => {
+            wire__crate__api__app__SyncmaxApp_rename_folder_impl(port, ptr, rust_vec_len, data_len)
+        }
+        21 => wire__crate__api__app__SyncmaxApp_resolve_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__app__SyncmaxApp_restore_impl(port, ptr, rust_vec_len, data_len),
+        23 => {
             wire__crate__api__app__SyncmaxApp_set_all_paused_impl(port, ptr, rust_vec_len, data_len)
         }
-        22 => {
+        24 => {
             wire__crate__api__app__SyncmaxApp_set_direction_impl(port, ptr, rust_vec_len, data_len)
         }
-        23 => wire__crate__api__app__SyncmaxApp_set_ignores_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__app__SyncmaxApp_set_paused_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__app__SyncmaxApp_set_rules_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__app__SyncmaxApp_set_up_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__app__SyncmaxApp_start_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__app__SyncmaxApp_stop_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__app__SyncmaxApp_sync_folder_now_impl(
+        25 => wire__crate__api__app__SyncmaxApp_set_ignores_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__app__SyncmaxApp_set_paused_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__app__SyncmaxApp_set_rules_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__app__SyncmaxApp_set_up_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__app__SyncmaxApp_start_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__app__SyncmaxApp_stop_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__app__SyncmaxApp_sync_folder_now_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__app__SyncmaxApp_sync_once_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__app__SyncmaxApp_undo_local_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__app__SyncmaxApp_sync_once_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__app__SyncmaxApp_undo_local_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2538,11 +2660,11 @@ fn pde_ffi_dispatcher_sync_impl(
         8 => wire__crate__api__app__SyncmaxApp_is_running_impl(ptr, rust_vec_len, data_len),
         9 => wire__crate__api__app__SyncmaxApp_is_set_up_impl(ptr, rust_vec_len, data_len),
         11 => wire__crate__api__app__SyncmaxApp_pair_cancel_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__app__code_gives_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__app__default_home_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__app__default_ignore_patterns_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__app__default_parent_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__app__default_port_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__app__code_gives_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__app__default_home_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__app__default_ignore_patterns_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__app__default_parent_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__app__default_port_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2767,6 +2889,8 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::app::PairResult>
 impl flutter_rust_bridge::IntoDart for crate::api::app::PeerInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.id.into_into_dart().into_dart(),
+            self.last_seen_ms.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.connected.into_into_dart().into_dart(),
             self.caught_up.into_into_dart().into_dart(),
@@ -3183,6 +3307,8 @@ impl SseEncode for crate::api::app::PairResult {
 impl SseEncode for crate::api::app::PeerInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <i64>::sse_encode(self.last_seen_ms, serializer);
         <String>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.connected, serializer);
         <bool>::sse_encode(self.caught_up, serializer);

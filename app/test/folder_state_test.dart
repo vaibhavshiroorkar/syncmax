@@ -12,7 +12,13 @@ FolderInfo folder({
   bool syncingOnce = false,
   List<WaitReason> waiting = const [],
   List<PeerInfo> peers = const [
-    PeerInfo(name: 'phone', connected: true, caughtUp: true),
+    PeerInfo(
+      id: 'p',
+      lastSeenMs: 0,
+      name: 'phone',
+      connected: true,
+      caughtUp: true,
+    ),
   ],
 }) => FolderInfo(
   rules: const FolderRules(
@@ -57,7 +63,15 @@ void main() {
 
   test('a missing peer is named', () {
     final f = folder(
-      peers: const [PeerInfo(name: 'phone', connected: false, caughtUp: false)],
+      peers: const [
+        PeerInfo(
+          id: 'p',
+          lastSeenMs: 0,
+          name: 'phone',
+          connected: false,
+          caughtUp: false,
+        ),
+      ],
     );
     expect(folderState(f), 'Waiting for phone');
   });

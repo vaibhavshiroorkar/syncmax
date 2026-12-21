@@ -248,6 +248,10 @@ sibling file):
   `bodySmall` line explains the syntax with examples, and another
   counts what the last scan left out. Patterns use the theme's body
   text, not a monospace face: none ships with the app.
+- V, D30 widget tests. Folder ends the sheet. Shared with lists names,
+  short device IDs and connection status. Offline devices show the last
+  contact when known. Rename explains the scope of the label. Remove
+  from this device asks for confirmation and says where files stay.
 - V, D29 widget tests. Network and power is a `bodySmall` line, then
   one switch per rule with what it waits for as its subtitle: three on
   a phone, two on a PC ("Not on mobile data" only if set). A folder

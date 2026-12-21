@@ -70,6 +70,17 @@ class AppController extends ChangeNotifier {
   /// The words of the Pause all button and tray item.
   String get pauseAllLabel => allPaused ? 'Resume all' : 'Pause all';
 
+  Future<void> renameFolder(FolderInfo f, String name) async {
+    await app.renameFolder(folderId: f.id, name: name);
+    await refresh();
+  }
+
+  Future<void> removeFolder(FolderInfo f) async {
+    await app.removeFolder(folderId: f.id);
+    await refresh();
+    await _guard(_schedule);
+  }
+
   /// Turn auto sync off or back on for one folder (D25).
   Future<void> setPaused(FolderInfo f, bool paused) async {
     await app.setPaused(folderId: f.id, paused: paused);

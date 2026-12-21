@@ -56,6 +56,13 @@ impl App {
     }
 
     pub(crate) fn start_daemon(&self) -> Result<()> {
+        // A background run must not reopen a removed folder between
+        // stopping the old daemon and saving the new config.
+        let _config = self.config.lock().expect("config lock");
+        self.start_with_config_locked()
+    }
+
+    pub(crate) fn start_with_config_locked(&self) -> Result<()> {
         let mut slot = self.daemon.lock().expect("daemon lock");
         if slot.is_some() {
             return Ok(());

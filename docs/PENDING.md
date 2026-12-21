@@ -250,6 +250,12 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         - WinRT change events instead of the 5 s poll on Windows.
         - Hide "Only while charging" on a PC with no battery.
 
+  - [x] 4b. Folder management (V, D30, 2026-12-21). Rename the local
+        label, remove a folder here while keeping files, and see each
+        paired device and its last contact. See the management tests in
+        `crates/app/tests/rules.rs` and `app/test/folder_settings_test.dart`.
+  - [ ] 4c. History settings.
+
 ## App settings (planned 2026-12-19, not started)
 
 Plan: [plans/app-settings.md](plans/app-settings.md). The standard

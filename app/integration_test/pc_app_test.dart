@@ -174,6 +174,16 @@ void main() {
       what: 'up to date',
     );
 
+    final docs = pc.folders.single;
+    expect(docs.peers.single.lastSeenMs, greaterThan(0));
+    await pc.renameFolder(docs, 'Work');
+    expect(pc.folders.single.name, 'Work');
+    expect(pc.folders.single.id, docs.id);
+    await pc.removeFolder(pc.folders.single);
+    expect(pc.folders, isEmpty);
+    expect(back.readAsStringSync(), 'from the phone');
+    expect(got.readAsStringSync(), 'from the pc');
+
     await phone.stop();
     await pc.stop();
   });

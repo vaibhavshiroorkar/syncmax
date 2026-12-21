@@ -137,6 +137,28 @@ final screens = <String, Screen>{
         ...c.folders.skip(1),
       ],
   ),
+  'settings-folder': (c, phone) => HomePage(
+    c: c
+      ..folders = [
+        folder(
+          c.folders.first.name,
+          c.folders.first.location,
+          peers: [
+            peer(phone ? 'DESK-PC' : 'Pixel 8'),
+            PeerInfo(
+              id: '5f8a324e',
+              name: 'Laptop',
+              connected: false,
+              caughtUp: false,
+              lastSeenMs: clock()
+                  .subtract(const Duration(hours: 3))
+                  .millisecondsSinceEpoch,
+            ),
+          ],
+        ),
+        ...c.folders.skip(1),
+      ],
+  ),
   'settings-paused': (c, phone) => HomePage(
     c: c..folders = [withPaused(c.folders.first, true), ...c.folders.skip(1)],
   ),
@@ -149,6 +171,7 @@ String? _tapAfter(String screen, AppController c) => switch (screen) {
   'settings' ||
   'settings-backup' ||
   'settings-send' ||
+  'settings-folder' ||
   'settings-ignore' ||
   'settings-network' ||
   'settings-paused' => 'settings-${c.folders.first.id}',
@@ -196,6 +219,9 @@ void main() {
           if (tap != null) {
             await tester.tap(find.byKey(Key(tap)));
             await tester.pump(const Duration(milliseconds: 300));
+          }
+          if (entry.key == 'settings-folder') {
+            await tester.ensureVisible(find.byKey(const Key('folder-section')));
           }
           if (entry.key == 'settings-ignore') {
             await tester.ensureVisible(find.byKey(const Key('ignore-section')));

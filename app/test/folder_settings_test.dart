@@ -42,6 +42,74 @@ Future<void> tapKey(WidgetTester tester, String key) async {
 bool shows(String text) => find.text(text).evaluate().isNotEmpty;
 
 void main() {
+  Future<void> manage(WidgetTester tester, String id) async {
+    await tapKey(tester, 'settings-$id');
+    await tester.ensureVisible(find.byKey(const Key('folder-section')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('rename validates and updates the local label', (tester) async {
+    final c = await home(tester);
+    await manage(tester, 'Documents');
+    expect(shows('Connected, up to date'), isTrue);
+    await tapKey(tester, 'folder-rename');
+    final input = find.byKey(const Key('folder-name'));
+    await tester.enterText(input, 'Photos');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'folder-confirm');
+    expect(shows('Name taken'), isTrue);
+    await tester.enterText(input, ' Work ');
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'folder-confirm');
+    expect(shows('Work settings'), isTrue);
+    expect(c.folders.first.id, 'Documents');
+  });
+
+  testWidgets('remove requires confirmation and closes the phone sheet', (
+    tester,
+  ) async {
+    final c = await home(tester, phone: true);
+    await manage(tester, 'Camera');
+    await tapKey(tester, 'folder-remove');
+    expect(find.textContaining('Files stay'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(c.folders.first.name, 'Camera');
+    await tapKey(tester, 'folder-remove');
+    await tapKey(tester, 'folder-confirm');
+    expect(c.folders.any((f) => f.id == 'Camera'), isFalse);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('offline devices and unshared folders', (tester) async {
+    final c = await home(tester);
+    await manage(tester, 'Photos');
+    expect(shows('No contact recorded'), isTrue);
+    c.folders = [
+      folder(
+        'Photos',
+        'photos',
+        peers: const [
+          PeerInfo(
+            id: 'abc',
+            name: 'Laptop',
+            connected: false,
+            caughtUp: false,
+            lastSeenMs: 1000000000,
+          ),
+        ],
+      ),
+    ];
+    rust(c).shown = c.folders;
+    await c.refresh();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Last seen'), findsOneWidget);
+    rust(c).shown = [folder('Photos', 'photos')];
+    await c.refresh();
+    await tester.pumpAndSettle();
+    expect(shows('No other devices'), isTrue);
+  });
+
   testWidgets('receive only can keep files and warns before sharing edits', (
     tester,
   ) async {
@@ -57,6 +125,8 @@ void main() {
     await tester.tap(find.text('Keep files deleted elsewhere'));
     await tester.pumpAndSettle();
     expect(rust(c).calls.last, 'direction Camera receiveOnly true');
+    await tester.ensureVisible(find.text('Two-way'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Two-way'));
     await tester.pumpAndSettle();
     expect(find.text('Share local changes?'), findsOneWidget);

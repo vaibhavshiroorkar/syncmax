@@ -187,6 +187,16 @@ impl App {
         self.add_folder(location, Some(name))
     }
 
+    pub fn rename_folder(&self, id: &str, name: &str) -> Result<()> {
+        let _config = self.config.lock().expect("config lock");
+        self.restarting(|| Ok(syncmax_daemon::folder_rename(&self.home, id, name)?))
+    }
+
+    pub fn remove_folder(&self, id: &str) -> Result<()> {
+        let _config = self.config.lock().expect("config lock");
+        self.restarting(|| Ok(syncmax_daemon::folder_remove(&self.home, id)?))
+    }
+
     pub fn set_direction(&self, folder: &str, mode: Direction) -> Result<()> {
         self.with_engine(
             folder,
@@ -238,7 +248,7 @@ impl App {
         let was_running = self.stop_daemon()?;
         let out = f();
         if was_running {
-            self.start_daemon()?;
+            self.start_with_config_locked()?;
         }
         out
     }

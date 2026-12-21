@@ -64,6 +64,8 @@ pub struct DeviceInfo {
 }
 
 pub struct PeerInfo {
+    pub id: String,
+    pub last_seen_ms: i64,
     pub name: String,
     pub connected: bool,
     pub caught_up: bool,
@@ -283,6 +285,14 @@ impl SyncmaxApp {
     /// Start syncing a new folder `name` at `parent/name`, made if missing.
     pub fn add_folder_in(&self, parent: String, name: String) -> Result<FolderInfo> {
         Ok(folder(self.0.add_folder_in(parent.as_ref(), &name)?))
+    }
+
+    pub fn rename_folder(&self, folder_id: String, name: String) -> Result<()> {
+        Ok(self.0.rename_folder(&folder_id, &name)?)
+    }
+
+    pub fn remove_folder(&self, folder_id: String) -> Result<()> {
+        Ok(self.0.remove_folder(&folder_id)?)
     }
 
     pub fn folders(&self) -> Result<Vec<FolderInfo>> {
@@ -584,6 +594,8 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
             .peers
             .into_iter()
             .map(|p| PeerInfo {
+                id: p.id,
+                last_seen_ms: p.last_seen / 1_000_000,
                 name: p.name,
                 connected: p.connected,
                 caught_up: p.caught_up,

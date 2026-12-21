@@ -9,6 +9,35 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-21 D30. Manage a folder on this device
+
+**Criteria** (A). A label change should keep the same share and path.
+Removal must work with the drive unplugged and keep all files. The list
+should include offline devices without suggesting a folder is shared
+with every device this computer knows.
+
+**Decision** (V, management tests in `crates/app/tests/rules.rs` and
+config code in `crates/daemon/src/lib.rs`). Rename changes the local
+config label by folder ID. Moving the directory would also require
+access to its parent, which a phone may lack. Remove drops the local
+folder entry, including its key, and its peer and cloud associations.
+It drops peers and stores with no remaining folders. Both operations
+restart a running daemon so its workers and routes match the config.
+Other folders can reconnect during this restart.
+
+The files, marker, local index and caches stay in place. Removing a
+folder takes its history out of the UI. Pair again to join the original
+share. Adding the path as a new folder creates a new ID. Other devices
+keep their settings and keys. Removal does not revoke a device.
+
+**Devices** (V, `crates/daemon/src/folder.rs` and `crates/app/src/view.rs`).
+The list uses configured peers for this folder. Live links alone would
+lose every offline device. Each worker saves the time of a link opening
+or an incoming frame by device ID in its existing status file. It loads
+those times on restart. Older files have no timestamps. The time is
+local to this folder and depends on the device clock. A crash can lose
+contact since the last status write.
+
 ## 2026-12-20 D29. Network and power rules: the pause gate, fed by the OS
 
 **Question**: folder options step 4, first part (row 3b of

@@ -17,6 +17,10 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
 
   init --name NAME [--listen ADDR]     make this device's key and config
   folder add PATH [--name NAME]        start syncing a folder
+  folder rename NAME [--folder NAME]   change the label on this device
+  folder remove --confirm [--folder NAME]
+                                       stop syncing here and keep the files
+  folder devices [--folder NAME]       list peers and last contact (Unix ms)
   folder pause [--folder NAME]         stop syncing a folder until resumed
   folder resume [--folder NAME]        sync a paused folder live again
   folder rules [RULE on|off]... [--folder NAME]
@@ -134,14 +138,26 @@ async fn dial(
 }
 
 fn print_status(home: &Home) -> Result<()> {
-    let all = status::read_all(&home.status_dir())?;
+    let cfg = home.load()?;
+    let mut all = status::read_all(&home.status_dir())?;
+    all.retain_mut(|s| {
+        let Some(f) = cfg.folders.iter().find(|f| f.id == s.folder) else {
+            return false;
+        };
+        s.name.clone_from(&f.name);
+        true
+    });
     if all.is_empty() {
         println!("no status yet: is the daemon running?");
     }
     for s in all {
         println!("{}", serde_json::to_string_pretty(&s).expect("serializes"));
     }
-    for c in status::read_clouds(&home.status_dir())? {
+    for mut c in status::read_clouds(&home.status_dir())? {
+        let Some(f) = cfg.folders.iter().find(|f| f.id == c.folder) else {
+            continue;
+        };
+        c.name.clone_from(&f.name);
         println!("{}", serde_json::to_string_pretty(&c).expect("serializes"));
     }
     Ok(())
@@ -153,14 +169,15 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             .map(PathBuf::from)
             .unwrap_or_else(syncmax_daemon::default_home),
     );
-    // Every command but `status` changes or runs the home.
-    let _lock = match args.first().map(String::as_str) {
-        Some("status") => None,
-        _ => Some(home.lock()?),
-    };
+    // Read-only commands can run alongside the daemon.
+
     let folder = take_opt(&mut args, "--folder")?;
     let folder = folder.as_deref();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let _lock = match words.as_slice() {
+        ["status"] | ["folder", "devices"] => None,
+        _ => Some(home.lock()?),
+    };
     match words.as_slice() {
         ["init", rest @ ..] => {
             let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
@@ -180,6 +197,44 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             let path = std::path::absolute(path)?;
             let f = syncmax_daemon::folder_add(&home, &path, name.as_deref(), opener())?;
             println!("folder {} ({}) at {}", f.name, f.id, f.path.display());
+            Ok(())
+        }
+        ["folder", "rename", _] | ["folder", "remove", "--confirm"] | ["folder", "devices"] => {
+            let cfg = home.load()?;
+            let f = &cfg.folders[syncmax_daemon::folder_index(&cfg, folder)?];
+            match words[1] {
+                "rename" => syncmax_daemon::folder_rename(&home, &f.id, words[2])?,
+                "remove" => {
+                    syncmax_daemon::folder_remove(&home, &f.id)?;
+                    println!("Removed {} from this device. Files kept.", f.name);
+                }
+                _ => {
+                    let s = status::read_all(&home.status_dir())?
+                        .into_iter()
+                        .find(|s| s.folder == f.id);
+                    let peers: Vec<_> = cfg
+                        .peers
+                        .iter()
+                        .filter(|p| p.folders.contains(&f.id))
+                        .map(|p| {
+                            let line = s
+                                .as_ref()
+                                .and_then(|s| s.peers.iter().find(|x| x.device == p.id));
+                            let seen = s.as_ref().and_then(|s| s.last_seen.get(&p.id));
+                            serde_json::json!({
+                                "name": p.name, "id": p.id,
+                                "connected": line.is_some_and(|x| x.connected),
+                                "caught_up": line.is_some_and(|x| x.caught_up),
+                                "last_seen_ms": seen.map(|ns| ns / 1_000_000)
+                            })
+                        })
+                        .collect();
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&peers).expect("serializes")
+                    );
+                }
+            }
             Ok(())
         }
         ["folder", which @ ("pause" | "resume")] => {

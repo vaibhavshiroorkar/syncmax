@@ -78,6 +78,10 @@ struct Pair {
 /// A pc sharing folder "docs" with a phone, both on home Wi-Fi, running
 /// and linked.
 fn paired() -> Pair {
+    // Pairing closes and rebinds the chosen port. Do not let another
+    // fixture pick the same port during that gap.
+    static PAIRING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _pairing = PAIRING.lock().unwrap_or_else(|e| e.into_inner());
     let tmp = tempfile::tempdir().unwrap();
     let (dir_pc, dir_phone) = (tmp.path().join("pc"), tmp.path().join("phone"));
     std::fs::create_dir_all(&dir_pc).unwrap();
@@ -314,4 +318,72 @@ fn a_rule_that_breaks_in_the_middle_of_a_transfer_leaves_no_partial_file() {
         read(&dir_phone.join("big.bin")).is_some_and(|b| b == big)
     });
     drop((pc, phone, tmp));
+}
+
+#[test]
+fn management_keeps_files_and_tracks_the_peer_across_restarts() {
+    let p = paired();
+    let file = p.dir_pc.join("keep.txt");
+    std::fs::write(&file, "original").unwrap();
+    wait_until("first copy", || p.dir_phone.join("keep.txt").exists());
+    p.pc.stop().unwrap();
+    let peer = p.pc.folders().unwrap().remove(0).peers.remove(0);
+    assert!(!peer.connected);
+    assert!(peer.last_seen > 0);
+    p.pc.start().unwrap();
+    p.pc.rename_folder(&p.folder, " Work ").unwrap();
+    let f = p.pc.folders().unwrap().remove(0);
+    assert_eq!(f.name, "Work");
+    assert_eq!(f.id, p.folder);
+    assert!(f.peers[0].last_seen >= peer.last_seen);
+    assert_eq!(p.phone.folders().unwrap()[0].name, "docs");
+    std::fs::write(&file, "changed").unwrap();
+    wait_until("copy after rename", || {
+        read(&p.dir_phone.join("keep.txt")).as_deref() == Some(b"changed")
+    });
+    p.pc.remove_folder(&p.folder).unwrap();
+    assert!(p.pc.is_running());
+    assert!(p.pc.folders().unwrap().is_empty());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "changed");
+    assert_eq!(
+        std::fs::read_to_string(p.dir_phone.join("keep.txt")).unwrap(),
+        "changed"
+    );
+    assert!(p.pc.remove_folder(&p.folder).is_err());
+}
+
+#[test]
+fn management_rejects_ambiguous_labels_and_unknown_ids() {
+    let p = paired();
+    p.pc.stop().unwrap();
+    let other = p.pc.add_folder_in(p.tmp.path(), "other").unwrap();
+    let home = syncmax_daemon::config::Home(p.pc.home().to_owned());
+    let mut cfg = home.load().unwrap();
+    cfg.peers[0].folders.push(other.id.clone());
+    for folders in [
+        vec![other.id.clone()],
+        vec![p.folder.clone(), other.id.clone()],
+    ] {
+        cfg.clouds.push(syncmax_daemon::config::CloudConf {
+            name: format!("store{}", folders.len()),
+            scheme: "fs".into(),
+            options: Default::default(),
+            folders,
+            gc: false,
+        });
+    }
+    home.save(&cfg).unwrap();
+    for name in [" ", "other", "bad\nlabel", "../path"] {
+        assert!(p.pc.rename_folder(&p.folder, name).is_err());
+    }
+    assert!(p.pc.rename_folder("missing", "new").is_err());
+    p.pc.remove_folder(&other.id).unwrap();
+    let cfg = home.load().unwrap();
+    assert_eq!(cfg.peers[0].folders, std::slice::from_ref(&p.folder));
+    assert_eq!(cfg.clouds.len(), 1);
+    assert_eq!(cfg.clouds[0].folders, std::slice::from_ref(&p.folder));
+    let folders = p.pc.folders().unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(folders[0].name, "docs");
+    assert_eq!(folders[0].peers.len(), 1);
 }

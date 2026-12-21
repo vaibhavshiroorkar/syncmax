@@ -206,6 +206,7 @@ struct Worker {
     /// The gate was closed at the last look.
     held: bool,
     peers: BTreeMap<DeviceId, Peer>,
+    last_seen: BTreeMap<String, i64>,
     dirty: Option<Instant>,
     last_scan: Instant,
     last_status: Instant,
@@ -224,7 +225,14 @@ struct Worker {
 /// `gate` is held the folder scans nothing, takes no link and sends
 /// nothing; app calls (history, restore) still run.
 pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gate>) -> Result<()> {
+    let last_seen = std::fs::read(&spec.status)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<status::FolderStatus>(&bytes).ok())
+        .filter(|s| s.folder == spec.folder.to_string() && s.device == spec.device.to_string())
+        .map(|s| s.last_seen)
+        .unwrap_or_default();
     let mut w = Worker {
+        last_seen,
         spec,
         engine,
         held: gate.held(),
@@ -283,6 +291,7 @@ impl Worker {
                     self.retire(&old);
                 }
                 let frames = self.engine.connected(peer)?;
+                self.last_seen.insert(peer.to_string(), now());
                 self.peers.insert(
                     peer,
                     Peer {
@@ -305,6 +314,7 @@ impl Worker {
             } => {
                 if self.peers.get(&peer).is_some_and(|p| p.link_no == link_no) {
                     self.last_frame_at = now();
+                    self.last_seen.insert(peer.to_string(), self.last_frame_at);
                     self.frame(peer, &data)?;
                 }
             }
@@ -473,6 +483,7 @@ impl Worker {
             &s,
             status::Extra {
                 connected,
+                last_seen: self.last_seen.clone(),
                 bytes: (tx, rx),
                 last_error: self.last_error.clone(),
                 conflicts,

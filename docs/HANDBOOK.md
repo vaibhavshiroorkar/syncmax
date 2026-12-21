@@ -63,6 +63,16 @@ Sync now runs it once anyway. With the daemon stopped,
 `syncmax folder rules [RULE on|off]... [--folder NAME]` shows or sets
 `no-mobile-data`, `no-metered` and `only-charging`.
 
+V, D30. Open Settings on a folder card and scroll to Folder. Shared
+with lists the other devices and their latest contact. Rename changes
+the label here. Remove from this device stops sync and keeps the files.
+Pair again to rejoin the share. Other devices keep their settings.
+
+Use `syncmax folder devices --folder Docs` to list devices. With the
+daemon stopped, use `syncmax folder rename Work --folder Docs` or
+`syncmax folder remove --confirm --folder Work`. You can omit
+`--folder NAME` when there is only one folder.
+
 ## Read in this order
 
 | Doc | What it holds |

@@ -320,6 +320,23 @@ class FakeApp implements SyncmaxApp {
   }) async => calls.add('resolve $folderId ${keep.name} $copyPath');
 
   @override
+  Future<void> renameFolder({
+    required String folderId,
+    required String name,
+  }) async {
+    if (shown.any((f) => f.name == name)) throw 'Name taken';
+    shown = [
+      for (final f in shown)
+        if (f.id == folderId) withSettings(f, name: name) else f,
+    ];
+  }
+
+  @override
+  Future<void> removeFolder({required String folderId}) async {
+    shown = shown.where((f) => f.id != folderId).toList();
+  }
+
+  @override
   Future<List<FolderInfo>> folders() async => shown;
 
   /// What adding a folder throws, if anything.
@@ -442,7 +459,13 @@ const phoneRules = FolderRules(
 );
 
 PeerInfo peer(String name, {bool connected = true, bool caughtUp = true}) =>
-    PeerInfo(name: name, connected: connected, caughtUp: caughtUp);
+    PeerInfo(
+      id: "a582b39f",
+      lastSeenMs: 0,
+      name: name,
+      connected: connected,
+      caughtUp: caughtUp,
+    );
 
 FolderInfo folder(
   String name,
@@ -489,6 +512,7 @@ FolderInfo withPaused(FolderInfo f, bool paused) =>
 
 FolderInfo withSettings(
   FolderInfo f, {
+  String? name,
   bool? paused,
   FolderRules? rules,
   List<WaitReason>? waiting,
@@ -512,7 +536,7 @@ FolderInfo withSettings(
   ignoredIncoming: ignoredIncoming ?? f.ignoredIncoming,
   notApplied: notApplied ?? f.notApplied,
   id: f.id,
-  name: f.name,
+  name: name ?? f.name,
   location: f.location,
   hasStatus: f.hasStatus,
   idle: f.idle,

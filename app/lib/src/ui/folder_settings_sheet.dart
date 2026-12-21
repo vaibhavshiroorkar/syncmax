@@ -4,6 +4,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
+import '../words.dart';
 import '../rust/api/app.dart';
 import 'line_icon.dart';
 import 'parts.dart';
@@ -59,6 +60,7 @@ class FolderSettingsSheet extends StatelessWidget {
               _NetworkPower(c: c, f: f),
               _Direction(c: c, f: f),
               _Ignored(c: c, f: f),
+              _Folder(c: c, f: f),
             ],
           ),
         ),
@@ -645,6 +647,164 @@ class _IgnoredState extends State<_Ignored> {
           const SizedBox(height: Space.s),
           Note(danger: true, child: Text(_error!)),
         ],
+      ],
+    );
+  }
+}
+
+class _Folder extends StatelessWidget {
+  const _Folder({required this.c, required this.f});
+
+  final AppController c;
+  final FolderInfo f;
+
+  Future<void> _edit(BuildContext context, {required bool remove}) async {
+    final navigator = Navigator.of(context);
+    final sheet = ModalRoute.of(context);
+    var name = f.name;
+    String? error;
+    var busy = false;
+    final saved = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, update) {
+          Future<void> save() async {
+            update(() => busy = true);
+            try {
+              if (remove) {
+                await c.removeFolder(f);
+              } else {
+                await c.renameFolder(f, name.trim());
+              }
+              if (context.mounted) Navigator.pop(context, true);
+            } catch (e) {
+              if (context.mounted) {
+                update(() {
+                  busy = false;
+                  error = errorText(e);
+                });
+              }
+            }
+          }
+
+          return PopScope(
+            canPop: !busy,
+            child: AlertDialog(
+              scrollable: true,
+              title: Text(
+                remove ? 'Remove ${f.name} from this device?' : 'Rename folder',
+              ),
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    remove
+                        ? 'Sync stops here. Files stay on this device and on other devices. Pair again to sync this folder here.'
+                        : 'Only the name in Syncmax on this device changes. The folder stays in place.',
+                  ),
+                  if (!remove) ...[
+                    const SizedBox(height: Space.m),
+                    TextFormField(
+                      key: const Key('folder-name'),
+                      autofocus: true,
+                      enabled: !busy,
+                      initialValue: name,
+                      decoration: const InputDecoration(
+                        labelText: 'Folder name',
+                      ),
+                      onChanged: (value) => update(() => name = value),
+                    ),
+                  ],
+                  if (error != null)
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: busy ? null : () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  key: const Key('folder-confirm'),
+                  onPressed:
+                      busy ||
+                          (!remove &&
+                              (name.trim().isEmpty || name.trim() == f.name))
+                      ? null
+                      : save,
+                  child: Text(remove ? 'Remove' : 'Save'),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (saved == true && remove && sheet?.isCurrent == true) navigator.pop();
+  }
+
+  String _status(PeerInfo p) {
+    if (p.connected) {
+      return p.caughtUp ? 'Connected, up to date' : 'Connected, syncing';
+    }
+    return p.lastSeenMs == 0
+        ? 'No contact recorded'
+        : 'Last seen ${whenText(p.lastSeenMs)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return _Section(
+      key: const Key('folder-section'),
+      title: 'Folder',
+      children: [
+        Text('Shared with', style: text.bodySmall),
+        if (f.peers.isEmpty) const Text('No other devices'),
+        for (final p in f.peers)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.s),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${p.name} (${p.id.substring(0, p.id.length.clamp(0, 8))})',
+                ),
+                Text(_status(p), style: text.bodySmall),
+              ],
+            ),
+          ),
+        const SizedBox(height: Space.m),
+        Wrap(
+          spacing: Space.s,
+          runSpacing: Space.s,
+          children: [
+            OutlinedButton(
+              key: const Key('folder-rename'),
+              onPressed: f.syncingOnce
+                  ? null
+                  : () => _edit(context, remove: false),
+              child: const Text('Rename'),
+            ),
+            TextButton(
+              key: const Key('folder-remove'),
+              onPressed: f.syncingOnce
+                  ? null
+                  : () => _edit(context, remove: true),
+              child: Text(
+                'Remove from this device',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          ],
+        ),
       ],
     );
   }

@@ -2,7 +2,7 @@
 //! bench adapter) read. A file, not a socket: it works without a control
 //! channel, and the bench can poll it from Python.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -47,6 +47,9 @@ pub struct FolderStatus {
     pub guard_waiting: Option<u64>,
     pub stopped: Option<String>,
     pub peers: Vec<PeerLine>,
+    /// Last link or incoming frame per device, in Unix nanoseconds.
+    #[serde(default)]
+    pub last_seen: BTreeMap<String, i64>,
     /// Open conflicts (rule 4). Absent in files from before 0.3.
     #[serde(default)]
     pub conflicts: u64,
@@ -68,6 +71,7 @@ pub struct FolderStatus {
 
 /// What the folder thread knows beyond the engine's status.
 pub struct Extra {
+    pub last_seen: BTreeMap<String, i64>,
     pub connected: BTreeSet<DeviceId>,
     /// UDP bytes (sent, received) over every link this run.
     pub bytes: (u64, u64),
@@ -105,6 +109,7 @@ pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
         guard_waiting: s.guard_waiting,
         stopped: s.stopped.clone(),
         peers,
+        last_seen: x.last_seen,
         conflicts: x.conflicts,
         paused: x.paused,
         last_frame_at: x.last_frame_at,

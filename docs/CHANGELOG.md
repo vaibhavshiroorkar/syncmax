@@ -4,6 +4,10 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Folder management (V, D30). See shared devices and last contact,
+  rename a local label or stop syncing here while keeping the files.
+  The CLI adds `folder devices`, `folder rename` and `folder remove`.
+
 - Network and power rules per folder (D29, folder options step 4, first
   part). A folder's Settings has Network and power: "Not on mobile
   data" (phone), "Not on metered connections" and "Only while
