@@ -75,13 +75,17 @@ struct Pair {
     dir_phone: PathBuf,
 }
 
+/// Pairing closes and rebinds the chosen port. Hold this while pairing,
+/// so no other test picks the same port during that gap.
+fn pairing_lock() -> std::sync::MutexGuard<'static, ()> {
+    static PAIRING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    PAIRING.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// A pc sharing folder "docs" with a phone, both on home Wi-Fi, running
 /// and linked.
 fn paired() -> Pair {
-    // Pairing closes and rebinds the chosen port. Do not let another
-    // fixture pick the same port during that gap.
-    static PAIRING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _pairing = PAIRING.lock().unwrap_or_else(|e| e.into_inner());
+    let _pairing = pairing_lock();
     let tmp = tempfile::tempdir().unwrap();
     let (dir_pc, dir_phone) = (tmp.path().join("pc"), tmp.path().join("phone"));
     std::fs::create_dir_all(&dir_pc).unwrap();
@@ -386,4 +390,53 @@ fn management_rejects_ambiguous_labels_and_unknown_ids() {
     assert_eq!(folders.len(), 1);
     assert_eq!(folders[0].name, "docs");
     assert_eq!(folders[0].peers.len(), 1);
+}
+
+/// Joining a folder again after removing it here starts from a fresh
+/// index. The old one still lists every file, so a scan of a new, empty
+/// location would read them all as deleted and send those deletes on.
+#[test]
+fn rejoining_a_removed_folder_in_a_new_place_deletes_nothing() {
+    let p = paired();
+    std::fs::write(p.dir_pc.join("keep.txt"), "original").unwrap();
+    wait_until("first copy", || p.dir_phone.join("keep.txt").exists());
+    p.phone.remove_folder(&p.folder).unwrap();
+    assert!(p.phone.folders().unwrap().is_empty());
+
+    let again = p.tmp.path().join("phone-again");
+    {
+        let _pairing = pairing_lock();
+        let code = p.pc.pair_show(Offer::Give(None), Some(LOOPBACK)).unwrap();
+        std::thread::scope(|s| {
+            let waiter = s.spawn(|| p.pc.pair_wait(LIMIT));
+            p.phone
+                .pair_join(&code, Offer::Take(again.clone()))
+                .unwrap();
+            waiter.join().unwrap().unwrap();
+        });
+    }
+    p.pc.start().unwrap();
+    p.phone.start().unwrap();
+    wait_until("the copy in the new place", || {
+        read(&again.join("keep.txt")).as_deref() == Some(b"original")
+    });
+    std::thread::sleep(QUIET);
+    assert_eq!(
+        read(&p.dir_pc.join("keep.txt")).as_deref(),
+        Some(&b"original"[..]),
+        "the pc lost a file when the phone joined again"
+    );
+    assert_eq!(
+        read(&again.join("keep.txt")).as_deref(),
+        Some(&b"original"[..])
+    );
+    // The first place keeps its copy too: removal never touches files.
+    assert!(p.dir_phone.join("keep.txt").exists());
+    // The old index was moved, not deleted.
+    let removed = std::fs::read_dir(p.phone.home().join("removed"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect::<Vec<_>>();
+    assert_eq!(removed.len(), 1);
+    assert!(removed[0].join(format!("{}.db", p.folder)).exists());
 }

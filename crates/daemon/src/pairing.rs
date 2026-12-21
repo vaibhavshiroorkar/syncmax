@@ -139,6 +139,13 @@ fn record(
                 paused: false,
                 rules: None,
             };
+            if let Some(dest) = home.set_aside(&fc.id, now())? {
+                eprintln!(
+                    "syncmax: folder {} was here before; its old index is in {}",
+                    fc.name,
+                    dest.display()
+                );
+            }
             cfg.folders.push(fc.clone());
             let i = cfg.folders.len() - 1;
             folder::create(&daemon::spec(home, &cfg, me, i, opener)?)?;

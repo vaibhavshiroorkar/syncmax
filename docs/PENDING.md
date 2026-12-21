@@ -254,6 +254,8 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         label, remove a folder here while keeping files, and see each
         paired device and its last contact. See the management tests in
         `crates/app/tests/rules.rs` and `app/test/folder_settings_test.dart`.
+        Fix (V, 2026-12-22): joining again after a remove reused the old
+        index and sent deletes; pairing now sets it aside (D30).
   - [ ] 4c. History settings.
 
 ## App settings (planned 2026-12-19, not started)

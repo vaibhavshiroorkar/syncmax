@@ -7,6 +7,8 @@ Finished work, grouped by version, newest first.
 - Folder management (V, D30). See shared devices and last contact,
   rename a local label or stop syncing here while keeping the files.
   The CLI adds `folder devices`, `folder rename` and `folder remove`.
+- Fixed: joining a folder again after removing it here no longer sends
+  deletes for files it lacks. Pairing sets the old index aside (D30).
 
 - Network and power rules per folder (D29, folder options step 4, first
   part). A folder's Settings has Network and power: "Not on mobile

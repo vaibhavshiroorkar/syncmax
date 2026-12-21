@@ -25,9 +25,19 @@ It drops peers and stores with no remaining folders. Both operations
 restart a running daemon so its workers and routes match the config.
 Other folders can reconnect during this restart.
 
-The files, marker, local index and caches stay in place. Removing a
-folder takes its history out of the UI. Pair again to join the original
-share. Adding the path as a new folder creates a new ID. Other devices
+The files and marker stay in place. Removing a folder takes its history
+out of the UI. Pair again to join the original share.
+
+**Joining again** (V, `rejoining_a_removed_folder_in_a_new_place_deletes_nothing`
+in `crates/app/tests/rules.rs`, 2026-12-22). Remove left the index in the
+home, and pairing into the same folder ID reopened it. Into a new, empty
+location, its first scan read every listed file as deleted and sent the
+deletes on: the test lost the other device's only copy. Pairing now moves
+a leftover index, its cloud caches and its status file to
+`<home>/removed/<folder>-<time>/` before it creates the folder
+(`Home::set_aside`), so a join always starts as a fresh first sync.
+Moved, not deleted: the old history stays on disk. Removal itself still
+only edits the config, so it works with the drive unplugged. Adding the path as a new folder creates a new ID. Other devices
 keep their settings and keys. Removal does not revoke a device.
 
 **Devices** (V, `crates/daemon/src/folder.rs` and `crates/app/src/view.rs`).

@@ -8,6 +8,7 @@
 //! <home>/status/cloud/<folder>-<store>.json   the same, per cloud store
 //! <home>/cloud/<store>-<folder>.db            what was read from a store
 //! <home>/daemon.lock           held while a daemon or an offline command runs
+//! <home>/removed/<folder>-<t>/ what a removed folder left, set aside on rejoin
 //! ```
 
 use std::collections::BTreeMap;
@@ -178,6 +179,43 @@ impl Home {
 
     pub fn status_dir(&self) -> PathBuf {
         self.0.join("status")
+    }
+
+    /// Move what this home kept of a folder it no longer syncs (its index,
+    /// cloud caches and status) to `removed/<folder>-<time>/`, so joining
+    /// the folder again starts fresh (D30). An old index lists every file
+    /// it saw: a scan of a new, empty location would read them all as
+    /// deleted and send the deletes on. Moved, not deleted, so its history
+    /// stays on disk. Returns where it went, or None if nothing was left.
+    pub fn set_aside(&self, folder: &str, at: i64) -> Result<Option<PathBuf>> {
+        let index = self.index_path(folder);
+        let mut found: Vec<PathBuf> = ["", "-wal", "-shm"]
+            .iter()
+            .map(|x| PathBuf::from(format!("{}{x}", index.display())))
+            .collect();
+        found.push(self.status_dir().join(format!("{folder}.json")));
+        let tail = format!("-{folder}.db");
+        if let Ok(entries) = fs::read_dir(self.0.join("cloud")) {
+            for e in entries {
+                let p = e?.path();
+                if p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().ends_with(&tail))
+                {
+                    found.push(p);
+                }
+            }
+        }
+        found.retain(|p| p.exists());
+        if found.is_empty() {
+            return Ok(None);
+        }
+        let dest = self.0.join("removed").join(format!("{folder}-{at}"));
+        fs::create_dir_all(&dest)?;
+        for p in found {
+            let name = p.file_name().expect("a file path has a name");
+            fs::rename(&p, dest.join(name))?;
+        }
+        Ok(Some(dest))
     }
 
     pub fn key(&self) -> Result<DeviceKey> {
