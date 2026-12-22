@@ -75,6 +75,37 @@ pub enum AppTheme {
 /// The app's own settings on this device, not any folder's.
 pub struct AppSettings {
     pub theme: AppTheme,
+    /// Closing the window keeps syncing in the tray; off, it quits.
+    pub close_to_tray: bool,
+}
+
+/// Whether Syncmax starts when the user signs in to Windows (G4).
+pub struct StartupInfo {
+    pub enabled: bool,
+    /// It starts in the notification area, with no window.
+    pub minimised: bool,
+}
+
+/// Read Start with Windows from the user's Run key. Windows only.
+pub fn start_with_windows() -> Result<StartupInfo> {
+    let s = syncmax_app::startup_at(syncmax_app::RUN_KEY)?;
+    Ok(StartupInfo {
+        enabled: s.on,
+        minimised: s.minimised,
+    })
+}
+
+/// Turn Start with Windows on for this app's own exe, or off.
+pub fn set_start_with_windows(enabled: bool, minimised: bool) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    Ok(syncmax_app::set_startup_at(
+        syncmax_app::RUN_KEY,
+        &exe,
+        syncmax_app::Startup {
+            on: enabled,
+            minimised,
+        },
+    )?)
 }
 
 pub struct PeerInfo {
@@ -604,6 +635,7 @@ fn settings_info(s: syncmax_app::AppSettings) -> AppSettings {
             syncmax_app::Theme::Light => AppTheme::Light,
             syncmax_app::Theme::Dark => AppTheme::Dark,
         },
+        close_to_tray: s.close_to_tray,
     }
 }
 
@@ -614,6 +646,7 @@ fn settings_from(s: AppSettings) -> syncmax_app::AppSettings {
             AppTheme::Light => syncmax_app::Theme::Light,
             AppTheme::Dark => syncmax_app::Theme::Dark,
         },
+        close_to_tray: s.close_to_tray,
     }
 }
 

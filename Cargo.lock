@@ -4218,6 +4218,8 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "windows-registry",
+ "windows-result 0.101.0",
 ]
 
 [[package]]

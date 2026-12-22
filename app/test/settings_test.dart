@@ -41,6 +41,14 @@ Future<AppController> settings(
 FakeApp rust(AppController c) => c.app as FakeApp;
 
 Future<void> tapKey(WidgetTester tester, String key) async {
+  // The page builds lazily: scroll its list until a lower group exists.
+  if (find.byKey(Key(key)).evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      find.byKey(Key(key)),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
   await tester.ensureVisible(find.byKey(Key(key)));
   await tester.tap(find.byKey(Key(key)));
   await tester.pumpAndSettle();
@@ -141,9 +149,70 @@ void main() {
       final c = controller(phone: false);
       rust(c)
         ..isSetUpNow = false
-        ..saved = const AppSettings(theme: AppTheme.light);
+        ..saved = const AppSettings(theme: AppTheme.light, closeToTray: true);
       await c.load();
       expect(c.settings.theme, AppTheme.light);
+    });
+  });
+
+  group('startup and tray (G4)', () {
+    FakeHost host(AppController c) => c.host as FakeHost;
+    bool? on(WidgetTester t, String key) =>
+        t.widget<SwitchListTile>(find.byKey(Key(key))).value;
+
+    testWidgets('a phone has no startup group', (tester) async {
+      await settings(tester, phone: true);
+      expect(find.byKey(const Key('startup-section')), findsNothing);
+    });
+
+    testWidgets('start in the tray needs start with Windows first', (
+      tester,
+    ) async {
+      final c = await settings(tester);
+      final minimised = find.byKey(const Key('start-minimised'));
+      await tester.ensureVisible(minimised);
+      expect(tester.widget<SwitchListTile>(minimised).onChanged, isNull);
+
+      await tapKey(tester, 'start-with-windows');
+      expect(host(c).calls, contains('startup true false'));
+      expect(on(tester, 'start-with-windows'), isTrue);
+      expect(on(tester, 'start-minimised'), isFalse);
+
+      await tapKey(tester, 'start-minimised');
+      expect(host(c).calls, contains('startup true true'));
+      expect(on(tester, 'start-minimised'), isTrue);
+
+      // Off turns both off; on again starts with a window, as asked.
+      await tapKey(tester, 'start-with-windows');
+      expect(host(c).calls.last, 'startup false false');
+      expect(on(tester, 'start-minimised'), isFalse);
+    });
+
+    testWidgets('close to tray is on by default and saves when off', (
+      tester,
+    ) async {
+      final c = await settings(tester);
+      expect(on(tester, 'close-to-tray'), isTrue);
+      await tapKey(tester, 'close-to-tray');
+      expect(rust(c).calls, contains('settings system'));
+      expect(rust(c).saved.closeToTray, isFalse);
+      expect(c.settings.closeToTray, isFalse);
+      expect(find.textContaining('quits Syncmax'), findsOneWidget);
+      // The theme keeps the close choice, and the other way round.
+      await tapKey(tester, 'theme-dark');
+      expect(rust(c).saved.closeToTray, isFalse);
+    });
+
+    testWidgets('erasing the device turns start with Windows off', (
+      tester,
+    ) async {
+      final c = await settings(tester);
+      await tapKey(tester, 'start-with-windows');
+      await tapKey(tester, 'erase-device');
+      await tapKey(tester, 'erase-continue');
+      await tapKey(tester, 'erase-confirm');
+      expect(host(c).calls.last, 'startup false false');
+      expect(c.startup!.enabled, isFalse);
     });
   });
 

@@ -121,6 +121,13 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     the cards and keeps the files; Erase this device asks twice, then
     shows setup, and the spare folder's files are still there.
 
+16. **Start with Windows (D33, U), about 5 minutes with a sign-out**:
+    in Settings, turn on Start Syncmax when you sign in and Start in
+    the notification area. Sign out and in: the tray icon appears and
+    no window opens; Open shows it. Turn Keep syncing when the window
+    is closed off: the close button quits (the tray icon goes). Turn
+    Start with Windows off, sign out and in: Syncmax does not start.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -301,8 +308,9 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
       three parts:
   - [x] 1a. Page, G1 (rename, ID, port), G3 theme, G11 privacy, G15
         reset (D32, 2026-12-22). Hand check: item 15.
-  - [ ] 1b. G4: start with Windows, start minimised, close to tray or
-        quit; Settings in the tray menu.
+  - [x] 1b. G4: start with Windows, start minimised, close to tray or
+        quit; Settings in the tray menu (D33, 2026-12-22). Hand check:
+        item 16.
   - [ ] 1c. G9: version, what's new, licenses, the update check and
         its home-screen notice.
 - [ ] 2. Notifications (G5) and diagnostics (G10).

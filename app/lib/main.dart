@@ -25,15 +25,30 @@ Future<void> main() async {
     runApp(_ErrorApp(message: '$e'));
     return;
   }
-  if (Platform.isWindows) await DesktopTray(c).init();
-  runApp(SyncmaxUi(c: c, suggestedName: await host.deviceName()));
+  final navigator = GlobalKey<NavigatorState>();
+  if (Platform.isWindows) await DesktopTray(c, navigator).init();
+  runApp(
+    SyncmaxUi(
+      c: c,
+      suggestedName: await host.deviceName(),
+      navigator: navigator,
+    ),
+  );
 }
 
 class SyncmaxUi extends StatefulWidget {
-  const SyncmaxUi({super.key, required this.c, required this.suggestedName});
+  const SyncmaxUi({
+    super.key,
+    required this.c,
+    required this.suggestedName,
+    this.navigator,
+  });
 
   final AppController c;
   final String suggestedName;
+
+  /// Lets the tray menu open Settings.
+  final GlobalKey<NavigatorState>? navigator;
 
   @override
   State<SyncmaxUi> createState() => _SyncmaxUiState();
@@ -76,6 +91,7 @@ class _SyncmaxUiState extends State<SyncmaxUi> {
       listenable: widget.c,
       builder: (context, _) => MaterialApp(
         title: 'Syncmax',
+        navigatorKey: widget.navigator,
         // Light or dark follows the system unless Settings picks one
         // (docs/DESIGN.md, Color).
         theme: _light,

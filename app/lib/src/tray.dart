@@ -1,17 +1,23 @@
 // Windows: Syncmax lives in the notification area. Closing the window
-// hides it; the daemon keeps syncing until Quit.
+// hides it and the daemon keeps syncing until Quit, unless Settings says
+// closing quits (G4, D33).
 
 import 'dart:io';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'controller.dart';
+import 'ui/settings_page.dart';
 
 class DesktopTray {
-  DesktopTray(this.c);
+  DesktopTray(this.c, this.navigator);
 
   final AppController c;
+
+  /// The app's navigator, to open Settings from the tray menu.
+  final GlobalKey<NavigatorState> navigator;
   // Kept for the app's life: a collected TrayIcon removes the icon.
   TrayIcon? _icon;
   MenuItem? _pauseAll;
@@ -21,10 +27,14 @@ class DesktopTray {
   Future<void> init() async {
     _window = WindowManager.instance.getCurrent();
     _window?.addListener((event) {
-      // The close button hides the window; Quit in the tray menu exits.
+      // The close button hides the window, or quits if Settings says so.
       if (event is WindowCloseRequestedEvent) {
         event.request.cancel();
-        _window?.hide();
+        if (c.settings.closeToTray) {
+          _window?.hide();
+        } else {
+          _quit();
+        }
       }
     });
     final icon = TrayIcon.create();
@@ -37,6 +47,7 @@ class DesktopTray {
     final pauseAll = _item(c.pauseAllLabel, c.togglePauseAll);
     menu.addItem(pauseAll);
     _pauseAll = pauseAll;
+    menu.addItem(_item('Settings', _openSettings));
     menu.addSeparator();
     menu.addItem(_item('Quit Syncmax (stops syncing)', _quit));
     icon.setContextMenu(menu);
@@ -86,6 +97,15 @@ class DesktopTray {
   void _open() {
     _window?.show();
     _window?.focus();
+  }
+
+  /// Show the window with Settings on top, once (not a second copy).
+  void _openSettings() {
+    _open();
+    final nav = navigator.currentState;
+    if (nav == null || !c.isSetUp) return;
+    nav.popUntil((r) => r.isFirst);
+    nav.push(MaterialPageRoute(builder: (_) => SettingsPage(c: c)));
   }
 
   Future<void> _quit() async {

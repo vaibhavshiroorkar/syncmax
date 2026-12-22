@@ -9,6 +9,38 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-22 D33. Start with Windows, start in the tray, close to tray or quit
+
+**Criteria** (A). No admin rights and no installer step. Turning it off
+leaves nothing behind. A start at sign-in can skip the window, and the
+window must know that before Dart runs, or it flashes. Closing the
+window keeps syncing by default, as before.
+
+**Decision** (V, `crates/app/src/startup.rs` tests,
+`app/test/settings_test.dart`; the real sign-in start is hand check 16).
+- Start with Windows is a `Syncmax` value under the user's
+  `Software\Microsoft\Windows\CurrentVersion\Run` key: the exe path in
+  quotes, plus `--minimised` when Start in the notification area is on.
+  The registry is the only record, so the switch shows what Windows
+  will do. Written with `windows-registry`, a safe API already in the
+  lockfile. The value names the exe that turned it on; a moved app
+  turns it off and on again.
+- The Windows runner skips its first `Show()` when the command line
+  has `--minimised` (`app/windows/runner/flutter_window.cpp`); the tray
+  icon's Open shows the window.
+- Close to tray is `close_to_tray` in `app.json`, on by default. Off,
+  the close button quits as the tray's Quit does.
+- The tray menu gains Settings. Erase this device (D32) also removes
+  the Run value.
+- Tests never touch the real Run key: the Rust test uses its own key,
+  and the app's widget and integration tests fake the host.
+
+**Rejected**: a shortcut in the Startup folder (a second file to keep
+in step, same effect); a scheduled task (needs more rights and a
+delay setting nobody asked for).
+
+---
+
 ## 2026-12-22 D32. App settings, part 1: Settings page, device name, theme, reset
 
 **Criteria** (A). One page for the app as a whole; a folder's own

@@ -29,6 +29,19 @@ List<String> defaultIgnorePatterns() =>
 bool codeGives({required String code}) =>
     RustLib.instance.api.crateApiAppCodeGives(code: code);
 
+/// Read Start with Windows from the user's Run key. Windows only.
+Future<StartupInfo> startWithWindows() =>
+    RustLib.instance.api.crateApiAppStartWithWindows();
+
+/// Turn Start with Windows on for this app's own exe, or off.
+Future<void> setStartWithWindows({
+  required bool enabled,
+  required bool minimised,
+}) => RustLib.instance.api.crateApiAppSetStartWithWindows(
+  enabled: enabled,
+  minimised: minimised,
+);
+
 /// Open (and lock) the home at `home`, or share the one already open in
 /// this process.
 Future<SyncmaxApp> openApp({required String home}) =>
@@ -195,17 +208,21 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 class AppSettings {
   final AppTheme theme;
 
-  const AppSettings({required this.theme});
+  /// Closing the window keeps syncing in the tray; off, it quits.
+  final bool closeToTray;
+
+  const AppSettings({required this.theme, required this.closeToTray});
 
   @override
-  int get hashCode => theme.hashCode;
+  int get hashCode => theme.hashCode ^ closeToTray.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is AppSettings &&
           runtimeType == other.runtimeType &&
-          theme == other.theme;
+          theme == other.theme &&
+          closeToTray == other.closeToTray;
 }
 
 /// Light or dark, or as the system says (G3).
@@ -669,6 +686,27 @@ class SideInfo {
           device == other.device &&
           size == other.size &&
           modifiedMs == other.modifiedMs;
+}
+
+/// Whether Syncmax starts when the user signs in to Windows (G4).
+class StartupInfo {
+  final bool enabled;
+
+  /// It starts in the notification area, with no window.
+  final bool minimised;
+
+  const StartupInfo({required this.enabled, required this.minimised});
+
+  @override
+  int get hashCode => enabled.hashCode ^ minimised.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StartupInfo &&
+          runtimeType == other.runtimeType &&
+          enabled == other.enabled &&
+          minimised == other.minimised;
 }
 
 enum SyncDirection { twoWay, sendOnly, receiveOnly }

@@ -41,10 +41,23 @@ pub enum Theme {
 
 /// Settings of the app on this device, not of any folder. A missing file
 /// or field takes its default, so a newer app reads an older file.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// Start with Windows is not here: the registry holds it (`startup.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     pub theme: Theme,
+    /// Closing the window keeps Syncmax syncing in the notification
+    /// area (Windows); off, closing quits it.
+    pub close_to_tray: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            close_to_tray: true,
+        }
+    }
 }
 
 impl App {

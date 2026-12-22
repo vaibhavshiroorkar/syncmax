@@ -1,5 +1,6 @@
 #include "flutter_window.h"
 
+#include <cwchar>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
@@ -27,8 +28,12 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  // Started at sign-in in the tray (Start with Windows, D33): no window
+  // until the user opens it from the tray icon.
+  const bool minimised =
+      std::wcsstr(::GetCommandLineW(), L"--minimised") != nullptr;
+  flutter_controller_->engine()->SetNextFrameCallback([this, minimised]() {
+    if (!minimised) this->Show();
   });
 
   // Flutter can complete the first frame before the "show window" callback is

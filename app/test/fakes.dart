@@ -383,7 +383,7 @@ class FakeApp implements SyncmaxApp {
   Future<void> start() async => calls.add('start');
 
   /// What the app's settings file holds.
-  AppSettings saved = const AppSettings(theme: AppTheme.system);
+  AppSettings saved = defaultSettings;
 
   @override
   Future<AppSettings> appSettings() async => saved;
@@ -534,6 +534,18 @@ class FakeHost implements Host {
   @override
   Future<void> open(String location, String path, {required bool dir}) async =>
       calls.add('open${dir ? ' dir' : ''} $location "$path"');
+
+  /// Start with Windows as the fake registry holds it; null on a phone.
+  StartupInfo? startupNow;
+
+  @override
+  Future<StartupInfo?> startup() async => startupNow;
+
+  @override
+  Future<void> setStartup({required bool on, required bool minimised}) async {
+    calls.add('startup $on $minimised');
+    startupNow = StartupInfo(enabled: on, minimised: minimised);
+  }
 
   @override
   Future<void> showInFolder(String location, String path) async =>
@@ -689,6 +701,11 @@ AppController controller({
     listens: !phone,
     port: phone ? 0 : 45170,
   );
+  if (!phone) {
+    const off = StartupInfo(enabled: false, minimised: false);
+    (c.host as FakeHost).startupNow = off;
+    c.startup = off;
+  }
   c.folders = phone
       ? [
           folder(

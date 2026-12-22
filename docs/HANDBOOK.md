@@ -80,6 +80,11 @@ and Erase this device keep the files in every folder. Erase removes
 only Syncmax's own entries from the home (`ERASED` in
 `crates/app/src/device.rs`).
 
+V, D33. On Windows, Settings, Startup and tray starts Syncmax at
+sign-in (a `Syncmax` value in the user's Run key), optionally with no
+window, and chooses whether the close button keeps syncing in the tray
+or quits.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

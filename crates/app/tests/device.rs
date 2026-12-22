@@ -50,11 +50,17 @@ fn app_settings_default_save_and_survive_a_restart() {
         let app = App::open(&home, Arc::new(StdOpener)).unwrap();
         assert_eq!(app.app_settings().unwrap(), AppSettings::default());
         assert_eq!(app.app_settings().unwrap().theme, Theme::System);
-        app.set_app_settings(&AppSettings { theme: Theme::Dark })
-            .unwrap();
+        app.set_app_settings(&AppSettings {
+            theme: Theme::Dark,
+            close_to_tray: false,
+        })
+        .unwrap();
     }
     let app = App::open(&home, Arc::new(StdOpener)).unwrap();
-    assert_eq!(app.app_settings().unwrap().theme, Theme::Dark);
+    let s = app.app_settings().unwrap();
+    assert_eq!((s.theme, s.close_to_tray), (Theme::Dark, false));
+    // Closing to the tray is the default, as before D32.
+    assert!(AppSettings::default().close_to_tray);
 
     // A field this version does not know is ignored, a missing one takes
     // its default; a broken file is an error, not silently reset.
@@ -91,6 +97,7 @@ fn erasing_the_device_leaves_files_and_unknown_home_files_alone() {
     app.add_folder(a.to_str().unwrap(), None).unwrap();
     app.set_app_settings(&AppSettings {
         theme: Theme::Light,
+        ..AppSettings::default()
     })
     .unwrap();
     std::fs::write(home.join("not-ours.txt"), b"mine").unwrap();

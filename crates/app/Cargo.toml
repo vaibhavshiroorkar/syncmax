@@ -15,6 +15,12 @@ thiserror.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[target.'cfg(windows)'.dependencies]
+# Start with Windows (G4): the user's Run key, through a safe API.
+# 0.101: already in the lockfile.
+windows-registry = "0.101"
+windows-result = "0.101"
+
 [dev-dependencies]
 tempfile = "3"
 

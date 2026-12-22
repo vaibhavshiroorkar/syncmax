@@ -21,6 +21,9 @@ class AppController extends ChangeNotifier {
   /// The app's own settings (G3 theme and later ones), defaults until
   /// [load] reads them.
   AppSettings settings = defaultSettings;
+
+  /// Start with Windows (G4); null on Android or until [load] reads it.
+  StartupInfo? startup;
   String? error;
   Timer? _poll;
 
@@ -35,6 +38,11 @@ class AppController extends ChangeNotifier {
       settings = await app.appSettings();
     } catch (e) {
       error = 'App settings could not be read, so defaults apply: $e';
+    }
+    try {
+      startup = await host.startup();
+    } catch (e) {
+      error = 'Start with Windows could not be read: $e';
     }
     if (!isSetUp) return;
     device = await app.device();
@@ -83,9 +91,25 @@ class AppController extends ChangeNotifier {
 
   /// Light, dark, or as the system says (G3).
   Future<void> setTheme(AppTheme theme) async {
-    final next = AppSettings(theme: theme);
+    await _saveSettings(
+      AppSettings(theme: theme, closeToTray: settings.closeToTray),
+    );
+  }
+
+  /// Closing the window keeps syncing in the tray, or quits (G4).
+  Future<void> setCloseToTray(bool on) =>
+      _saveSettings(AppSettings(theme: settings.theme, closeToTray: on));
+
+  Future<void> _saveSettings(AppSettings next) async {
     await app.setAppSettings(settings: next);
     settings = next;
+    notifyListeners();
+  }
+
+  /// Start at sign-in, in the tray if [minimised], or not (G4).
+  Future<void> setStartup({required bool on, required bool minimised}) async {
+    await host.setStartup(on: on, minimised: minimised);
+    startup = await host.startup();
     notifyListeners();
   }
 
@@ -120,6 +144,10 @@ class AppController extends ChangeNotifier {
     folders = const [];
     settings = defaultSettings;
     error = null;
+    // The Run value is Syncmax's too: a new device starts only if asked.
+    if (startup?.enabled == true) {
+      await _guard(() => setStartup(on: false, minimised: false));
+    }
     notifyListeners();
   }
 
@@ -236,7 +264,7 @@ class AppController extends ChangeNotifier {
 }
 
 /// The settings before any are saved.
-const defaultSettings = AppSettings(theme: AppTheme.system);
+const defaultSettings = AppSettings(theme: AppTheme.system, closeToTray: true);
 
 /// How long a "sync now" on a paused or waiting folder may take, and how long it
 /// waits for a paired device to answer.

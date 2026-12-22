@@ -32,6 +32,7 @@ class SettingsPage extends StatelessWidget {
         children: [
           if (c.device != null) _ThisDevice(c: c, d: c.device!),
           _Appearance(c: c),
+          if (c.startup != null) _Startup(c: c, s: c.startup!),
           const _Privacy(),
           _Reset(c: c),
         ],
@@ -242,6 +243,64 @@ class _Appearance extends StatelessWidget {
       Text(
         'Text size follows the system setting.',
         style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ],
+  );
+}
+
+/// G4 (Windows): start at sign-in, in the tray or not, and what the
+/// window's close button does.
+class _Startup extends StatelessWidget {
+  const _Startup({required this.c, required this.s});
+
+  final AppController c;
+  final StartupInfo s;
+
+  Future<void> _do(BuildContext context, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (context.mounted) _say(context, errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Group(
+    key: const Key('startup-section'),
+    title: 'Startup and tray',
+    children: [
+      SwitchListTile(
+        key: const Key('start-with-windows'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Start Syncmax when you sign in to Windows'),
+        value: s.enabled,
+        onChanged: (on) => _do(
+          context,
+          () => c.setStartup(on: on, minimised: on && s.minimised),
+        ),
+      ),
+      SwitchListTile(
+        key: const Key('start-minimised'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Start in the notification area'),
+        subtitle: const Text('No window opens; the tray icon shows it.'),
+        value: s.enabled && s.minimised,
+        onChanged: s.enabled
+            ? (m) => _do(context, () => c.setStartup(on: true, minimised: m))
+            : null,
+      ),
+      SwitchListTile(
+        key: const Key('close-to-tray'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Keep syncing when the window is closed'),
+        subtitle: Text(
+          c.settings.closeToTray
+              ? 'Closing the window leaves Syncmax in the notification area. '
+                    'Quit from the tray icon to stop.'
+              : 'Closing the window quits Syncmax and stops syncing.',
+        ),
+        value: c.settings.closeToTray,
+        onChanged: (on) => _do(context, () => c.setCloseToTray(on)),
       ),
     ],
   );

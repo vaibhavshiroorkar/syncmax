@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1832795698;
+  int get rustContentHash => 2114451727;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -287,6 +287,13 @@ abstract class RustLibApi extends BaseApi {
   int crateApiAppDefaultPort();
 
   Future<SyncmaxApp> crateApiAppOpenApp({required String home});
+
+  Future<void> crateApiAppSetStartWithWindows({
+    required bool enabled,
+    required bool minimised,
+  });
+
+  Future<StartupInfo> crateApiAppStartWithWindows();
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_SyncmaxApp;
@@ -1947,6 +1954,68 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppOpenAppConstMeta =>
       const TaskConstMeta(debugName: "open_app", argNames: ["home"]);
 
+  @override
+  Future<void> crateApiAppSetStartWithWindows({
+    required bool enabled,
+    required bool minimised,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_bool(enabled, serializer);
+          sse_encode_bool(minimised, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 47,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppSetStartWithWindowsConstMeta,
+        argValues: [enabled, minimised],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppSetStartWithWindowsConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_start_with_windows",
+        argNames: ["enabled", "minimised"],
+      );
+
+  @override
+  Future<StartupInfo> crateApiAppStartWithWindows() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 48,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_startup_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppStartWithWindowsConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppStartWithWindowsConstMeta =>
+      const TaskConstMeta(debugName: "start_with_windows", argNames: []);
+
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_SyncmaxApp => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSyncmaxApp;
@@ -1998,9 +2067,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppSettings dco_decode_app_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 1)
-      throw Exception('unexpected arr length: expect 1 but see ${arr.length}');
-    return AppSettings(theme: dco_decode_app_theme(arr[0]));
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return AppSettings(
+      theme: dco_decode_app_theme(arr[0]),
+      closeToTray: dco_decode_bool(arr[1]),
+    );
   }
 
   @protected
@@ -2320,6 +2392,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StartupInfo dco_decode_startup_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2)
+      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    return StartupInfo(
+      enabled: dco_decode_bool(arr[0]),
+      minimised: dco_decode_bool(arr[1]),
+    );
+  }
+
+  @protected
   SyncDirection dco_decode_sync_direction(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return SyncDirection.values[raw as int];
@@ -2445,7 +2529,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppSettings sse_decode_app_settings(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_theme = sse_decode_app_theme(deserializer);
-    return AppSettings(theme: var_theme);
+    var var_closeToTray = sse_decode_bool(deserializer);
+    return AppSettings(theme: var_theme, closeToTray: var_closeToTray);
   }
 
   @protected
@@ -2868,6 +2953,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  StartupInfo sse_decode_startup_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_enabled = sse_decode_bool(deserializer);
+    var var_minimised = sse_decode_bool(deserializer);
+    return StartupInfo(enabled: var_enabled, minimised: var_minimised);
+  }
+
+  @protected
   SyncDirection sse_decode_sync_direction(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_i_32(deserializer);
@@ -3002,6 +3095,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_app_settings(AppSettings self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_app_theme(self.theme, serializer);
+    sse_encode_bool(self.closeToTray, serializer);
   }
 
   @protected
@@ -3349,6 +3443,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.device, serializer);
     sse_encode_i_64(self.size, serializer);
     sse_encode_i_64(self.modifiedMs, serializer);
+  }
+
+  @protected
+  void sse_encode_startup_info(StartupInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.enabled, serializer);
+    sse_encode_bool(self.minimised, serializer);
   }
 
   @protected

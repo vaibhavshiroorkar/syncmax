@@ -58,6 +58,13 @@ abstract class Host {
   /// on Windows, the containing folder in the Files app on Android.
   Future<void> showInFolder(String location, String path);
 
+  /// Whether Syncmax starts at sign-in (G4, D33); null where the OS
+  /// decides that itself (Android).
+  Future<rust.StartupInfo?> startup();
+
+  /// Start at sign-in, in the tray if [minimised], or not at all.
+  Future<void> setStartup({required bool on, required bool minimised});
+
   static Host forPlatform() =>
       Platform.isAndroid ? AndroidHost() : DesktopHost();
 }
@@ -94,6 +101,14 @@ class DesktopHost implements Host {
   @override
   Future<void> showInFolder(String location, String path) =>
       _run(showCommand(_os, location, path));
+
+  @override
+  Future<rust.StartupInfo?> startup() async =>
+      Platform.isWindows ? rust.startWithWindows() : null;
+
+  @override
+  Future<void> setStartup({required bool on, required bool minimised}) =>
+      rust.setStartWithWindows(enabled: on, minimised: minimised);
 
   static String get _os => Platform.operatingSystem;
 
@@ -176,6 +191,13 @@ class AndroidHost implements Host {
 
   @override
   Future<rust.DefaultParent?> defaultParent() async => null;
+
+  @override
+  Future<rust.StartupInfo?> startup() async => null;
+
+  @override
+  Future<void> setStartup({required bool on, required bool minimised}) =>
+      throw HostError('Android starts Syncmax\'s background sync itself.');
 
   @override
   Future<String> deviceName() async =>
