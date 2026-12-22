@@ -4,6 +4,19 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.5 (2026-12-22)
+
+- Share to Syncmax on Android (V in widget tests, D35). In the gallery
+  or any app, share one or more files to Syncmax and choose a folder:
+  the files are copied into its top and sync at once, with the same
+  rules as Add files (a taken name gets a number; nothing is
+  replaced). Back cancels. V: 6 widget tests
+  (`app/test/share_test.dart`), the page drawn light and dark, and the
+  Android 14 emulator: files shared from the Files app arrived with the
+  same SHA-256, and a second share of one became `name (2).png` with
+  the first untouched. This also ran Add files' Android copy path. U: a
+  real phone's gallery (hand check 18).
+
 ## 0.2.4 (2026-12-22)
 
 - Add files from the app (V, D34). A folder's Files page has Add
