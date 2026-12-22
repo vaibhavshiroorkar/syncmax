@@ -17,8 +17,9 @@ const filesPageSize = 200;
 /// in Explorer (or the Files app) or opens its history. A subfolder opens
 /// as a new page, so Back goes up a level.
 ///
-/// Not a file manager: no upload, rename or delete here (D24). Download
-/// on demand (M6) will add an action to files whose [FileInfo.local] is
+/// Add files copies picked files into the directory shown (D34). Still
+/// not a file manager: no rename, move or delete here (D24). Download on
+/// demand (M6) will add an action to files whose [FileInfo.local] is
 /// false.
 class FilesPage extends StatefulWidget {
   const FilesPage({
@@ -100,6 +101,18 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
+  Future<void> _add() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final line = await widget.c.addFiles(widget.folder, widget.dir);
+      if (line == null) return;
+      messenger.showSnackBar(SnackBar(content: Text(line)));
+      await _reload();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
+    }
+  }
+
   void _openItem(FileInfo f) {
     if (f.isDir) {
       Navigator.push(
@@ -152,6 +165,24 @@ class _FilesPageState extends State<FilesPage> {
             icon: const LineIcon(LinePaths.refresh, size: 20),
             onPressed: _reload,
           ),
+          // A phone's title bar has no room for two labelled buttons.
+          if (widget.c.host.isPhone)
+            IconButton(
+              key: const Key('files-add'),
+              tooltip: 'Add files',
+              icon: const LineIcon(LinePaths.plus, size: 20),
+              onPressed: _add,
+            )
+          else
+            Tooltip(
+              message: 'Copy files into this folder',
+              child: TextButton.icon(
+                key: const Key('files-add'),
+                icon: const LineIcon(LinePaths.plus, size: 20),
+                label: const Text('Add files'),
+                onPressed: _add,
+              ),
+            ),
           Tooltip(
             message: 'Open this folder in the $manager',
             child: TextButton.icon(

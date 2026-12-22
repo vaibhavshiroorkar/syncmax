@@ -128,6 +128,13 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     is closed off: the close button quits (the tray icon goes). Turn
     Start with Windows off, sign out and in: Syncmax does not start.
 
+17. **Add files (D34, U), about 5 minutes on the PC and the phone**:
+    open a folder's Files page and press Add files (+ on the phone).
+    Pick two files, one with the same name as a file already there:
+    both appear, the second as `name (2).ext`, and they reach the other
+    device. On the phone, also pick a photo from the gallery's tab in
+    the picker.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -165,6 +172,14 @@ Follow-ups (suggestions, not started):
   index commit leaves it there with no history row: not lost, but not
   listed either (A: from reading the code; `apply_delete` has the same
   window since M2). A start-up sweep could list such files again.
+
+## Upload (D34; step 1 done 2026-12-22, hand check waits on item 17)
+
+Plan: [plans/upload.md](plans/upload.md).
+
+- [x] 1. Add files on the Files page, PC and phone (0.2.4).
+- [ ] 2. Share to Syncmax on Android: share from the gallery or any app,
+      pick a folder, and the files are copied in.
 
 ## Files list in the app (done 2026-12-19; hand check waits on item 7)
 

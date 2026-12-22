@@ -8,16 +8,21 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileNotFoundException
 
 class MainActivity : FlutterActivity() {
     /** The Dart call waiting for the folder picker. */
     private var pendingPick: MethodChannel.Result? = null
+
+    /** The Dart call waiting for the file picker (Add files, D34). */
+    private var pendingFiles: MethodChannel.Result? = null
 
     /** Reports network and power changes to Rust while the app lives (D29). */
     private var conditions: AutoCloseable? = null
@@ -46,6 +51,14 @@ class MainActivity : FlutterActivity() {
                     } else {
                         pendingPick = result
                         pickTree(PICK_REQUEST, pickerStart())
+                    }
+                }
+                "pickFiles" -> {
+                    if (pendingFiles != null) {
+                        result.error("busy", "a file picker is already open", null)
+                    } else {
+                        pendingFiles = result
+                        pickFiles()
                     }
                 }
                 "grantedTrees" -> result.success(
@@ -141,6 +154,7 @@ class MainActivity : FlutterActivity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         when (requestCode) {
             PICK_REQUEST -> finishPick(resultCode, data?.data)
+            FILES_REQUEST -> finishFiles(resultCode, data)
             SELFTEST_REQUEST -> runSelftest(resultCode, data?.data)
             else -> {
                 @Suppress("DEPRECATION")
@@ -167,6 +181,57 @@ class MainActivity : FlutterActivity() {
                 result.success(tree.toString())
             }
         }
+    }
+
+    /** The system file picker, several files at once (D34). */
+    private fun pickFiles() {
+        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*")
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        @Suppress("DEPRECATION")
+        startActivityForResult(pick, FILES_REQUEST)
+    }
+
+    /** Hand Dart each picked file's name and a detached read-only file
+     *  descriptor, which the Rust side then owns and closes. */
+    private fun finishFiles(resultCode: Int, data: Intent?) {
+        val result = pendingFiles ?: return
+        pendingFiles = null
+        if (resultCode != RESULT_OK || data == null) {
+            result.success(emptyList<Map<String, Any>>())
+            return
+        }
+        val uris = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
+            ?: listOfNotNull(data.data)
+        val picked = mutableListOf<Map<String, Any>>()
+        try {
+            for (uri in uris) {
+                picked.add(mapOf("name" to displayName(uri), "fd" to openDetached(uri)))
+            }
+        } catch (e: Exception) {
+            // Close what was opened: Dart never sees these.
+            for (p in picked) closeFd(p["fd"] as Int)
+            Log.w(TAG, "could not open a picked file", e)
+            result.error("unreadable", "Android could not open a picked file: ${e.message}", null)
+            return
+        }
+        result.success(picked)
+    }
+
+    private fun displayName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) return c.getString(0)
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "file"
+    }
+
+    private fun openDetached(uri: Uri): Int =
+        (contentResolver.openFileDescriptor(uri, "r") ?: throw FileNotFoundException(uri.toString()))
+            .detachFd()
+
+    private fun closeFd(fd: Int) {
+        android.os.ParcelFileDescriptor.adoptFd(fd).close()
     }
 
     private fun keep(tree: Uri) {
@@ -202,5 +267,6 @@ class MainActivity : FlutterActivity() {
         const val SELFTEST_START = "syncmax.selftest.start"
         const val PICK_REQUEST = 7300
         const val SELFTEST_REQUEST = 7301
+        const val FILES_REQUEST = 7302
     }
 }

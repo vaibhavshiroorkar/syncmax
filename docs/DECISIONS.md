@@ -9,6 +9,43 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-22 D34. Add files from the app
+
+The user asked for upload in the app (2026-12-22). D24 kept the files
+list read-only. This narrows that: the app can add files, but it is
+still not a file manager (no rename, move or delete).
+
+**Criteria** (A). A copy never replaces a file, even one that appears
+during the copy. A crash leaves no half-written file under a real name.
+The file can reach a Windows PC. Nothing is written to a folder that
+would not send it, or that is missing (rule 6). The picked file is only
+read.
+
+**Decision** (V, `crates/app/tests/upload.rs` 7 tests and 2 unit tests,
+`app/test/files_test.dart`; the real pickers are hand check 17).
+- The Files page has Add files (an icon button on a phone). The
+  system picker chooses one or more files; they go into the
+  directory shown.
+- Each copy takes the path a synced file takes: a temp file under
+  `.syncmax/tmp`, fsync, then a no-replace move (rule 1), then the
+  source's mtime. It runs on the folder's own thread
+  (`App::with_engine`), then scans, so the files sync at once.
+- A taken name gets a number before the extension: `photo (2).jpg`.
+- Characters Windows refuses become `_`; a trailing dot or space goes.
+  A name still not storable (`CON.txt`, `.syncmax`) is refused, not
+  renamed.
+- Receive only and a missing folder refuse, with nothing written.
+  Files matching the ignore patterns are added, and the message says
+  they stay on this device.
+- On Android, MainActivity opens each picked file and hands Rust a
+  detached read-only descriptor, which Rust owns and closes.
+
+**Rejected**: Dart copying through the OS (a second write path that
+skips rule 1); Kotlin writing through SAF (same, and a copy per
+platform); replacing a file of the same name (breaks the core promise).
+
+---
+
 ## 2026-12-22 D33. Start with Windows, start in the tray, close to tray or quit
 
 **Criteria** (A). No admin rights and no installer step. Turning it off

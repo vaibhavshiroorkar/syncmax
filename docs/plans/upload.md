@@ -31,10 +31,10 @@ Labels: V verified (how), A assumed, U unknown.
 
 ## Steps
 
-- [ ] 1. Rust: `App::add_files` with the rules above, tests first
+- [x] 1. Rust: `App::add_files` with the rules above, tests first
       (`crates/app/tests/upload.rs`). Bridge: paths on a PC, file
       descriptors from Android's picker.
-- [ ] 2. Files page: Add files button. PC: the system file picker.
+- [x] 2. Files page: Add files button. PC: the system file picker.
       Android: `ACTION_OPEN_DOCUMENT` with several files.
 - [ ] 3. Android share target: `ACTION_SEND` and `ACTION_SEND_MULTIPLE`
       open a "Save to Syncmax" page that picks the folder.
@@ -57,6 +57,10 @@ Labels: V verified (how), A assumed, U unknown.
 - Sources: on a PC, paths from `file_selector` (already a dependency);
   on Android, Kotlin opens the picked or shared URIs and hands Rust
   `{name, fd}` pairs (`detachFd`), as `SafBridge.open` does.
+
+## Built so far
+
+- Steps 1 and 2 (D34, 2026-12-22), released in 0.2.4.
 
 ## Known limits (A)
 

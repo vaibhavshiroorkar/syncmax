@@ -85,6 +85,10 @@ sign-in (a `Syncmax` value in the user's Run key), optionally with no
 window, and chooses whether the close button keeps syncing in the tray
 or quits.
 
+V, D34. A folder's Files page has Add files: pick files and Syncmax
+copies them into the directory shown. A taken name gets a number
+(`photo (2).jpg`); nothing is ever replaced.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

@@ -66,6 +66,18 @@ String reasonText(String reason) => switch (reason) {
 };
 
 /// The last part of a folder-relative path (`a/b/c.txt` -> `c.txt`).
+/// What Add files says once it is done (D34).
+String addedText(List<AddedFile> added) {
+  final n = added.length;
+  final line = 'Added ${n == 1 ? '1 file' : '$n files'}.';
+  final kept = added.where((a) => a.ignored).length;
+  if (kept == 0) return line;
+  final which = kept == 1
+      ? '1 of them matches this folder\'s ignore patterns and stays'
+      : '$kept of them match this folder\'s ignore patterns and stay';
+  return '$line $which on this device.';
+}
+
 String baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 /// The folder part of a path, or '' at the top (`a/b/c.txt` -> `a/b`).

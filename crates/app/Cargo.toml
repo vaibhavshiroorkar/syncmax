@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 syncmax-daemon.workspace = true
 syncmax-index.workspace = true
+syncmax-fs.workspace = true
 tokio = { version = "1.54", features = ["macros", "rt-multi-thread", "time", "sync"] }
 thiserror.workspace = true
 serde = { version = "1", features = ["derive"] }

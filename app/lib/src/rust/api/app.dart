@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
+// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `open_picked`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -49,6 +49,14 @@ Future<SyncmaxApp> openApp({required String home}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>>
 abstract class SyncmaxApp implements RustOpaqueInterface {
+  /// Copy picked files into directory `dir` ("" for the top) of a folder
+  /// (D34). A taken name gets a number; nothing is replaced.
+  Future<List<AddedFile>> addFiles({
+    required String folderId,
+    required String dir,
+    required List<PickedFile> files,
+  });
+
   Future<FolderInfo> addFolder({required String location, String? name});
 
   /// Start syncing a new folder `name` at `parent/name`, made if missing.
@@ -202,6 +210,26 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   });
 
   Future<void> undoLocal({required String folderId});
+}
+
+/// A file that was added. `ignored`: it matches the folder's ignore
+/// patterns, so it stays on this device.
+class AddedFile {
+  final String path;
+  final bool ignored;
+
+  const AddedFile({required this.path, required this.ignored});
+
+  @override
+  int get hashCode => path.hashCode ^ ignored.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AddedFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          ignored == other.ignored;
 }
 
 /// The app's own settings on this device, not any folder's.
@@ -661,6 +689,29 @@ class PeerInfo {
           name == other.name &&
           connected == other.connected &&
           caughtUp == other.caughtUp;
+}
+
+/// A file the user picked to add to a folder (D34): a path on a PC, or on
+/// Android a file descriptor the host opened from the picker, which this
+/// call then owns and closes.
+class PickedFile {
+  final String name;
+  final String? path;
+  final int? fd;
+
+  const PickedFile({required this.name, this.path, this.fd});
+
+  @override
+  int get hashCode => name.hashCode ^ path.hashCode ^ fd.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PickedFile &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          path == other.path &&
+          fd == other.fd;
 }
 
 /// One side of a conflict.

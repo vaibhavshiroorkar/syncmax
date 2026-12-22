@@ -14,6 +14,7 @@ mod pause;
 mod rules;
 mod run;
 mod startup;
+mod upload;
 mod view;
 
 use std::net::SocketAddr;
@@ -41,6 +42,7 @@ pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};
 pub use syncmax_daemon::rules::{Facts, Rules, Wait};
 pub use syncmax_daemon::{MAX_DEVICE_NAME, default_home};
+pub use upload::{Added, Source};
 pub use view::{FolderView, PeerView};
 
 /// The port a desktop listens on unless told otherwise. Fixed, so a phone

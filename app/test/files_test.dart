@@ -140,6 +140,71 @@ void main() {
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
 
+  group('Add files (D34)', () {
+    testWidgets('picked files are copied into the directory shown', (
+      tester,
+    ) async {
+      final c = await show(tester, top);
+      await tester.tap(find.byKey(const Key('file-Reports')));
+      await tester.pumpAndSettle();
+      (c.host as FakeHost).pickedFiles = const [
+        PickedFile(name: 'plan.docx', path: r'C:\Users\me\plan.docx'),
+        PickedFile(name: '.DS_Store', path: r'C:\Users\me\.DS_Store'),
+      ];
+      rustCalls(c).clear();
+      await tester.tap(find.byKey(const Key('files-add')));
+      await tester.pumpAndSettle();
+      expect(osCalls(c), contains('pick files'));
+      expect(rustCalls(c).first, 'add Documents "Reports" plan.docx|.DS_Store');
+      // The list reloads, so the new files show.
+      expect(rustCalls(c), contains('list Documents "Reports" -'));
+      expect(
+        find.text(
+          'Added 2 files. 1 of them matches this folder\'s ignore '
+          'patterns and stays on this device.',
+        ),
+        findsOne,
+      );
+    });
+
+    testWidgets('cancelling the picker adds nothing', (tester) async {
+      final c = await show(tester, top);
+      rustCalls(c).clear();
+      await tester.tap(find.byKey(const Key('files-add')));
+      await tester.pumpAndSettle();
+      expect(osCalls(c), ['pick files']);
+      expect(rustCalls(c), isEmpty);
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('a refusal shows in words', (tester) async {
+      final c = await show(tester, top);
+      (c.host as FakeHost).pickedFiles = const [
+        PickedFile(name: 'a.txt', fd: 7),
+      ];
+      (c.app as FakeApp).addRefusal =
+          'This folder is Receive only on this device.';
+      await tester.tap(find.byKey(const Key('files-add')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('This folder is Receive only on this device.'),
+        findsOne,
+      );
+    });
+  });
+
+  test('addedText counts files and the ignored ones', () {
+    const a = AddedFile(path: 'a', ignored: false);
+    const b = AddedFile(path: 'b', ignored: true);
+    expect(addedText([a]), 'Added 1 file.');
+    expect(addedText([a, a, a]), 'Added 3 files.');
+    expect(
+      addedText([a, b, b]),
+      'Added 3 files. 2 of them match this folder\'s ignore patterns and '
+      'stay on this device.',
+    );
+  });
+
   testWidgets('an empty folder says so', (tester) async {
     await show(tester, top, files: const {});
     expect(find.textContaining('Nothing here yet'), findsOneWidget);

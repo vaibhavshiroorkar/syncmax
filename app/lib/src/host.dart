@@ -58,6 +58,11 @@ abstract class Host {
   /// on Windows, the containing folder in the Files app on Android.
   Future<void> showInFolder(String location, String path);
 
+  /// Let the user pick files to add to a folder (D34): paths on a PC, file
+  /// descriptors the Rust side then owns on Android. Empty if they
+  /// cancelled.
+  Future<List<rust.PickedFile>> pickFiles();
+
   /// Whether Syncmax starts at sign-in (G4, D33); null where the OS
   /// decides that itself (Android).
   Future<rust.StartupInfo?> startup();
@@ -80,6 +85,14 @@ class DesktopHost implements Host {
   @override
   Future<String?> pickFolder() =>
       fs.getDirectoryPath(confirmButtonText: 'Sync this folder');
+
+  @override
+  Future<List<rust.PickedFile>> pickFiles() async {
+    final picked = await fs.openFiles(confirmButtonText: 'Add');
+    return [
+      for (final x in picked) rust.PickedFile(name: x.name, path: x.path),
+    ];
+  }
 
   @override
   Future<rust.DefaultParent?> defaultParent() async => rust.defaultParent();
@@ -187,6 +200,23 @@ class AndroidHost implements Host {
       // MainActivity explains a refused folder in words for the user.
       throw HostError(e.message ?? e.code);
     }
+  }
+
+  /// The system file picker; MainActivity opens each file and detaches
+  /// its descriptor for the Rust side.
+  @override
+  Future<List<rust.PickedFile>> pickFiles() async {
+    final List<Object?>? picked;
+    try {
+      picked = await _channel.invokeMethod<List<Object?>>('pickFiles');
+    } on PlatformException catch (e) {
+      throw HostError(e.message ?? e.code);
+    }
+    return [
+      for (final f
+          in (picked ?? const <Object?>[]).cast<Map<Object?, Object?>>())
+        rust.PickedFile(name: f['name']! as String, fd: f['fd']! as int),
+    ];
   }
 
   @override

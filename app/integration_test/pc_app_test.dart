@@ -47,6 +47,8 @@ class FakeHost implements Host {
   Future<void> open(String location, String path, {required bool dir}) async {}
   @override
   Future<void> showInFolder(String location, String path) async {}
+  @override
+  Future<List<PickedFile>> pickFiles() async => const [];
   // Never the user's real Run key from a test.
   @override
   Future<StartupInfo?> startup() async => null;

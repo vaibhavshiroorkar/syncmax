@@ -252,6 +252,41 @@ pub struct FileListing {
     pub next: Option<String>,
 }
 
+/// A file the user picked to add to a folder (D34): a path on a PC, or on
+/// Android a file descriptor the host opened from the picker, which this
+/// call then owns and closes.
+pub struct PickedFile {
+    pub name: String,
+    pub path: Option<String>,
+    pub fd: Option<i32>,
+}
+
+/// A file that was added. `ignored`: it matches the folder's ignore
+/// patterns, so it stays on this device.
+pub struct AddedFile {
+    pub path: String,
+    pub ignored: bool,
+}
+
+/// Turn a picked file into an open file. Every fd is taken over before
+/// anything can fail, so an error still closes them all.
+fn open_picked(p: PickedFile) -> Result<syncmax_app::Source> {
+    let file = match (p.fd, p.path) {
+        #[cfg(unix)]
+        (Some(fd), _) => {
+            use std::os::fd::FromRawFd;
+            // SAFETY: the host detached this fd for this call; nothing else
+            // owns or closes it.
+            unsafe { std::fs::File::from_raw_fd(fd) }
+        }
+        (None, Some(path)) => {
+            std::fs::File::open(&path).map_err(|e| anyhow::anyhow!("Could not open {path}: {e}"))?
+        }
+        _ => anyhow::bail!("{}: no file to read", p.name),
+    };
+    Ok(syncmax_app::Source { name: p.name, file })
+}
+
 /// Which side of a conflict to keep.
 pub enum KeepSide {
     /// The file at the path; the copy goes to history.
@@ -487,6 +522,28 @@ impl SyncmaxApp {
             items: p.items.into_iter().map(file_info).collect(),
             next: p.next,
         })
+    }
+
+    /// Copy picked files into directory `dir` ("" for the top) of a folder
+    /// (D34). A taken name gets a number; nothing is replaced.
+    pub fn add_files(
+        &self,
+        folder_id: String,
+        dir: String,
+        files: Vec<PickedFile>,
+    ) -> Result<Vec<AddedFile>> {
+        // Open them all first (collect does not stop early in map), so
+        // every fd is owned before the first error returns.
+        let opened: Vec<Result<syncmax_app::Source>> = files.into_iter().map(open_picked).collect();
+        let sources = opened.into_iter().collect::<Result<Vec<_>>>()?;
+        let added = self.0.add_files(&folder_id, &dir, sources)?;
+        Ok(added
+            .into_iter()
+            .map(|a| AddedFile {
+                path: a.path,
+                ignored: a.ignored,
+            })
+            .collect())
     }
 
     pub fn sync_once(&self, budget_secs: u32, connect_secs: u32) -> Result<SyncResult> {

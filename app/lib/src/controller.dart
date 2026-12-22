@@ -8,6 +8,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import 'host.dart';
 import 'rust/api/app.dart';
+import 'words.dart';
 
 class AppController extends ChangeNotifier {
   AppController(this.app, this.host);
@@ -117,6 +118,21 @@ class AppController extends ChangeNotifier {
   Future<void> renameDevice(String name) async {
     device = await app.renameDevice(name: name);
     notifyListeners();
+  }
+
+  /// Let the user pick files and copy them into [dir] of [folder] (D34).
+  /// Returns a line for the user, or null if they picked nothing. Throws
+  /// what Rust says (a Receive only or missing folder adds nothing).
+  Future<String?> addFiles(FolderInfo folder, String dir) async {
+    final picked = await host.pickFiles();
+    if (picked.isEmpty) return null;
+    final added = await app.addFiles(
+      folderId: folder.id,
+      dir: dir,
+      files: picked,
+    );
+    await refresh();
+    return addedText(added);
   }
 
   /// Stop syncing every folder here; files stay (G15). Returns how many

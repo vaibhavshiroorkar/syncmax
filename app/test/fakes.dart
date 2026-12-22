@@ -184,6 +184,26 @@ class FakeApp implements SyncmaxApp {
     ];
   }
 
+  /// What addFiles refuses with, as Rust would a Receive only folder.
+  String? addRefusal;
+
+  @override
+  Future<List<AddedFile>> addFiles({
+    required String folderId,
+    required String dir,
+    required List<PickedFile> files,
+  }) async {
+    calls.add('add $folderId "$dir" ${files.map((f) => f.name).join('|')}');
+    if (addRefusal != null) throw addRefusal!;
+    return [
+      for (final f in files)
+        AddedFile(
+          path: dir.isEmpty ? f.name : '$dir/${f.name}',
+          ignored: f.name == '.DS_Store',
+        ),
+    ];
+  }
+
   /// What setIgnores refuses, as Rust would an invalid pattern.
   String? badPattern;
 
@@ -510,6 +530,15 @@ class FakeHost implements Host {
 
   /// What the folder picker answers; null is "cancelled".
   String? picked;
+
+  /// What the file picker answers; empty is "cancelled".
+  List<PickedFile> pickedFiles = const [];
+
+  @override
+  Future<List<PickedFile>> pickFiles() async {
+    calls.add('pick files');
+    return pickedFiles;
+  }
 
   /// What the screens handed to the OS.
   final calls = <String>[];
