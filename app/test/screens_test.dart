@@ -18,6 +18,7 @@ import 'package:syncmax/src/ui/history_page.dart';
 import 'package:syncmax/src/ui/home_page.dart';
 import 'package:syncmax/src/ui/pair_join_page.dart';
 import 'package:syncmax/src/ui/pair_show_page.dart';
+import 'package:syncmax/src/ui/settings_page.dart';
 import 'package:syncmax/src/ui/setup_page.dart';
 import 'package:syncmax/src/ui/theme.dart';
 import 'package:syncmax/src/words.dart';
@@ -176,6 +177,9 @@ final screens = <String, Screen>{
   'settings-paused': (c, phone) => HomePage(
     c: c..folders = [withPaused(c.folders.first, true), ...c.folders.skip(1)],
   ),
+  // The app's Settings page (docs/plans/app-settings.md), top and bottom.
+  'app-settings': (c, phone) => SettingsPage(c: c),
+  'app-settings-end': (c, phone) => SettingsPage(c: c),
 };
 
 /// What to tap once a screen is drawn, to show a part that opens later.
@@ -245,6 +249,15 @@ void main() {
           }
           if (entry.key == 'settings-ignore') {
             await tester.ensureVisible(find.byKey(const Key('ignore-section')));
+          }
+          if (entry.key == 'app-settings-end') {
+            // A list builds lazily: scroll until the last group exists.
+            await tester.scrollUntilVisible(
+              find.byKey(const Key('reset-section')),
+              200,
+              // The page's list; the device ID's text scrolls too.
+              scrollable: find.byType(Scrollable).first,
+            );
           }
           if (entry.key == 'settings-network') {
             await tester.ensureVisible(

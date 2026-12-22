@@ -54,6 +54,16 @@ abstract final class LinePaths {
 
   /// A box with an arrow leaving it: hand something to another app.
   static const external = 'M13 4h7v7M20 4l-9 9M18 14v6H4V6h6';
+
+  /// A gear with eight teeth: the app's settings (a folder's are
+  /// [sliders]).
+  static const gear =
+      'M18.5 10L21.1 10.6L21.1 13.4L18.5 14L18 15.2L19.4 17.4L17.4 19.4'
+      'L15.2 18L14 18.5L13.4 21.1L10.6 21.1L10 18.5L8.8 18L6.6 19.4'
+      'L4.6 17.4L6 15.2L5.5 14L2.9 13.4L2.9 10.6L5.5 10L6 8.8L4.6 6.6'
+      'L6.6 4.6L8.8 6L10 5.5L10.6 2.9L13.4 2.9L14 5.5L15.2 6L17.4 4.6'
+      'L19.4 6.6L18 8.8z'
+      'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z';
 }
 
 /// A line icon from [LinePaths]. Takes its color and size from the

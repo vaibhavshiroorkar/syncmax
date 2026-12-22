@@ -4211,6 +4211,8 @@ dependencies = [
 name = "syncmax-app"
 version = "0.2.2"
 dependencies = [
+ "serde",
+ "serde_json",
  "syncmax-daemon",
  "syncmax-index",
  "tempfile",

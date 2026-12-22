@@ -128,6 +128,27 @@ pub fn folder_rename(home: &Home, id: &str, name: &str) -> Result<()> {
     home.save(&cfg)
 }
 
+/// The longest device name, in characters. Pairing sends the name in one
+/// small message; this keeps it well inside that and on one line of a card.
+pub const MAX_DEVICE_NAME: usize = 64;
+
+/// Change this device's name. Devices paired earlier keep the name they
+/// learned at pairing (it only travels then); new pairings get this one.
+pub fn device_rename(home: &Home, name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.is_empty() || name.contains(char::is_control) {
+        return Err(Error::Config("Enter a device name on one line.".into()));
+    }
+    if name.chars().count() > MAX_DEVICE_NAME {
+        return Err(Error::Config(format!(
+            "Use at most {MAX_DEVICE_NAME} characters for the device name."
+        )));
+    }
+    let mut cfg = home.load()?;
+    cfg.name = name.into();
+    home.save(&cfg)
+}
+
 /// Detach a folder without opening its storage.
 pub fn folder_remove(home: &Home, id: &str) -> Result<()> {
     let mut cfg = home.load()?;

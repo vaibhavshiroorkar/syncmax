@@ -4,6 +4,12 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- App settings page (V, D32, app settings step 1, first part). A gear
+  on the home screen opens Settings: rename this device, see and copy
+  its ID and port, pick System, Light or Dark, read what Syncmax sends
+  (nothing to a server), leave all folders, or erase Syncmax from this
+  device. Files in folders are never deleted. Devices paired earlier
+  keep the name they know.
 - Folder management (V, D30). See shared devices and last contact,
   rename a local label or stop syncing here while keeping the files.
   The CLI adds `folder devices`, `folder rename` and `folder remove`.

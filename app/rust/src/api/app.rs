@@ -61,6 +61,20 @@ pub struct DeviceInfo {
     pub id: String,
     pub name: String,
     pub listens: bool,
+    /// The port a desktop listens on; 0 for a phone.
+    pub port: u16,
+}
+
+/// Light or dark, or as the system says (G3).
+pub enum AppTheme {
+    System,
+    Light,
+    Dark,
+}
+
+/// The app's own settings on this device, not any folder's.
+pub struct AppSettings {
+    pub theme: AppTheme,
 }
 
 pub struct PeerInfo {
@@ -275,6 +289,35 @@ impl SyncmaxApp {
 
     pub fn start(&self) -> Result<()> {
         Ok(self.0.start()?)
+    }
+
+    /// Change this device's name (G1). Paired devices keep the name they
+    /// know; new pairings learn this one.
+    pub fn rename_device(&self, name: String) -> Result<DeviceInfo> {
+        self.0.rename_device(&name)?;
+        Ok(device(self.0.device()?))
+    }
+
+    /// The app's settings; the defaults if none were saved. Readable
+    /// before setup.
+    pub fn app_settings(&self) -> Result<AppSettings> {
+        Ok(settings_info(self.0.app_settings()?))
+    }
+
+    pub fn set_app_settings(&self, settings: AppSettings) -> Result<()> {
+        Ok(self.0.set_app_settings(&settings_from(settings))?)
+    }
+
+    /// Stop syncing every folder here; files stay (G15). Returns how
+    /// many folders this device left.
+    pub fn leave_all_folders(&self) -> Result<u32> {
+        Ok(self.0.leave_all_folders()? as u32)
+    }
+
+    /// Erase this device's Syncmax data: key, config, indexes, settings
+    /// (G15). Files in folders stay. The device must be set up again.
+    pub fn erase_device(&self) -> Result<()> {
+        Ok(self.0.erase_device()?)
     }
 
     pub fn stop(&self) -> Result<bool> {
@@ -550,6 +593,27 @@ fn device(d: syncmax_app::DeviceInfo) -> DeviceInfo {
         id: d.id,
         name: d.name,
         listens: d.listens,
+        port: d.port,
+    }
+}
+
+fn settings_info(s: syncmax_app::AppSettings) -> AppSettings {
+    AppSettings {
+        theme: match s.theme {
+            syncmax_app::Theme::System => AppTheme::System,
+            syncmax_app::Theme::Light => AppTheme::Light,
+            syncmax_app::Theme::Dark => AppTheme::Dark,
+        },
+    }
+}
+
+fn settings_from(s: AppSettings) -> syncmax_app::AppSettings {
+    syncmax_app::AppSettings {
+        theme: match s.theme {
+            AppTheme::System => syncmax_app::Theme::System,
+            AppTheme::Light => syncmax_app::Theme::Light,
+            AppTheme::Dark => syncmax_app::Theme::Dark,
+        },
     }
 }
 

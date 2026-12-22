@@ -11,6 +11,7 @@ import 'pair_join_page.dart';
 import 'line_icon.dart';
 import 'pair_show_page.dart';
 import 'parts.dart';
+import 'settings_page.dart';
 import 'theme.dart';
 
 /// The folders and how each one stands, with the main actions.
@@ -38,6 +39,15 @@ class HomePage extends StatelessWidget {
                 ),
               ),
             if (c.folders.isNotEmpty) _PauseAll(c: c),
+            IconButton(
+              key: const Key('app-settings'),
+              tooltip: 'Settings',
+              icon: const LineIcon(LinePaths.gear, semanticLabel: 'Settings'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => SettingsPage(c: c)),
+              ),
+            ),
             const SizedBox(width: Space.s),
           ],
         ),

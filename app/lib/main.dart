@@ -9,6 +9,7 @@ import 'src/rust/frb_generated.dart';
 import 'src/tray.dart';
 import 'src/ui/home_page.dart';
 import 'src/ui/setup_page.dart';
+import 'src/ui/settings_page.dart';
 import 'src/ui/theme.dart';
 
 Future<void> main() async {
@@ -40,6 +41,10 @@ class SyncmaxUi extends StatefulWidget {
 
 class _SyncmaxUiState extends State<SyncmaxUi> {
   AppLifecycleListener? _life;
+  // Built once: the root rebuilds on every status poll to follow the
+  // theme setting.
+  final _light = maxTheme(Brightness.light);
+  final _dark = maxTheme(Brightness.dark);
 
   @override
   void initState() {
@@ -67,14 +72,16 @@ class _SyncmaxUiState extends State<SyncmaxUi> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Syncmax',
-      // Light or dark follows the system (docs/DESIGN.md, Color).
-      theme: maxTheme(Brightness.light),
-      darkTheme: maxTheme(Brightness.dark),
-      home: ListenableBuilder(
-        listenable: widget.c,
-        builder: (context, _) => widget.c.isSetUp
+    return ListenableBuilder(
+      listenable: widget.c,
+      builder: (context, _) => MaterialApp(
+        title: 'Syncmax',
+        // Light or dark follows the system unless Settings picks one
+        // (docs/DESIGN.md, Color).
+        theme: _light,
+        darkTheme: _dark,
+        themeMode: themeMode(widget.c.settings.theme),
+        home: widget.c.isSetUp
             ? HomePage(c: widget.c)
             : SetupPage(c: widget.c, suggested: widget.suggestedName),
       ),

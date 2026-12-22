@@ -232,6 +232,10 @@ sibling file):
   sync comes first, then Network and power, Direction, Ignored files. Material's modal sheet
   stops at 640 px wide on a PC. It stands in for the family's floating
   card (A, no side-by-side comparison).
+- The app's Settings (D32) is a page, not a sheet: a `gear` icon in
+  the home app bar opens it, next to the folder card's `sliders`. Each
+  group is a `SectionTitle` over a card. Destructive actions are text
+  buttons in the danger color and ask first; Erase asks twice.
 - A choice of two or three is a segmented control (`ChoiceTrack` in
   `parts.dart`): the options on a sheet-fill pill track, the chosen one
   raised with a line border and 600 weight. Auto sync includes icons.

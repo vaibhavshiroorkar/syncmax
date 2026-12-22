@@ -17,14 +17,25 @@ class AppController extends ChangeNotifier {
 
   DeviceInfo? device;
   List<FolderInfo> folders = const [];
+
+  /// The app's own settings (G3 theme and later ones), defaults until
+  /// [load] reads them.
+  AppSettings settings = defaultSettings;
   String? error;
   Timer? _poll;
 
   bool get isSetUp => app.isSetUp();
   bool get running => app.isRunning();
 
-  /// Load the device and start syncing, if the device is set up.
+  /// Load the settings, then the device, and start syncing if the device
+  /// is set up. A settings file that cannot be read keeps the defaults
+  /// and says so on the home screen; saving a setting writes a good one.
   Future<void> load() async {
+    try {
+      settings = await app.appSettings();
+    } catch (e) {
+      error = 'App settings could not be read, so defaults apply: $e';
+    }
     if (!isSetUp) return;
     device = await app.device();
     // Idempotent: keeps an already scheduled job (Android).
@@ -69,6 +80,48 @@ class AppController extends ChangeNotifier {
 
   /// The words of the Pause all button and tray item.
   String get pauseAllLabel => allPaused ? 'Resume all' : 'Pause all';
+
+  /// Light, dark, or as the system says (G3).
+  Future<void> setTheme(AppTheme theme) async {
+    final next = AppSettings(theme: theme);
+    await app.setAppSettings(settings: next);
+    settings = next;
+    notifyListeners();
+  }
+
+  /// Change this device's name (G1). Throws what Rust says.
+  Future<void> renameDevice(String name) async {
+    device = await app.renameDevice(name: name);
+    notifyListeners();
+  }
+
+  /// Stop syncing every folder here; files stay (G15). Returns how many
+  /// folders this device left.
+  Future<int> leaveAllFolders() async {
+    final n = await app.leaveAllFolders();
+    await refresh();
+    await _guard(_schedule);
+    return n;
+  }
+
+  /// Erase what Syncmax keeps on this device (G15). The app then shows
+  /// setup, as on first start. Throws what Rust says.
+  Future<void> eraseDevice() async {
+    _poll?.cancel();
+    _poll = null;
+    try {
+      await app.eraseDevice();
+    } catch (_) {
+      // Still set up: keep the status line moving.
+      if (isSetUp) await start();
+      rethrow;
+    }
+    device = null;
+    folders = const [];
+    settings = defaultSettings;
+    error = null;
+    notifyListeners();
+  }
 
   Future<void> renameFolder(FolderInfo f, String name) async {
     await app.renameFolder(folderId: f.id, name: name);
@@ -181,6 +234,9 @@ class AppController extends ChangeNotifier {
     super.dispose();
   }
 }
+
+/// The settings before any are saved.
+const defaultSettings = AppSettings(theme: AppTheme.system);
 
 /// How long a "sync now" on a paused or waiting folder may take, and how long it
 /// waits for a paired device to answer.

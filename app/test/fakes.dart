@@ -373,6 +373,62 @@ class FakeApp implements SyncmaxApp {
     return f.historyVersions;
   }
 
+  /// The device is set up until a test erases it.
+  bool isSetUpNow = true;
+
+  @override
+  bool isSetUp() => isSetUpNow;
+
+  @override
+  Future<void> start() async => calls.add('start');
+
+  /// What the app's settings file holds.
+  AppSettings saved = const AppSettings(theme: AppTheme.system);
+
+  @override
+  Future<AppSettings> appSettings() async => saved;
+
+  @override
+  Future<void> setAppSettings({required AppSettings settings}) async {
+    calls.add('settings ${settings.theme.name}');
+    saved = settings;
+  }
+
+  @override
+  Future<DeviceInfo> renameDevice({required String name}) async {
+    calls.add('rename device "$name"');
+    if (name.isEmpty) throw 'Enter a device name on one line.';
+    if (name.length > 64) {
+      throw 'Use at most 64 characters for the device name.';
+    }
+    return DeviceInfo(
+      id: sampleDeviceId,
+      name: name,
+      listens: true,
+      port: 45170,
+    );
+  }
+
+  @override
+  Future<int> leaveAllFolders() async {
+    calls.add('leave all');
+    final n = shown.length;
+    shown = const [];
+    return n;
+  }
+
+  /// What erasing throws, if anything.
+  Object? eraseFails;
+
+  @override
+  Future<void> eraseDevice() async {
+    calls.add('erase');
+    final fail = eraseFails;
+    if (fail != null) throw fail;
+    isSetUpNow = false;
+    shown = const [];
+  }
+
   @override
   Future<void> removeFolder({required String folderId}) async {
     shown = shown.where((f) => f.id != folderId).toList();
@@ -612,6 +668,10 @@ FolderInfo withSettings(
   syncingOnce: f.syncingOnce,
 );
 
+/// A device ID as long as a real one (64 hex digits of the public key).
+const sampleDeviceId =
+    '7c1e9a40d25f83b6e0a4c7d19f2b5e8a3d6c0f9b4e7a1d2c5f8b0e3a6d9c2f15';
+
 AppController controller({
   required bool phone,
   List<VersionInfo> versions = const [],
@@ -624,9 +684,10 @@ AppController controller({
     FakeHost(isPhone: phone),
   );
   c.device = DeviceInfo(
-    id: 'd',
+    id: sampleDeviceId,
     name: phone ? 'Pixel 8' : 'DESK-PC',
     listens: !phone,
+    port: phone ? 0 : 45170,
   );
   c.folders = phone
       ? [

@@ -111,6 +111,16 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     "Nothing kept yet." and the folder's files are untouched. Quit and
     start the app: the choices are as you left them.
 
+15. **App settings on Windows (D32, U), about 3 minutes**: open
+    Settings from the gear. Rename this device: the app bar shows the
+    new name, also after a restart. Copy the device ID and paste it
+    into a note: it matches. Pick Dark, Light, then System: the window
+    follows, and a restart keeps the choice. Try the Reset group only
+    on a test home (start the app with `SYNCMAX_HOME` set to an empty
+    folder, set it up, add a spare folder): Leave all folders removes
+    the cards and keeps the files; Erase this device asks twice, then
+    shows setup, and the spare folder's files are still there.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -277,7 +287,7 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         `crates/app/tests/history.rs` and
         `app/test/folder_settings_test.dart`. Hand check: items 13 and 14.
 
-## App settings (planned 2026-12-19, not started)
+## App settings (planned 2026-12-19, step 1 in progress)
 
 Plan: [plans/app-settings.md](plans/app-settings.md). The standard
 app-wide options (G1 to G15): device name, devices list, theme, start
@@ -287,7 +297,14 @@ recovery phrase and language. Runs after the folder options. Release
 split accepted by the user on 2026-12-19: Preview 1 gets G1, G2 (list
 and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 
-- [ ] 1. Settings screen: G1, G3, G4, G9, G11, G15.
+- [ ] 1. Settings screen: G1, G3, G4, G9, G11, G15. Built here in
+      three parts:
+  - [x] 1a. Page, G1 (rename, ID, port), G3 theme, G11 privacy, G15
+        reset (D32, 2026-12-22). Hand check: item 15.
+  - [ ] 1b. G4: start with Windows, start minimised, close to tray or
+        quit; Settings in the tray menu.
+  - [ ] 1c. G9: version, what's new, licenses, the update check and
+        its home-screen notice.
 - [ ] 2. Notifications (G5) and diagnostics (G10).
 - [ ] 3. Devices list (G2), then remove with key rotation (tests
       first).

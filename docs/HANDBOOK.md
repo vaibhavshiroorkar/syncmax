@@ -74,6 +74,12 @@ Empty history removes them all here; the files stay. With the daemon
 stopped, `syncmax history keep [DAYS|forever] [--max-mb N|none]` and
 `syncmax history empty --confirm` do the same.
 
+V, D32. The gear on the home screen opens the app's Settings: rename
+this device, copy its ID, pick a theme, or reset. Leave all folders
+and Erase this device keep the files in every folder. Erase removes
+only Syncmax's own entries from the home (`ERASED` in
+`crates/app/src/device.rs`).
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

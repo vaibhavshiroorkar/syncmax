@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `rules_from`, `rules_info`, `side`, `sync_result`
+// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -44,6 +44,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required String name,
   });
 
+  /// The app's settings; the defaults if none were saved. Readable
+  /// before setup.
+  Future<AppSettings> appSettings();
+
   /// What the background job may wait for: the rules every live,
   /// shared folder has (WorkManager constraints).
   Future<FolderRules> backgroundRules();
@@ -56,6 +60,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// the folder stay. Returns how many went.
   Future<PlatformInt64> emptyHistory({required String folderId});
 
+  /// Erase this device's Syncmax data: key, config, indexes, settings
+  /// (G15). Files in folders stay. The device must be set up again.
+  Future<void> eraseDevice();
+
   Future<List<FolderInfo>> folders();
 
   /// A folder's kept versions, newest first.
@@ -64,6 +72,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   bool isRunning();
 
   bool isSetUp();
+
+  /// Stop syncing every folder here; files stay (G15). Returns how
+  /// many folders this device left.
+  Future<int> leaveAllFolders();
 
   /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
   /// subdirectories first, from the index. `cursor` is the last page's
@@ -107,6 +119,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<void> removeFolder({required String folderId});
 
+  /// Change this device's name (G1). Paired devices keep the name they
+  /// know; new pairings learn this one.
+  Future<DeviceInfo> renameDevice({required String name});
+
   Future<void> renameFolder({required String folderId, required String name});
 
   Future<void> resolve({
@@ -121,6 +137,8 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   /// Pause or resume every folder.
   Future<void> setAllPaused({required bool paused});
+
+  Future<void> setAppSettings({required AppSettings settings});
 
   Future<void> setDirection({
     required String folderId,
@@ -172,6 +190,26 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<void> undoLocal({required String folderId});
 }
+
+/// The app's own settings on this device, not any folder's.
+class AppSettings {
+  final AppTheme theme;
+
+  const AppSettings({required this.theme});
+
+  @override
+  int get hashCode => theme.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AppSettings &&
+          runtimeType == other.runtimeType &&
+          theme == other.theme;
+}
+
+/// Light or dark, or as the system says (G3).
+enum AppTheme { system, light, dark }
 
 /// An open conflict: two devices changed `path` at once (rule 4).
 class ConflictInfo {
@@ -231,14 +269,19 @@ class DeviceInfo {
   final String name;
   final bool listens;
 
+  /// The port a desktop listens on; 0 for a phone.
+  final int port;
+
   const DeviceInfo({
     required this.id,
     required this.name,
     required this.listens,
+    required this.port,
   });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ listens.hashCode;
+  int get hashCode =>
+      id.hashCode ^ name.hashCode ^ listens.hashCode ^ port.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -247,7 +290,8 @@ class DeviceInfo {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          listens == other.listens;
+          listens == other.listens &&
+          port == other.port;
 }
 
 /// A file or subdirectory in a folder's files list (D24).

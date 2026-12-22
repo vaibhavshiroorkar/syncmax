@@ -3,7 +3,8 @@
 The user asked for the general options that are standard in a sync app
 (2026-12-19). Per-folder options are in
 [folder-options.md](folder-options.md); this plan covers the app and the
-device as a whole. Nothing here is built yet.
+device as a whole. Built so far: the Settings page with G1, G3, G11 and
+G15 (D32, 2026-12-22). "What exists" below is as of 2026-12-19.
 
 Labels: V verified (how), A assumed, U unknown.
 

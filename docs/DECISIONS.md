@@ -9,6 +9,52 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-22 D32. App settings, part 1: Settings page, device name, theme, reset
+
+**Criteria** (A). One page for the app as a whole; a folder's own
+options stay on its card. Nothing here may delete a file in a folder.
+The app's own settings live in the device's home, so Erase removes
+them with the rest.
+
+**Decision** (V, `crates/app/tests/device.rs`,
+`app/test/settings_test.dart`, screenshots `app-settings*`).
+- A Settings page opens from a gear in the home app bar. Groups: This
+  device, Appearance, Privacy, Reset. Step 1b adds startup and tray,
+  step 1c updates and about.
+- App settings are `<home>/app.json` (`AppSettings` in
+  `crates/app/src/device.rs`). The daemon never reads it. A missing
+  file or field takes its default and an unknown field is ignored. A
+  broken file is an error on the home screen; the defaults apply until
+  a setting is saved.
+- Rename this device: one line, 1 to 64 characters
+  (`MAX_DEVICE_NAME`). The name travels only at pairing
+  (`crates/net/src/pair.rs`), so devices paired earlier keep the old
+  one, and the dialog says so.
+- Theme: System, Light or Dark. System follows the OS, as before.
+- Privacy is a statement with no switch. It holds because the
+  transport has no relays, no address lookup and no port mapping
+  (`Node::bind` in `crates/net/src/lib.rs`). Step 1c's update check
+  will be the first call to a server; the statement will name it.
+- Leave all folders removes every folder as D30's remove does. Files
+  stay, and joining again sets the old index aside.
+- Erase this device stops the daemon and removes a fixed list of home
+  entries (`ERASED`): key, config, index, status, cloud, removed and
+  app.json. Not the whole home folder: `SYNCMAX_HOME` may point next to
+  the user's own files. Each folder's `.syncmax` (marker and history)
+  stays in the folder. It is refused while a background sync runs and
+  asked twice. The app then shows setup; the new key makes a new
+  device. Android's background job already skips a home with no config.
+
+**Rejected**: storing settings on the Dart side (shared_preferences).
+The UI keeps no disk state (`app/lib/src/host.dart`), and a second
+store would survive Erase. Deleting the whole home folder on Erase:
+see above.
+
+**Would change if**: paired devices need the new name. Then a name
+update goes over the sync link, with the devices list (G2).
+
+---
+
 ## 2026-12-22 D31. History settings: days, a size limit, Empty history
 
 **Found first** (V, grep for callers in `crates/` and `app/rust/`,

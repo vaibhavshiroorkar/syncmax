@@ -6,6 +6,7 @@
 //! `syncmax` command or a second app cannot change the home under it. The
 //! calls block; the bridge runs them off the UI thread.
 
+mod device;
 mod files;
 mod history;
 mod pair;
@@ -22,11 +23,11 @@ use syncmax_daemon::config::Home;
 use syncmax_daemon::daemon::{FolderCalls, FolderGates, PairInbox};
 use syncmax_daemon::rules::Conditions;
 
+pub use device::{AppSettings, Theme};
 pub use files::{FileItem, FilePage, MAX_PAGE};
 pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;
-pub use syncmax_daemon::default_home;
 pub use syncmax_daemon::engine::{
     DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, HistorySettings, IgnoreSettings, Keep,
 };
@@ -34,6 +35,7 @@ pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};
 pub use syncmax_daemon::rules::{Facts, Rules, Wait};
+pub use syncmax_daemon::{MAX_DEVICE_NAME, default_home};
 pub use view::{FolderView, PeerView};
 
 /// The port a desktop listens on unless told otherwise. Fixed, so a phone
@@ -70,6 +72,8 @@ pub struct DeviceInfo {
     pub name: String,
     /// False for a device that only dials out (a phone).
     pub listens: bool,
+    /// The port it listens on; 0 for one that only dials out.
+    pub port: u16,
 }
 
 pub struct App {
@@ -152,6 +156,7 @@ impl App {
             id: self.home.key()?.id().to_string(),
             name: cfg.name,
             listens: cfg.listen.port() != 0,
+            port: cfg.listen.port(),
         })
     }
 
