@@ -19,6 +19,7 @@ import 'package:syncmax/src/ui/home_page.dart';
 import 'package:syncmax/src/ui/pair_join_page.dart';
 import 'package:syncmax/src/ui/pair_show_page.dart';
 import 'package:syncmax/src/ui/settings_page.dart';
+import 'package:syncmax/src/ui/share_page.dart';
 import 'package:syncmax/src/ui/setup_page.dart';
 import 'package:syncmax/src/ui/theme.dart';
 import 'package:syncmax/src/words.dart';
@@ -180,6 +181,11 @@ final screens = <String, Screen>{
   // The app's Settings page (docs/plans/app-settings.md), top and bottom.
   'app-settings': (c, phone) => SettingsPage(c: c),
   'app-settings-end': (c, phone) => SettingsPage(c: c),
+  // Save to Syncmax, after a share from the gallery (D35).
+  'share': (c, phone) => SharePage(
+    c: c,
+    names: const ['IMG_0001.jpg', 'IMG_0002.jpg', 'Trip notes.pdf'],
+  ),
 };
 
 /// What to tap once a screen is drawn, to show a part that opens later.

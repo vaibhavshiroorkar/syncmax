@@ -24,6 +24,13 @@ class MainActivity : FlutterActivity() {
     /** The Dart call waiting for the file picker (Add files, D34). */
     private var pendingFiles: MethodChannel.Result? = null
 
+    /** Files shared to Syncmax and not yet saved or dropped (D35). The
+     *  share's read grant lasts while this activity lives. */
+    private var shared: List<Uri> = emptyList()
+
+    /** To tell Dart about a share that arrives while Syncmax runs. */
+    private var channel: MethodChannel? = null
+
     /** Reports network and power changes to Rust while the app lives (D29). */
     private var conditions: AutoCloseable? = null
 
@@ -31,6 +38,7 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         Native.load(this)
         conditions = Conditions.watch(this, SyncJobs.home(this))
+        keepShare(intent)
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && intent?.getBooleanExtra(SELFTEST_EXTRA, false) == true) {
             pickTree(SELFTEST_REQUEST, intent.getStringExtra(SELFTEST_START))
@@ -41,7 +49,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         Native.load(this)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).setMethodCallHandler { call, result ->
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        channel = ch
+        ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "homeDir" -> result.success(SyncJobs.home(this))
                 "deviceName" -> result.success(deviceName())
@@ -60,6 +70,16 @@ class MainActivity : FlutterActivity() {
                         pendingFiles = result
                         pickFiles()
                     }
+                }
+                "sharedNames" -> result.success(shared.map(::displayName))
+                "takeShared" -> {
+                    val uris = shared
+                    shared = emptyList()
+                    openAll(uris, result)
+                }
+                "dropShared" -> {
+                    shared = emptyList()
+                    result.success(null)
                 }
                 "grantedTrees" -> result.success(
                     contentResolver.persistedUriPermissions
@@ -84,6 +104,42 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    /** singleTop: a share while Syncmax is open arrives here. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (keepShare(intent)) channel?.invokeMethod("shared", null)
+    }
+
+    /** Keep the files of a share intent; true if it had any. Text shared
+     *  on its own is left for quick send (0.4). */
+    private fun keepShare(intent: Intent?): Boolean {
+        val uris = when (intent?.action) {
+            Intent.ACTION_SEND -> listOfNotNull(streamOf(intent))
+            Intent.ACTION_SEND_MULTIPLE -> streamsOf(intent)
+            else -> emptyList()
+        }
+        if (uris.isEmpty()) return false
+        shared = uris
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamOf(intent: Intent): Uri? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun streamsOf(intent: Intent): List<Uri> =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+        }.orEmpty()
 
     override fun onDestroy() {
         conditions?.close()
@@ -193,8 +249,6 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(pick, FILES_REQUEST)
     }
 
-    /** Hand Dart each picked file's name and a detached read-only file
-     *  descriptor, which the Rust side then owns and closes. */
     private fun finishFiles(resultCode: Int, data: Intent?) {
         val result = pendingFiles ?: return
         pendingFiles = null
@@ -204,6 +258,12 @@ class MainActivity : FlutterActivity() {
         }
         val uris = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
             ?: listOfNotNull(data.data)
+        openAll(uris, result)
+    }
+
+    /** Answer Dart with each file's name and a detached read-only file
+     *  descriptor, which the Rust side then owns and closes. */
+    private fun openAll(uris: List<Uri>, result: MethodChannel.Result) {
         val picked = mutableListOf<Map<String, Any>>()
         try {
             for (uri in uris) {
@@ -213,15 +273,21 @@ class MainActivity : FlutterActivity() {
             // Close what was opened: Dart never sees these.
             for (p in picked) closeFd(p["fd"] as Int)
             Log.w(TAG, "could not open a picked file", e)
-            result.error("unreadable", "Android could not open a picked file: ${e.message}", null)
+            result.error("unreadable", "Android could not open a file: ${e.message}", null)
             return
         }
         result.success(picked)
     }
 
+    /** The name the sending app gives the file; the URI's last part if it
+     *  gives none or refuses the query. */
     private fun displayName(uri: Uri): String {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-            if (c.moveToFirst() && !c.isNull(0)) return c.getString(0)
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) return c.getString(0)
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "no display name for $uri", e)
         }
         return uri.lastPathSegment?.substringAfterLast('/') ?: "file"
     }

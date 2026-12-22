@@ -135,6 +135,11 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     device. On the phone, also pick a photo from the gallery's tab in
     the picker.
 
+18. **Share to Syncmax (D35, U), about 3 minutes on the phone**: in the
+    gallery, select two photos, Share, Syncmax. Save to Syncmax lists
+    them; tap a folder. They appear in its Files page and reach the
+    PC. Share again and press Back: nothing is added.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -173,13 +178,21 @@ Follow-ups (suggestions, not started):
   listed either (A: from reading the code; `apply_delete` has the same
   window since M2). A start-up sweep could list such files again.
 
-## Upload (D34; step 1 done 2026-12-22, hand check waits on item 17)
+## Upload (D34, D35; done 2026-12-22, hand checks wait on items 17 and 18)
 
 Plan: [plans/upload.md](plans/upload.md).
 
 - [x] 1. Add files on the Files page, PC and phone (0.2.4).
-- [ ] 2. Share to Syncmax on Android: share from the gallery or any app,
-      pick a folder, and the files are copied in.
+- [x] 2. Share to Syncmax on Android: share from the gallery or any app,
+      pick a folder, and the files are copied in (0.2.5).
+
+Follow-ups (suggestions, not started):
+- Show progress for a large copy, and let it run off the folder's
+  thread so sync does not wait.
+- Share text and links (quick send, 0.4).
+- Found 2026-12-22 on the emulator: a folder added on Android is named
+  `primary%3ADocuments%2FSyncmax` (the tree URI's encoded id), on the
+  card and in messages. Name it after the folder's last part.
 
 ## Files list in the app (done 2026-12-19; hand check waits on item 7)
 

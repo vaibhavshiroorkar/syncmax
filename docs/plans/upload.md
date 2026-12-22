@@ -36,9 +36,9 @@ Labels: V verified (how), A assumed, U unknown.
       descriptors from Android's picker.
 - [x] 2. Files page: Add files button. PC: the system file picker.
       Android: `ACTION_OPEN_DOCUMENT` with several files.
-- [ ] 3. Android share target: `ACTION_SEND` and `ACTION_SEND_MULTIPLE`
+- [x] 3. Android share target: `ACTION_SEND` and `ACTION_SEND_MULTIPLE`
       open a "Save to Syncmax" page that picks the folder.
-- [ ] 4. Release after step 2 and again after step 3.
+- [x] 4. Release after step 2 and again after step 3 (0.2.4, 0.2.5).
 
 ## Design notes for step 1 (read from the code, 2026-12-22)
 
@@ -61,6 +61,7 @@ Labels: V verified (how), A assumed, U unknown.
 ## Built so far
 
 - Steps 1 and 2 (D34, 2026-12-22), released in 0.2.4.
+- Step 3 (D35, 2026-12-22), released in 0.2.5.
 
 ## Known limits (A)
 

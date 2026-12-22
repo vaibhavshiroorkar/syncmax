@@ -9,6 +9,35 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-22 D35. Share to Syncmax on Android
+
+**Criteria** (A). From the gallery or any app, the user can send files
+to a synced folder in a few taps. The copy follows D34's rules, with no
+second write path. A share the user backs out of leaves nothing behind.
+
+**Decision** (V, `app/test/share_test.dart` 6 tests, screenshots, and
+on the Android 14 emulator 2026-12-22: a two-file share from the Files
+app through the real share sheet, into a picked folder, with the same
+SHA-256 as the originals, and a second share of the same file saved as
+`share-test-1 (2).png` beside the untouched first. A real phone's
+gallery is hand check 18).
+- MainActivity takes `ACTION_SEND` and `ACTION_SEND_MULTIPLE` of any
+  type. It keeps the shared URIs while the activity lives (the share's
+  read grant lasts that long) and tells Dart when one arrives while
+  Syncmax is open (`singleTop`, `onNewIntent`).
+- Dart opens Save to Syncmax: the shared names and the folders. A
+  folder choice asks MainActivity to open the files, then calls the
+  same `add_files` as Add files, into the folder's top. A Receive only
+  folder is shown but cannot be chosen.
+- Back drops the share. Text shared on its own (no file) is ignored;
+  quick send (0.4) takes text.
+
+**Rejected**: a separate share activity (a second Flutter engine, or a
+Kotlin screen to keep in step); choosing a subfolder in the share page
+(one more step for a rare need; Add files covers it).
+
+---
+
 ## 2026-12-22 D34. Add files from the app
 
 The user asked for upload in the app (2026-12-22). D24 kept the files

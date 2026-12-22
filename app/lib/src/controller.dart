@@ -135,6 +135,22 @@ class AppController extends ChangeNotifier {
     return addedText(added);
   }
 
+  /// Save the files shared to Syncmax into the top of [folder] (D35).
+  /// Returns a line for the user. Throws what Rust says.
+  Future<String> saveShared(FolderInfo folder) async {
+    final files = await host.takeShared();
+    if (files.isEmpty) {
+      throw HostError('Nothing to save. Share the files to Syncmax again.');
+    }
+    final added = await app.addFiles(
+      folderId: folder.id,
+      dir: '',
+      files: files,
+    );
+    await refresh();
+    return addedText(added, into: folder.name);
+  }
+
   /// Stop syncing every folder here; files stay (G15). Returns how many
   /// folders this device left.
   Future<int> leaveAllFolders() async {

@@ -89,6 +89,9 @@ V, D34. A folder's Files page has Add files: pick files and Syncmax
 copies them into the directory shown. A taken name gets a number
 (`photo (2).jpg`); nothing is ever replaced.
 
+V, D35. On Android, share files from the gallery or any app to
+Syncmax, then choose a folder: they are copied in as Add files does.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

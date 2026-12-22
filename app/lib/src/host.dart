@@ -63,6 +63,20 @@ abstract class Host {
   /// cancelled.
   Future<List<rust.PickedFile>> pickFiles();
 
+  /// Names of files shared to Syncmax from another app and not yet saved
+  /// (D35); empty on a PC.
+  Future<List<String>> sharedNames();
+
+  /// Open the shared files for [rust.SyncmaxApp.addFiles]; they are no
+  /// longer pending after this.
+  Future<List<rust.PickedFile>> takeShared();
+
+  /// Forget the shared files without saving them.
+  Future<void> dropShared();
+
+  /// Call [onShare] when files are shared while Syncmax is open.
+  void listenForShares(void Function() onShare);
+
   /// Whether Syncmax starts at sign-in (G4, D33); null where the OS
   /// decides that itself (Android).
   Future<rust.StartupInfo?> startup();
@@ -93,6 +107,18 @@ class DesktopHost implements Host {
       for (final x in picked) rust.PickedFile(name: x.name, path: x.path),
     ];
   }
+
+  @override
+  Future<List<String>> sharedNames() async => const [];
+
+  @override
+  Future<List<rust.PickedFile>> takeShared() async => const [];
+
+  @override
+  Future<void> dropShared() async {}
+
+  @override
+  void listenForShares(void Function() onShare) {}
 
   @override
   Future<rust.DefaultParent?> defaultParent() async => rust.defaultParent();
@@ -212,11 +238,32 @@ class AndroidHost implements Host {
     } on PlatformException catch (e) {
       throw HostError(e.message ?? e.code);
     }
-    return [
-      for (final f
-          in (picked ?? const <Object?>[]).cast<Map<Object?, Object?>>())
-        rust.PickedFile(name: f['name']! as String, fd: f['fd']! as int),
-    ];
+    return _picked(picked);
+  }
+
+  @override
+  Future<List<String>> sharedNames() async =>
+      (await _channel.invokeListMethod<String>('sharedNames')) ?? const [];
+
+  @override
+  Future<List<rust.PickedFile>> takeShared() async {
+    final List<Object?>? shared;
+    try {
+      shared = await _channel.invokeMethod<List<Object?>>('takeShared');
+    } on PlatformException catch (e) {
+      throw HostError(e.message ?? e.code);
+    }
+    return _picked(shared);
+  }
+
+  @override
+  Future<void> dropShared() => _channel.invokeMethod<void>('dropShared');
+
+  @override
+  void listenForShares(void Function() onShare) {
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'shared') onShare();
+    });
   }
 
   @override
@@ -252,6 +299,12 @@ class AndroidHost implements Host {
     'openDocument',
     {'tree': location, 'path': _parent(path), 'dir': true},
   );
+
+  /// MainActivity's answer: one `{name, fd}` map per file.
+  static List<rust.PickedFile> _picked(List<Object?>? files) => [
+    for (final f in (files ?? const <Object?>[]).cast<Map<Object?, Object?>>())
+      rust.PickedFile(name: f['name']! as String, fd: f['fd']! as int),
+  ];
 
   Future<void> _ask(String method, Map<String, Object> args) async {
     try {

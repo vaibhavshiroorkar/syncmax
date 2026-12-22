@@ -49,6 +49,14 @@ class FakeHost implements Host {
   Future<void> showInFolder(String location, String path) async {}
   @override
   Future<List<PickedFile>> pickFiles() async => const [];
+  @override
+  Future<List<String>> sharedNames() async => const [];
+  @override
+  Future<List<PickedFile>> takeShared() async => const [];
+  @override
+  Future<void> dropShared() async {}
+  @override
+  void listenForShares(void Function() onShare) {}
   // Never the user's real Run key from a test.
   @override
   Future<StartupInfo?> startup() async => null;

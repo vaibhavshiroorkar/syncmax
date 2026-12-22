@@ -540,6 +540,32 @@ class FakeHost implements Host {
     return pickedFiles;
   }
 
+  /// Files shared to Syncmax and not yet taken or dropped (D35).
+  List<PickedFile> shared = const [];
+
+  @override
+  Future<List<String>> sharedNames() async => [for (final f in shared) f.name];
+
+  @override
+  Future<List<PickedFile>> takeShared() async {
+    calls.add('take shared');
+    final taken = shared;
+    shared = const [];
+    return taken;
+  }
+
+  @override
+  Future<void> dropShared() async {
+    calls.add('drop shared');
+    shared = const [];
+  }
+
+  /// What the app registered for shares that arrive while it runs.
+  void Function()? onShare;
+
+  @override
+  void listenForShares(void Function() onShare) => this.onShare = onShare;
+
   /// What the screens handed to the OS.
   final calls = <String>[];
 

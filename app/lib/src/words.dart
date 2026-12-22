@@ -66,10 +66,12 @@ String reasonText(String reason) => switch (reason) {
 };
 
 /// The last part of a folder-relative path (`a/b/c.txt` -> `c.txt`).
-/// What Add files says once it is done (D34).
-String addedText(List<AddedFile> added) {
+/// What Add files says once it is done (D34); [into] names the folder
+/// when the user did not just look at it (a share, D35).
+String addedText(List<AddedFile> added, {String? into}) {
   final n = added.length;
-  final line = 'Added ${n == 1 ? '1 file' : '$n files'}.';
+  final to = into == null ? '' : ' to $into';
+  final line = 'Added ${n == 1 ? '1 file' : '$n files'}$to.';
   final kept = added.where((a) => a.ignored).length;
   if (kept == 0) return line;
   final which = kept == 1

@@ -10,6 +10,7 @@ import 'src/tray.dart';
 import 'src/ui/home_page.dart';
 import 'src/ui/setup_page.dart';
 import 'src/ui/settings_page.dart';
+import 'src/ui/share_page.dart';
 import 'src/ui/theme.dart';
 
 Future<void> main() async {
@@ -76,7 +77,27 @@ class _SyncmaxUiState extends State<SyncmaxUi> {
           await widget.c.syncInBackground();
         },
       );
+      // Files shared to Syncmax (D35): the share that started the app,
+      // and any that arrive while it runs.
+      widget.c.host.listenForShares(_showShare);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showShare());
     }
+  }
+
+  bool _sharing = false;
+
+  Future<void> _showShare() async {
+    final nav = widget.navigator?.currentState;
+    if (_sharing || nav == null) return;
+    final names = await widget.c.host.sharedNames();
+    if (names.isEmpty) return;
+    _sharing = true;
+    await nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SharePage(c: widget.c, names: names),
+      ),
+    );
+    _sharing = false;
   }
 
   @override

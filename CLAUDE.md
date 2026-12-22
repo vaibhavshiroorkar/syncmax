@@ -102,6 +102,15 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
 - `adb shell` joins its arguments and the device shell splits them again:
   send a command with its own quotes as one string,
   `adb shell "run-as PKG sh -c 'a && b'"`.
+- To test Share to Syncmax on the AVD, share from the Files app
+  (`am start -a android.intent.action.VIEW -t
+  vnd.android.document/directory -d
+  content://com.android.externalstorage.documents/document/primary%3APictures`,
+  long-press, Share, Syncmax). A share from `adb shell am start` cannot
+  grant read access to a MediaStore URI (the app then sees no name and
+  no bytes), and API 34's `am` has no `--eua` for several URIs.
+  Compare copies with `sha256sum` on the device: `adb shell cat` of a
+  binary file changes its line endings.
 - WorkManager jobs survive `adb install -r`; uninstall first when a test
   needs no job of an earlier install to fire.
 - The pre-push hook takes about 15 minutes, and GitHub drops the idle SSH
