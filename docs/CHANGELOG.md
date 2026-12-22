@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.6 (2026-12-23)
+
 - A folder added on Android is named after its last part (`Syncmax`),
   not the encoded tree id `primary%3ADocuments%2FSyncmax`, and its card
   and settings show `Documents/Syncmax` instead of the `content://` URI.
