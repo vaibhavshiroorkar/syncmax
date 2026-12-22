@@ -80,6 +80,25 @@ String addedText(List<AddedFile> added, {String? into}) {
   return '$line $which on this device.';
 }
 
+/// Where a folder lives, as a person reads it. An Android tree URI
+/// (`content://.../tree/primary%3ADocuments%2FSyncmax`) shows the path
+/// inside the phone's storage: `Documents/Syncmax`. Anything else as is.
+String locationText(String location) {
+  if (!location.startsWith('content://')) return location;
+  final i = location.indexOf('/tree/');
+  if (i < 0) return location;
+  final encoded = location.substring(i + '/tree/'.length).split('/').first;
+  final String id;
+  try {
+    id = Uri.decodeComponent(encoded);
+  } on ArgumentError {
+    return location; // Not valid percent-encoding: show what was stored.
+  }
+  if (!id.startsWith('primary:')) return id;
+  final path = id.substring('primary:'.length);
+  return path.isEmpty ? 'Phone storage' : path;
+}
+
 String baseName(String path) => path.substring(path.lastIndexOf('/') + 1);
 
 /// The folder part of a path, or '' at the top (`a/b/c.txt` -> `a/b`).

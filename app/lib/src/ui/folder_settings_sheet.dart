@@ -51,7 +51,7 @@ class FolderSettingsSheet extends StatelessWidget {
             children: [
               Text('${f.name} settings', style: text.titleMedium),
               Text(
-                f.location,
+                locationText(f.location),
                 style: text.bodySmall,
                 overflow: TextOverflow.ellipsis,
               ),

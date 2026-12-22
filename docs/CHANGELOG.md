@@ -4,6 +4,15 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- A folder added on Android is named after its last part (`Syncmax`),
+  not the encoded tree id `primary%3ADocuments%2FSyncmax`, and its card
+  and settings show `Documents/Syncmax` instead of the `content://` URI.
+  When no name is given and the default is taken, the new folder gets
+  `Syncmax (2)` instead of a refusal the add flow had no way past (PC
+  too). V: unit tests in `crates/daemon/src/places.rs` and
+  `app/test/words_test.dart`. Folders added earlier keep their old name;
+  rename them in the folder's settings.
+
 ## 0.2.5 (2026-12-22)
 
 - Share to Syncmax on Android (V in widget tests, D35). In the gallery

@@ -55,6 +55,25 @@ void main() {
     expect(fileMeta(fileItem('Reports', dir: true)), 'Folder');
   });
 
+  test('a phone folder shows its path, not its tree URI', () {
+    const tree = 'content://com.android.externalstorage.documents/tree/';
+    expect(
+      locationText('${tree}primary%3ADocuments%2FSyncmax'),
+      'Documents/Syncmax',
+    );
+    expect(
+      locationText('${tree}primary%3ADCIM%2FMy%20Photos'),
+      'DCIM/My Photos',
+    );
+    expect(locationText('${tree}primary%3A'), 'Phone storage');
+    expect(locationText('${tree}1234-5678%3AMusic'), '1234-5678:Music');
+    expect(
+      locationText(r'C:\Users\me\Documents\Syncmax'),
+      r'C:\Users\me\Documents\Syncmax',
+    );
+    expect(locationText('/home/me/docs'), '/home/me/docs');
+  });
+
   test('what waits to arrive for a file', () {
     expect(incomingText(fileItem('a.txt')), isNull);
     expect(

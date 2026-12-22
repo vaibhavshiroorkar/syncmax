@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../words.dart';
 import '../controller.dart';
 import '../rust/api/app.dart';
 import 'add_folder_sheet.dart';
@@ -285,7 +286,7 @@ class _FolderCard extends StatelessWidget {
                           'With: ${f.peers.map((p) => p.name).join(', ')}',
                           style: meta,
                         ),
-                      Text(f.location, style: meta),
+                      Text(locationText(f.location), style: meta),
                       if (f.lastError != null)
                         Text('Last error: ${f.lastError}', style: danger),
                       for (final h in f.held)

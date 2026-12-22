@@ -190,9 +190,9 @@ Follow-ups (suggestions, not started):
 - Show progress for a large copy, and let it run off the folder's
   thread so sync does not wait.
 - Share text and links (quick send, 0.4).
-- Found 2026-12-22 on the emulator: a folder added on Android is named
-  `primary%3ADocuments%2FSyncmax` (the tree URI's encoded id), on the
-  card and in messages. Name it after the folder's last part.
+- Found 2026-12-22 on the emulator: a folder added on Android was named
+  `primary%3ADocuments%2FSyncmax` (the tree URI's encoded id). Fixed
+  2026-12-22 (see the changelog); U: not yet seen on the emulator.
 
 ## Files list in the app (done 2026-12-19; hand check waits on item 7)
 

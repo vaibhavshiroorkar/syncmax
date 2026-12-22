@@ -4262,6 +4262,7 @@ version = "0.2.5"
 dependencies = [
  "dirs",
  "notify",
+ "percent-encoding",
  "rand 0.9.5",
  "serde",
  "serde_json",

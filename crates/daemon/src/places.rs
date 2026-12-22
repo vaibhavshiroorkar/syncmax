@@ -8,6 +8,8 @@
 
 use std::path::{Path, PathBuf};
 
+use percent_encoding::percent_decode_str;
+
 use syncmax_fs::names::{check_safe, check_windows};
 
 use crate::{Error, Result};
@@ -204,9 +206,80 @@ pub fn received_dir(parent: &Path, name: &str) -> Result<PathBuf> {
     )))
 }
 
+/// The label a folder gets when the user gives none: its location's last
+/// part, then ` (2)`, ` (3)` ... while another folder has that label. Both
+/// add flows in the app pass no name, so a refusal here would be a dead end.
+pub fn default_name(location: &Path, taken: impl Fn(&str) -> bool) -> String {
+    let last = match saf_tree_id(&location.to_string_lossy()) {
+        Some(id) => id.rsplit([':', '/']).next().unwrap_or_default().to_string(),
+        None => location
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
+    let base = if last.is_empty() {
+        "folder".into()
+    } else {
+        last
+    };
+    (1..)
+        .map(|n| match n {
+            1 => base.clone(),
+            n => format!("{base} ({n})"),
+        })
+        .find(|name| !taken(name))
+        .expect("an unbounded range always finds a free name")
+}
+
+/// The decoded document id of an Android SAF tree URI:
+/// `content://.../tree/primary%3ADocuments%2FSyncmax` gives
+/// `primary:Documents/Syncmax` (volume, colon, path in that volume).
+fn saf_tree_id(location: &str) -> Option<String> {
+    let rest = location.strip_prefix("content://")?;
+    let (_, tree) = rest.split_once("/tree/")?;
+    let id = tree.split('/').next()?;
+    Some(percent_decode_str(id).decode_utf8_lossy().into_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const TREE: &str = "content://com.android.externalstorage.documents/tree/";
+
+    fn free(name: &str) -> String {
+        default_name(Path::new(name), |_| false)
+    }
+
+    #[test]
+    fn a_phone_folder_is_named_after_its_last_part() {
+        assert_eq!(
+            free(&format!("{TREE}primary%3ADocuments%2FSyncmax")),
+            "Syncmax"
+        );
+        assert_eq!(free(&format!("{TREE}primary%3ASyncmax")), "Syncmax");
+        assert_eq!(
+            free(&format!("{TREE}primary%3ADCIM%2FMy%20Photos")),
+            "My Photos"
+        );
+        assert_eq!(free(&format!("{TREE}primary%3A")), "folder");
+        assert_eq!(
+            free(&PathBuf::from("home").join("docs").to_string_lossy()),
+            "docs"
+        );
+    }
+
+    #[test]
+    fn a_taken_default_name_is_numbered() {
+        let taken = ["Syncmax", "Syncmax (2)"];
+        let name = default_name(
+            Path::new(&format!("{TREE}primary%3ADownload%2FSyncmax")),
+            |n| taken.contains(&n),
+        );
+        assert_eq!(name, "Syncmax (3)");
+        let dotted = default_name(Path::new("My.Photos"), |n| n == "My.Photos");
+        assert_eq!(dotted, "My.Photos (2)");
+    }
 
     #[cfg(windows)]
     fn root(tool: &'static str, p: &str) -> SyncRoot {

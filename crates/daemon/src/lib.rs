@@ -81,9 +81,7 @@ pub fn folder_add(
     let mut cfg = home.load()?;
     let me = home.key()?.id();
     let name = name.map(str::to_string).unwrap_or_else(|| {
-        location
-            .file_name()
-            .map_or("folder".into(), |n| n.to_string_lossy().into_owned())
+        places::default_name(location, |n| cfg.folders.iter().any(|f| f.name == n))
     });
     if cfg.folders.iter().any(|f| f.name == name) {
         return Err(Error::Config(format!("a folder named {name} exists")));

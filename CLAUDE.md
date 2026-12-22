@@ -82,6 +82,11 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   `crates/cli/tests/common/mod.rs`, which never repeat a port in one
   run. Bind-port-0-then-close can return one port twice, and parallel
   tests then fail with "bind: Failed to bind sockets" (2026-12-22).
+- After a crash or forced restart (2026-12-22), files being written can
+  come back as all NUL bytes: `git diff` calls a text file "Bin". Check
+  modified files and restore or redo them. rustc may then report
+  "invalid metadata files": `cargo clean -p syncmax-<crate>` for each
+  workspace crate and delete `target/debug/incremental`.
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.

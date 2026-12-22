@@ -23,6 +23,9 @@ serde_json = "1"
 thiserror.workspace = true
 rand.workspace = true
 dirs = "7.0.0"
+# Decodes the folder name inside an Android SAF tree URI. Already in the
+# lockfile through other crates.
+percent-encoding = "2.3"
 
 [target.'cfg(windows)'.dependencies]
 # Network cost and power supply for the folder rules (D29), through safe
