@@ -66,10 +66,31 @@ pub fn ok(home: &Path, args: &[&str]) -> String {
 }
 
 /// User files under `root`, by relative path with `/`.
+///
+/// Tests poll this while a daemon runs, so a subfolder or file can vanish
+/// mid-walk (the daemon applies a delete, then prunes the emptied folder:
+/// NotFound, 2026-12-22). What vanished is left out; the poll looks again.
+/// `root` itself must exist.
 pub fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    fn gone<T>(r: std::io::Result<T>) -> Option<T> {
+        match r {
+            Ok(v) => Some(v),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => panic!("reading the folder: {e}"),
+        }
+    }
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Vec<u8>>) {
-        for e in std::fs::read_dir(dir).unwrap() {
-            let p = e.unwrap().path();
+        let entries = if dir == root {
+            std::fs::read_dir(dir).unwrap()
+        } else {
+            let Some(rd) = gone(std::fs::read_dir(dir)) else {
+                return;
+            };
+            rd
+        };
+        for e in entries {
+            let Some(e) = gone(e) else { continue };
+            let p = e.path();
             let rel = p.strip_prefix(root).unwrap();
             if rel.starts_with(".syncmax") {
                 continue;
@@ -82,7 +103,9 @@ pub fn files(root: &Path) -> BTreeMap<String, Vec<u8>> {
                     .map(|c| c.as_os_str().to_string_lossy().into_owned())
                     .collect::<Vec<_>>()
                     .join("/");
-                out.insert(key, std::fs::read(&p).unwrap());
+                if let Some(bytes) = gone(std::fs::read(&p)) {
+                    out.insert(key, bytes);
+                }
             }
         }
     }
