@@ -158,7 +158,13 @@ void main() {
         );
         await tapKey(tester, 'settings-Documents');
         await tapKey(tester, 'direction-action');
-        expect(find.textContaining('history'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining('history'),
+          ),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Cancel'));
         await tester.pumpAndSettle();
         expect(rust(c).calls, isEmpty);
@@ -390,5 +396,116 @@ void main() {
     await tapKey(tester, 'rule-metered-Documents');
     expect(rust(c).calls, ['rules Documents false true false']);
     expect(c.folders.first.rules.noMetered, isTrue);
+  });
+
+  group('history settings (D31)', () {
+    Future<AppController> withHistory(
+      WidgetTester tester, {
+      int versions = 3,
+      int? keepDays = 30,
+    }) async {
+      final c = await home(tester);
+      rust(c).shown = [
+        for (final f in rust(c).shown)
+          f.id == 'Documents'
+              ? withSettings(
+                  f,
+                  historyVersions: versions,
+                  historyBytes: versions << 20,
+                  historyKeepDays: () => keepDays,
+                )
+              : f,
+      ];
+      await c.refresh();
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'settings-Documents');
+      await tester.ensureVisible(find.byKey(const Key('history-section')));
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    Future<void> pick(WidgetTester tester, String field, String item) async {
+      await tapKey(tester, '$field-Documents');
+      await tester.tap(find.text(item).last);
+      await tester.pumpAndSettle();
+    }
+
+    Finder inField(String field, String text) => find.descendant(
+      of: find.byKey(Key('$field-Documents')),
+      matching: find.text(text),
+    );
+
+    testWidgets('longer keeps at once; shorter asks, and cancel keeps it', (
+      tester,
+    ) async {
+      final c = await withHistory(tester);
+      expect(
+        find.text('3 versions, 3.0 MB kept on this device.'),
+        findsOneWidget,
+      );
+      expect(inField('history-days', '30 days'), findsOneWidget);
+      expect(inField('history-limit', 'No limit'), findsOneWidget);
+
+      await pick(tester, 'history-days', '90 days');
+      expect(find.text('Remove older versions now?'), findsNothing);
+      expect(rust(c).calls, ['history Documents 90 null']);
+      expect(inField('history-days', '90 days'), findsOneWidget);
+
+      await pick(tester, 'history-days', '7 days');
+      expect(find.text('Remove older versions now?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(rust(c).calls, ['history Documents 90 null']);
+      expect(inField('history-days', '90 days'), findsOneWidget);
+
+      rust(c).prunedNext = 2;
+      await pick(tester, 'history-days', '7 days');
+      await tapKey(tester, 'history-confirm');
+      expect(rust(c).calls.last, 'history Documents 7 null');
+      expect(find.text('Removed 2 kept versions.'), findsOneWidget);
+      expect(
+        find.text('1 version, 3.0 MB kept on this device.'),
+        findsOneWidget,
+      );
+
+      // A size limit also asks, since it may remove versions.
+      rust(c).prunedNext = 0;
+      await pick(tester, 'history-limit', '5 GB');
+      await tapKey(tester, 'history-confirm');
+      expect(rust(c).calls.last, 'history Documents 7 ${5 << 30}');
+      expect(inField('history-limit', '5 GB'), findsOneWidget);
+    });
+
+    testWidgets('Empty history asks first, then removes every version', (
+      tester,
+    ) async {
+      final c = await withHistory(tester, versions: 2);
+      await tapKey(tester, 'history-empty-Documents');
+      expect(find.text('Empty the history of Documents?'), findsOneWidget);
+      expect(find.textContaining('Files in the folder stay'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(rust(c).calls, isEmpty);
+
+      await tapKey(tester, 'history-empty-Documents');
+      await tapKey(tester, 'history-confirm');
+      expect(rust(c).calls, ['empty history Documents']);
+      expect(find.text('Removed 2 kept versions.'), findsOneWidget);
+      expect(find.text('Nothing kept yet.'), findsOneWidget);
+      final empty = tester.widget<TextButton>(
+        find.byKey(const Key('history-empty-Documents')),
+      );
+      expect(empty.onPressed, isNull);
+    });
+
+    testWidgets('a value set from the CLI shows in the list', (tester) async {
+      await withHistory(tester, keepDays: 14);
+      expect(inField('history-days', '14 days'), findsOneWidget);
+    });
+
+    testWidgets('forever shows as Forever', (tester) async {
+      await withHistory(tester, keepDays: null);
+      expect(inField('history-days', 'Forever'), findsOneWidget);
+    });
   });
 }

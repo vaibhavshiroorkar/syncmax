@@ -75,6 +75,29 @@ class AppController extends ChangeNotifier {
     await refresh();
   }
 
+  /// Change how much history this device keeps for [f] (D31); returns
+  /// how many kept versions the change removed.
+  Future<int> setHistorySettings(
+    FolderInfo f, {
+    required int? keepDays,
+    required int? maxBytes,
+  }) async {
+    final gone = await app.setHistorySettings(
+      folderId: f.id,
+      keepDays: keepDays,
+      maxBytes: maxBytes,
+    );
+    await refresh();
+    return gone;
+  }
+
+  /// Remove every kept version of [f] here; returns how many went.
+  Future<int> emptyHistory(FolderInfo f) async {
+    final gone = await app.emptyHistory(folderId: f.id);
+    await refresh();
+    return gone;
+  }
+
   Future<void> removeFolder(FolderInfo f) async {
     await app.removeFolder(folderId: f.id);
     await refresh();

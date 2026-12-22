@@ -30,12 +30,13 @@ use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
 pub use ignore::{DEFAULT_PATTERNS, IgnoreSettings, Ignores};
 pub use resolve::{Conflict, Keep};
-pub use syncmax_index::Direction;
+pub use syncmax_index::{DEFAULT_KEEP_DAYS, Direction, HistorySettings};
 use wire::Kind;
 pub use wire::{BadMessage, Frame};
 
-/// Thirty days in nanoseconds: default history retention (rule 2).
-pub const DEFAULT_RETENTION: Mtime = 30 * 24 * 3600 * 1_000_000_000;
+/// A version kept for less than this is never pruned for the size limit,
+/// so what just changed can always be undone (D31).
+pub const MIN_KEEP: Mtime = 24 * 3600 * 1_000_000_000;
 
 #[derive(Clone)]
 pub struct Config {
@@ -46,7 +47,6 @@ pub struct Config {
     pub device_names: BTreeMap<DeviceId, String>,
     /// Hold back names Windows cannot store (rule 7).
     pub windows_names: bool,
-    pub retention: Mtime,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -119,6 +119,8 @@ pub struct Engine<F: Fs> {
     cfg: Config,
     direction: Direction,
     ignores: Ignores,
+    /// How much history this device keeps (D31).
+    history: HistorySettings,
     /// What the last scan left out, for the status.
     ignored: u64,
     fs: F,
@@ -149,6 +151,7 @@ impl<F: Fs> Engine<F> {
         Ok(Self {
             direction: ix.direction()?,
             ignores: Ignores::new(ix.ignore_settings()?).map_err(Error::Refused)?,
+            history: ix.history_settings()?,
             ignored: 0,
             cfg,
             fs,

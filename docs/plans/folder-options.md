@@ -21,7 +21,8 @@ Labels: V verified (how), A assumed, U unknown.
   name, path, index and key, and nothing about direction, pausing,
   ignores or networks.
 - **History keeps 30 days**, fixed (`DEFAULT_RETENTION` in
-  `crates/engine/src/lib.rs`).
+  `crates/engine/src/lib.rs`). False, found 2026-12-22: nothing called
+  the prune, so history was never removed. D31 fixed it.
 - **Pairing's `Mode::Gives` and `Mode::Takes`** (`crates/net/src/pair.rs`)
   say which side offers the folder when two devices pair. They are not
   a sync direction.
@@ -98,7 +99,7 @@ none of them built (V: grep, 2026-12-19):
 |---|---|---|---|
 | 3a | Ignore patterns per folder (`node_modules`, `*.tmp`) | Stop syncing junk and build output | M, engine and simulator. Built, D28 |
 | 3b | Network and power rules: Wi-Fi only, not on metered data, only while charging | Phone data and battery; ARCHITECTURE promises them | S to M. Built, D29 |
-| 3c | History settings: keep for N days, a disk budget, "empty history" | 30 days is fixed today; already a Preview 1 follow-up | S |
+| 3c | History settings: keep for N days, a disk budget, "empty history" | 30 days is fixed today; already a Preview 1 follow-up | S. Built, D31 |
 | 3d | Folder management: remove from this device (files stay), rename, list the devices that share it | Manage a local share | M. Built, D30 |
 
 Start with Windows, notifications and bandwidth limits apply to the

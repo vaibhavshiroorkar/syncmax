@@ -113,6 +113,14 @@ pub struct FolderInfo {
     pub ignored: i64,
     /// Changes from other devices to ignored paths, not applied.
     pub ignored_incoming: i64,
+    /// Days this device keeps history (D31); None keeps it until the
+    /// size limit or the user empties it.
+    pub history_keep_days: Option<u32>,
+    /// Most bytes of history here; None has no limit.
+    pub history_max_bytes: Option<i64>,
+    /// Versions kept here now, and their bytes.
+    pub history_versions: i64,
+    pub history_bytes: i64,
     pub id: String,
     pub name: String,
     pub location: String,
@@ -442,6 +450,32 @@ impl SyncmaxApp {
         Ok(self.0.set_ignores(&folder_id, s)?)
     }
 
+    /// Change how much history this device keeps for a folder (D31) and
+    /// prune to it now. Returns how many kept versions went.
+    pub fn set_history_settings(
+        &self,
+        folder_id: String,
+        keep_days: Option<u32>,
+        max_bytes: Option<i64>,
+    ) -> Result<i64> {
+        let max_bytes = max_bytes
+            .map(|b| {
+                u64::try_from(b).map_err(|_| anyhow::anyhow!("A size limit must be above zero."))
+            })
+            .transpose()?;
+        let s = syncmax_app::HistorySettings {
+            keep_days,
+            max_bytes,
+        };
+        Ok(self.0.set_history_settings(&folder_id, s)? as i64)
+    }
+
+    /// Remove every kept version of a folder on this device; the files in
+    /// the folder stay. Returns how many went.
+    pub fn empty_history(&self, folder_id: String) -> Result<i64> {
+        Ok(self.0.empty_history(&folder_id)? as i64)
+    }
+
     pub fn push_mine(&self, folder_id: String) -> Result<()> {
         Ok(self.0.push_mine(&folder_id)?)
     }
@@ -577,6 +611,10 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
         ignore_defaults: f.ignore.defaults,
         ignored: f.ignored as i64,
         ignored_incoming: f.ignored_incoming as i64,
+        history_keep_days: f.history.keep_days,
+        history_max_bytes: f.history.max_bytes.map(|b| b as i64),
+        history_versions: f.history_versions as i64,
+        history_bytes: f.history_bytes as i64,
         id: f.id,
         name: f.name,
         location: f.location,

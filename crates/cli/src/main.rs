@@ -47,6 +47,10 @@ const USAGE: &str = "usage: syncmax [--home DIR] <command>
   scan [--folder NAME]                 scan once (daemon stopped)
   history list [PATH] [--folder NAME]  replaced and deleted versions
   history restore ID [--folder NAME]   put a version back
+  history keep [DAYS|forever] [--max-mb N|none] [--folder NAME]
+                                       show or set how much history stays here
+  history empty --confirm [--folder NAME]
+                                       remove every kept version here
   --version                            print the version
 
 The home defaults to $SYNCMAX_HOME, else %APPDATA%\\syncmax.
@@ -424,6 +428,54 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
                     h.id, h.entry.path, h.stored, h.reason, h.entry.size
                 );
             }
+            Ok(())
+        }
+        ["history", "keep", rest @ ..] => {
+            let mut rest: Vec<String> = rest.iter().map(|s| s.to_string()).collect();
+            let max_mb = take_opt(&mut rest, "--max-mb")?;
+            let (now, _) = syncmax_daemon::history_settings(&home, folder, None, opener())?;
+            let mut s = now;
+            match rest.as_slice() {
+                [] => {}
+                [d] if d == "forever" => s.keep_days = None,
+                [d] => {
+                    s.keep_days = Some(
+                        d.parse()
+                            .map_err(|_| Error::Config(format!("not a number of days: {d}")))?,
+                    )
+                }
+                _ => return Err(Error::Config(USAGE.into())),
+            }
+            match max_mb.as_deref() {
+                None => {}
+                Some("none") => s.max_bytes = None,
+                Some(mb) => {
+                    let mb: u64 = mb
+                        .parse()
+                        .map_err(|_| Error::Config(format!("not a size in MB: {mb}")))?;
+                    s.max_bytes = Some(mb.saturating_mul(1 << 20));
+                }
+            }
+            let gone = if s == now {
+                0
+            } else {
+                syncmax_daemon::history_settings(&home, folder, Some(s), opener())?.1
+            };
+            let days = s
+                .keep_days
+                .map_or("forever".into(), |d| format!("{d} days"));
+            let limit = s.max_bytes.map_or("no size limit".into(), |b| {
+                format!("at most {} MB", b >> 20)
+            });
+            println!("keeps history {days}, {limit}");
+            if gone > 0 {
+                println!("{gone} kept version(s) removed");
+            }
+            Ok(())
+        }
+        ["history", "empty", "--confirm"] => {
+            let n = syncmax_daemon::history_empty(&home, folder, opener())?;
+            println!("{n} kept version(s) removed; the files in the folder stay");
             Ok(())
         }
         ["history", "restore", id] => {

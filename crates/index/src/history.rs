@@ -21,6 +21,30 @@ pub struct HistoryRow {
 const COLS: &str =
     "id, path, size, mtime, version, 0, origin, list_hash, chunk_count, stored, stored_at, reason";
 
+/// Days a replaced or deleted version stays unless the user picks another
+/// number (rule 2).
+pub const DEFAULT_KEEP_DAYS: u32 = 30;
+
+/// How much history this device keeps for a folder (D31). Each device
+/// picks its own: the settings do not sync.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistorySettings {
+    /// Days a version stays; None keeps it until the size limit or the
+    /// user removes it.
+    pub keep_days: Option<u32>,
+    /// Most bytes of kept versions; None has no limit.
+    pub max_bytes: Option<u64>,
+}
+
+impl Default for HistorySettings {
+    fn default() -> Self {
+        Self {
+            keep_days: Some(DEFAULT_KEEP_DAYS),
+            max_bytes: None,
+        }
+    }
+}
+
 fn history_row(r: &Row) -> Result<HistoryRow> {
     let version: Vec<u8> = r.get(4)?;
     Ok(HistoryRow {
@@ -106,10 +130,16 @@ impl Index {
     }
 
     pub fn history_bytes(&self) -> Result<u64> {
-        self.conn()
-            .query_row("SELECT COALESCE(SUM(size), 0) FROM history", [], |r| {
-                r.get(0)
-            })
+        Ok(self.history_count_bytes()?.1)
+    }
+
+    /// How many versions are kept, and their bytes.
+    pub fn history_count_bytes(&self) -> Result<(u64, u64)> {
+        self.conn().query_row(
+            "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM history",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
     }
 
     pub fn remove_history(&self, id: i64) -> Result<()> {

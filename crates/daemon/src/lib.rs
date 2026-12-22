@@ -280,6 +280,27 @@ pub fn history_list(
 }
 
 /// Put a kept version back; returns the path it went to.
+/// Read the folder's history settings, or set them and prune (D31).
+/// Returns the settings now and how many versions the change removed.
+pub fn history_settings(
+    home: &Home,
+    folder: Option<&str>,
+    set: Option<syncmax_engine::HistorySettings>,
+    opener: Arc<dyn Opener>,
+) -> Result<(syncmax_engine::HistorySettings, usize)> {
+    let mut e = engine_for(home, folder, opener)?;
+    let gone = match set {
+        Some(s) => e.set_history_settings(s, folder::now())?,
+        None => 0,
+    };
+    Ok((e.history_settings(), gone))
+}
+
+/// Remove every kept version of the folder here; returns how many.
+pub fn history_empty(home: &Home, folder: Option<&str>, opener: Arc<dyn Opener>) -> Result<usize> {
+    Ok(engine_for(home, folder, opener)?.empty_history()?)
+}
+
 pub fn history_restore(
     home: &Home,
     folder: Option<&str>,

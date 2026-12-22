@@ -96,6 +96,21 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     plug it in again: it resumes. Quit and start the app: the switches
     are as you left them.
 
+13. **Folder management on Windows (D30, U), about 3 minutes**: in a
+    folder's Settings, Folder lists the phone with "Connected, up to
+    date". Rename the folder: the card shows the new name and the phone
+    keeps its own. Remove it from this device: the files stay in the
+    folder on both devices. Pair again into a new, empty folder: the
+    files arrive and nothing is deleted on the phone.
+
+14. **History settings on Windows (D31, U), about 3 minutes**: save a
+    file twice in a synced folder on the phone, so the PC keeps a
+    version. In the PC's Settings, History says "1 version". Pick 90
+    days: no question. Pick 7 days: it asks first; Cancel keeps 90.
+    Pick a 1 GB size limit and confirm. Empty history asks, then says
+    "Nothing kept yet." and the folder's files are untouched. Quit and
+    start the app: the choices are as you left them.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -161,7 +176,7 @@ Follow-ups (suggestions, not started):
   whether the Files app answers `ACTION_VIEW` of a directory may differ
   by maker (A).
 
-## Folder options (planned 2026-12-19; steps 1, 1b and 2 done, hand checks wait on items 8 to 10)
+## Folder options (planned 2026-12-19; all steps done 2026-12-22, hand checks wait on items 8 to 14)
 
 Plan: [plans/folder-options.md](plans/folder-options.md). The user asked
 for auto sync (live, or paused) and a sync direction per folder. The plan
@@ -256,7 +271,11 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         `crates/app/tests/rules.rs` and `app/test/folder_settings_test.dart`.
         Fix (V, 2026-12-22): joining again after a remove reused the old
         index and sent deletes; pairing now sets it aside (D30).
-  - [ ] 4c. History settings.
+  - [x] 4c. History settings (V, D31, 2026-12-22). Keep days or
+        forever, a size limit, Empty history, and pruning that runs at
+        all (it never did). See `sim/tests/history.rs`,
+        `crates/app/tests/history.rs` and
+        `app/test/folder_settings_test.dart`. Hand check: items 13 and 14.
 
 ## App settings (planned 2026-12-19, not started)
 

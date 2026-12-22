@@ -35,7 +35,6 @@ fn device(n: u8, keys: &[DeviceKey], store: &MemStore, folder_key: &FolderKey) -
         chunk_key: folder_key.chunk_key(),
         device_names: names,
         windows_names: false,
-        retention: syncmax_engine::DEFAULT_RETENTION,
     };
     let fs = MemFs::new();
     fs.set_clock(1_800_000_000 * SEC);

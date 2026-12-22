@@ -68,6 +68,12 @@ with lists the other devices and their latest contact. Rename changes
 the label here. Remove from this device stops sync and keeps the files.
 Pair again to rejoin the share. Other devices keep their settings.
 
+V, D31. Settings, History sets how long this device keeps replaced
+and deleted versions (30 days by default) and an optional size limit.
+Empty history removes them all here; the files stay. With the daemon
+stopped, `syncmax history keep [DAYS|forever] [--max-mb N|none]` and
+`syncmax history empty --confirm` do the same.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

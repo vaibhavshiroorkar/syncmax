@@ -248,6 +248,12 @@ sibling file):
   `bodySmall` line explains the syntax with examples, and another
   counts what the last scan left out. Patterns use the theme's body
   text, not a monospace face: none ships with the app.
+- V, D31 widget tests. History sits above Folder: a `bodySmall` line,
+  what this device keeps ("42 versions, 180 MB kept on this device."),
+  then two dropdowns, Keep versions for (7, 30, 90 days, 1 year,
+  Forever) and Size limit (No limit, 1, 5, 10, 50 GB), then Empty
+  history in the danger color. A change that may remove versions, and
+  Empty history, ask first. A value set from the CLI joins its list.
 - V, D30 widget tests. Folder ends the sheet. Shared with lists names,
   short device IDs and connection status. Offline devices show the last
   contact when known. Rename explains the scope of the label. Remove

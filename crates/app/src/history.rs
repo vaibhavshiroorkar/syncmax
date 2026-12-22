@@ -5,7 +5,7 @@
 
 use std::sync::mpsc;
 
-use syncmax_daemon::engine::{Conflict, Engine, Keep};
+use syncmax_daemon::engine::{Conflict, Engine, HistorySettings, Keep};
 use syncmax_daemon::folder::{Ev, FolderFs};
 
 use crate::{App, Error, Result};
@@ -51,6 +51,24 @@ type Call<T> = Box<dyn FnOnce(&mut Engine<FolderFs>) -> syncmax_daemon::engine::
 
 impl App {
     /// The folder's kept versions, newest first.
+    /// Change how much history this device keeps for `folder` (D31) and
+    /// prune to it now. Returns how many kept versions went.
+    pub fn set_history_settings(&self, folder: &str, s: HistorySettings) -> Result<u64> {
+        self.with_engine(
+            folder,
+            Box::new(move |e| {
+                e.set_history_settings(s, syncmax_daemon::folder::now())
+                    .map(|n| n as u64)
+            }),
+        )
+    }
+
+    /// Remove every kept version of `folder` on this device. The files in
+    /// the folder stay. Returns how many versions went.
+    pub fn empty_history(&self, folder: &str) -> Result<u64> {
+        self.with_engine(folder, Box::new(|e| e.empty_history().map(|n| n as u64)))
+    }
+
     pub fn history(&self, folder: &str) -> Result<Vec<VersionView>> {
         self.with_engine(
             folder,

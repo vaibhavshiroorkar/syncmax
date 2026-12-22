@@ -331,6 +331,48 @@ class FakeApp implements SyncmaxApp {
     ];
   }
 
+  /// What setHistorySettings and emptyHistory answer: how many versions
+  /// went. The fake keeps no versions, so a test says.
+  int prunedNext = 0;
+
+  @override
+  Future<int> setHistorySettings({
+    required String folderId,
+    int? keepDays,
+    int? maxBytes,
+  }) async {
+    calls.add('history $folderId $keepDays $maxBytes');
+    if (keepDays == 0) throw 'Keep history for at least one day.';
+    final gone = prunedNext;
+    shown = [
+      for (final f in shown)
+        if (f.id == folderId)
+          withSettings(
+            f,
+            historyKeepDays: () => keepDays,
+            historyMaxBytes: () => maxBytes,
+            historyVersions: f.historyVersions - gone,
+          )
+        else
+          f,
+    ];
+    return gone;
+  }
+
+  @override
+  Future<int> emptyHistory({required String folderId}) async {
+    calls.add('empty history $folderId');
+    final f = shown.firstWhere((f) => f.id == folderId);
+    shown = [
+      for (final x in shown)
+        if (x.id == folderId)
+          withSettings(x, historyVersions: 0, historyBytes: 0)
+        else
+          x,
+    ];
+    return f.historyVersions;
+  }
+
   @override
   Future<void> removeFolder({required String folderId}) async {
     shown = shown.where((f) => f.id != folderId).toList();
@@ -477,6 +519,8 @@ FolderInfo folder(
   bool paused = false,
   FolderRules rules = noRules,
   List<WaitReason> waiting = const [],
+  int historyVersions = 0,
+  int historyBytes = 0,
 }) => FolderInfo(
   rules: rules,
   waiting: waiting,
@@ -501,6 +545,9 @@ FolderInfo folder(
   ignoreDefaults: true,
   ignored: 0,
   ignoredIncoming: 0,
+  historyKeepDays: 30,
+  historyVersions: historyVersions,
+  historyBytes: historyBytes,
   notApplied: 0,
   paused: paused,
   syncingOnce: false,
@@ -524,7 +571,19 @@ FolderInfo withSettings(
   bool? ignoreDefaults,
   int? ignored,
   int? ignoredIncoming,
+  int? Function()? historyKeepDays,
+  int? Function()? historyMaxBytes,
+  int? historyVersions,
+  int? historyBytes,
 }) => FolderInfo(
+  historyKeepDays: historyKeepDays == null
+      ? f.historyKeepDays
+      : historyKeepDays(),
+  historyMaxBytes: historyMaxBytes == null
+      ? f.historyMaxBytes
+      : historyMaxBytes(),
+  historyVersions: historyVersions ?? f.historyVersions,
+  historyBytes: historyBytes ?? f.historyBytes,
   rules: rules ?? f.rules,
   waiting: waiting ?? f.waiting,
   direction: direction ?? f.direction,

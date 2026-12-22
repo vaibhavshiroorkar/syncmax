@@ -27,7 +27,9 @@ pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;
 pub use syncmax_daemon::default_home;
-pub use syncmax_daemon::engine::{DEFAULT_PATTERNS, Direction, IgnoreSettings, Keep};
+pub use syncmax_daemon::engine::{
+    DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, HistorySettings, IgnoreSettings, Keep,
+};
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};

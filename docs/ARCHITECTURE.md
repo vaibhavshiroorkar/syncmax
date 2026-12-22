@@ -165,7 +165,8 @@ These rules are the product's core promise. Each one has a simulator test.
 
 1. **No in-place writes.** Temp file, fsync, verify, atomic rename.
 2. **Everything replaced or deleted goes to history first.** Default retention
-   30 days, capped by a disk budget the user can see. History stores chunks, so
+   30 days, capped by a disk budget the user can see (D31: per device,
+   pruned hourly; a version under a day old outlives the budget). History stores chunks, so
    keeping old versions of a big file costs only the changed chunks.
 3. **Edit beats delete.** If one device deletes a file another device edited,
    the edit survives and the user gets a notice.

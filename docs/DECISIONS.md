@@ -9,6 +9,51 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-22 D31. History settings: days, a size limit, Empty history
+
+**Found first** (V, grep for callers in `crates/` and `app/rust/`,
+2026-12-22). `Engine::prune_history` had no caller, so history grew
+without end. ARCHITECTURE promised 30 days "capped by a disk budget the
+user can see"; neither the 30 days nor the budget ran.
+
+**Criteria** (A). The default keeps rule 2's promise: 30 days. A user
+can keep more or less and cap the space. A change that removes versions
+says so first. Pruning never touches a user file, never runs on a
+missing folder (rule 6), and never lists a version it cannot restore.
+Each device decides for itself, as with D27 to D29.
+
+**Decision** (V, `sim/tests/history.rs`, `crates/app/tests/history.rs`,
+`app/test/folder_settings_test.dart`).
+- Settings live in the index's settings table, per device
+  (`HistorySettings` in `crates/index/src/history.rs`): keep days, 1 or
+  more, or forever; and an optional size limit in bytes. Default: 30
+  days, no limit, so folders from before D31 keep what they promised.
+- The folder thread prunes when it starts and every hour
+  (`PRUNE_EVERY` in `crates/daemon/src/folder.rs`), also while paused:
+  pruning is local. A settings change prunes at once.
+- The size limit removes the oldest versions first, but never one kept
+  for less than a day (`MIN_KEEP`), so the latest change can always be
+  undone. History can sit over the limit for up to a day.
+- Empty history removes every kept version of the folder on this
+  device. The app confirms first and says the files stay.
+- With the folder or its marker missing, prune does nothing and Empty
+  history is refused (rule 6): the versions cannot be seen then.
+- A version's index row goes before its file. A crash between the two
+  leaves an unlisted file (wasted space, A: no sweep yet), never a
+  listed version that cannot be restored. A crash test covers every
+  step of Empty history.
+
+**Safe for transfers** (V, `crates/engine/src/fetch.rs`). Fetch and
+peer requests read chunks from history files. A pruned file reads as
+not found: fetch tries the next place or asks the peer.
+
+**Not done** (A). The size counts each version's full size, as stored
+today (whole files). Chunk-level history (ARCHITECTURE rule 2) would
+need a new count. Versions left in `<home>/removed/` by D30 are not
+counted or pruned.
+
+---
+
 ## 2026-12-21 D30. Manage a folder on this device
 
 **Criteria** (A). A label change should keep the same share and path.

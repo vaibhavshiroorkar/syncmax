@@ -52,6 +52,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<DeviceInfo> device();
 
+  /// Remove every kept version of a folder on this device; the files in
+  /// the folder stay. Returns how many went.
+  Future<PlatformInt64> emptyHistory({required String folderId});
+
   Future<List<FolderInfo>> folders();
 
   /// A folder's kept versions, newest first.
@@ -122,6 +126,14 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required String folderId,
     required SyncDirection direction,
     required bool keepDeleted,
+  });
+
+  /// Change how much history this device keeps for a folder (D31) and
+  /// prune to it now. Returns how many kept versions went.
+  Future<PlatformInt64> setHistorySettings({
+    required String folderId,
+    int? keepDays,
+    PlatformInt64? maxBytes,
   });
 
   /// Change what this device leaves out of a folder (D28). An invalid
@@ -355,6 +367,17 @@ class FolderInfo {
 
   /// Changes from other devices to ignored paths, not applied.
   final PlatformInt64 ignoredIncoming;
+
+  /// Days this device keeps history (D31); None keeps it until the
+  /// size limit or the user empties it.
+  final int? historyKeepDays;
+
+  /// Most bytes of history here; None has no limit.
+  final PlatformInt64? historyMaxBytes;
+
+  /// Versions kept here now, and their bytes.
+  final PlatformInt64 historyVersions;
+  final PlatformInt64 historyBytes;
   final String id;
   final String name;
   final String location;
@@ -391,6 +414,10 @@ class FolderInfo {
     required this.ignoreDefaults,
     required this.ignored,
     required this.ignoredIncoming,
+    this.historyKeepDays,
+    this.historyMaxBytes,
+    required this.historyVersions,
+    required this.historyBytes,
     required this.id,
     required this.name,
     required this.location,
@@ -421,6 +448,10 @@ class FolderInfo {
       ignoreDefaults.hashCode ^
       ignored.hashCode ^
       ignoredIncoming.hashCode ^
+      historyKeepDays.hashCode ^
+      historyMaxBytes.hashCode ^
+      historyVersions.hashCode ^
+      historyBytes.hashCode ^
       id.hashCode ^
       name.hashCode ^
       location.hashCode ^
@@ -453,6 +484,10 @@ class FolderInfo {
           ignoreDefaults == other.ignoreDefaults &&
           ignored == other.ignored &&
           ignoredIncoming == other.ignoredIncoming &&
+          historyKeepDays == other.historyKeepDays &&
+          historyMaxBytes == other.historyMaxBytes &&
+          historyVersions == other.historyVersions &&
+          historyBytes == other.historyBytes &&
           id == other.id &&
           name == other.name &&
           location == other.location &&

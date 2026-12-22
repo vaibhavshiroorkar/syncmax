@@ -167,7 +167,6 @@ impl World {
                 chunk_key: key.clone(),
                 device_names: names.clone(),
                 windows_names: false,
-                retention: syncmax_engine::DEFAULT_RETENTION,
             };
             let fs = MemFs::new();
             let skew = out.rng.random_range(-5_000_000_000..5_000_000_000);

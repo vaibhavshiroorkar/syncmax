@@ -159,6 +159,20 @@ final screens = <String, Screen>{
         ...c.folders.skip(1),
       ],
   ),
+  // The settings sheet scrolled to History (D31), with versions kept and
+  // a size limit.
+  'settings-history': (c, phone) => HomePage(
+    c: c
+      ..folders = [
+        withSettings(
+          c.folders.first,
+          historyVersions: 42,
+          historyBytes: 180 << 20,
+          historyMaxBytes: () => 5 << 30,
+        ),
+        ...c.folders.skip(1),
+      ],
+  ),
   'settings-paused': (c, phone) => HomePage(
     c: c..folders = [withPaused(c.folders.first, true), ...c.folders.skip(1)],
   ),
@@ -172,6 +186,7 @@ String? _tapAfter(String screen, AppController c) => switch (screen) {
   'settings-backup' ||
   'settings-send' ||
   'settings-folder' ||
+  'settings-history' ||
   'settings-ignore' ||
   'settings-network' ||
   'settings-paused' => 'settings-${c.folders.first.id}',
@@ -222,6 +237,11 @@ void main() {
           }
           if (entry.key == 'settings-folder') {
             await tester.ensureVisible(find.byKey(const Key('folder-section')));
+          }
+          if (entry.key == 'settings-history') {
+            await tester.ensureVisible(
+              find.byKey(const Key('history-section')),
+            );
           }
           if (entry.key == 'settings-ignore') {
             await tester.ensureVisible(find.byKey(const Key('ignore-section')));

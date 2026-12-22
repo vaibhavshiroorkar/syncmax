@@ -12,9 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use syncmax_chunker::ChunkKey;
-use syncmax_engine::{
-    Config as EngineConfig, DEFAULT_RETENTION, Engine, Error as EngineError, Frame,
-};
+use syncmax_engine::{Config as EngineConfig, Engine, Error as EngineError, Frame};
 use syncmax_fs::Fs;
 use syncmax_index::Index;
 use syncmax_net::Closer;
@@ -37,6 +35,9 @@ const STATUS_EVERY: Duration = Duration::from_millis(250);
 /// count scans the files table, and a first sync changes it on every
 /// status write.
 const CONFLICTS_EVERY: Duration = Duration::from_secs(5);
+/// How often kept versions are checked against the history settings
+/// (D31); also once when the folder starts.
+const PRUNE_EVERY: Duration = Duration::from_secs(3600);
 
 pub enum Ev {
     /// A link for this folder is open. `link_no` tells this link from an older
@@ -168,7 +169,6 @@ pub fn engine_config(spec: &Spec, windows_names: bool) -> EngineConfig {
         chunk_key: spec.chunk_key.clone(),
         device_names: spec.device_names.clone(),
         windows_names,
-        retention: DEFAULT_RETENTION,
     }
 }
 
@@ -209,6 +209,8 @@ struct Worker {
     last_seen: BTreeMap<String, i64>,
     dirty: Option<Instant>,
     last_scan: Instant,
+    /// None: prune at the next look.
+    last_prune: Option<Instant>,
     last_status: Instant,
     last_error: Option<String>,
     /// When a peer's frame last came in (0: never), so a run can tell a
@@ -240,6 +242,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gat
         peers: BTreeMap::new(),
         dirty: Some(Instant::now()),
         last_scan: Instant::now(),
+        last_prune: None,
         last_status: Instant::now() - STATUS_EVERY,
         last_error: None,
         last_frame_at: 0,
@@ -426,6 +429,13 @@ impl Worker {
     }
 
     fn work(&mut self) -> Result<()> {
+        // Local only, so it runs while the folder is paused too.
+        if self.last_prune.is_none_or(|t| t.elapsed() >= PRUNE_EVERY) {
+            self.last_prune = Some(Instant::now());
+            if let Err(e) = self.engine.prune_history(now()) {
+                self.soft_error(e)?;
+            }
+        }
         if self.held {
             if self.last_status.elapsed() >= STATUS_EVERY {
                 self.write_status()?;

@@ -65,6 +65,12 @@ pub struct FolderView {
     pub ignored: u64,
     /// Changes from other devices to ignored paths, not applied.
     pub ignored_incoming: u64,
+    /// How much history this device keeps (D31), and what it keeps now:
+    /// versions and their bytes. From the index, so they show while the
+    /// daemon is stopped too.
+    pub history: crate::HistorySettings,
+    pub history_versions: u64,
+    pub history_bytes: u64,
     /// A "sync now" runs on this paused folder.
     pub syncing_once: bool,
     /// When a peer's frame last came in, nanoseconds since 1970 (0 if
@@ -116,7 +122,13 @@ pub(crate) fn folders(
                     .map_err(syncmax_daemon::Error::Db)?;
             let ignore = syncmax_index::Index::ignore_settings_at(&home.index_path(&f.id))
                 .map_err(syncmax_daemon::Error::Db)?;
+            let (history, history_versions, history_bytes) =
+                syncmax_index::Index::history_status_at(&home.index_path(&f.id))
+                    .map_err(syncmax_daemon::Error::Db)?;
             Ok(FolderView {
+                history,
+                history_versions,
+                history_bytes,
                 direction,
                 not_applied,
                 not_sent,

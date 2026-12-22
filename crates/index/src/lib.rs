@@ -28,7 +28,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use syncmax_types::DeviceId;
 
 pub use files::{BaseRow, Delta, FileRow, Location};
-pub use history::HistoryRow;
+pub use history::{DEFAULT_KEEP_DAYS, HistoryRow, HistorySettings};
 pub use needs::NeedRow;
 pub use rusqlite::Error as DbError;
 
@@ -224,6 +224,56 @@ impl Index {
             return Ok(IgnoreSettings::default());
         }
         Self { conn }.ignore_settings()
+    }
+
+    /// How much history this device keeps for the folder (D31).
+    pub fn history_settings(&self) -> Result<HistorySettings> {
+        let mut s = HistorySettings::default();
+        if let Some(text) = self.setting("history_keep_days")? {
+            s.keep_days = match text.as_str() {
+                "forever" => None,
+                n => Some(n.parse().map_err(|_| DbError::InvalidQuery)?),
+            };
+        }
+        if let Some(text) = self.setting("history_max_bytes")? {
+            s.max_bytes = match text.as_str() {
+                "" => None,
+                n => Some(n.parse().map_err(|_| DbError::InvalidQuery)?),
+            };
+        }
+        Ok(s)
+    }
+
+    pub fn set_history_settings(&self, s: &HistorySettings) -> Result<()> {
+        self.set_setting(
+            "history_keep_days",
+            &s.keep_days.map_or("forever".into(), |d| d.to_string()),
+        )?;
+        self.set_setting(
+            "history_max_bytes",
+            &s.max_bytes.map_or(String::new(), |b| b.to_string()),
+        )
+    }
+
+    /// The history settings of a stopped folder, and how many versions it
+    /// keeps in how many bytes, read without changing the file.
+    pub fn history_status_at(path: &Path) -> Result<(HistorySettings, u64, u64)> {
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let has_settings: bool = conn.query_row(
+            "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'settings'",
+            [],
+            |r| r.get(0),
+        )?;
+        let ix = Self { conn };
+        ix.tx(|ix| {
+            let s = if has_settings {
+                ix.history_settings()?
+            } else {
+                HistorySettings::default()
+            };
+            let (count, bytes) = ix.history_count_bytes()?;
+            Ok((s, count, bytes))
+        })
     }
 
     /// Read settings even when the daemon has stopped. Older indexes

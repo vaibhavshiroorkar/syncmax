@@ -60,6 +60,7 @@ class FolderSettingsSheet extends StatelessWidget {
               _NetworkPower(c: c, f: f),
               _Direction(c: c, f: f),
               _Ignored(c: c, f: f),
+              _History(c: c, f: f),
               _Folder(c: c, f: f),
             ],
           ),
@@ -643,6 +644,239 @@ class _IgnoredState extends State<_Ignored> {
           const SizedBox(height: Space.s),
           Text(count, key: const Key('ignore-count'), style: text.bodySmall),
         ],
+        if (_error != null) ...[
+          const SizedBox(height: Space.s),
+          Note(danger: true, child: Text(_error!)),
+        ],
+      ],
+    );
+  }
+}
+
+/// How long and how much history this device keeps, and "Empty
+/// history" (D31). Each device keeps its own.
+class _History extends StatefulWidget {
+  const _History({required this.c, required this.f});
+
+  final AppController c;
+  final FolderInfo f;
+
+  @override
+  State<_History> createState() => _HistoryState();
+}
+
+const _gib = 1 << 30;
+
+class _HistoryState extends State<_History> {
+  bool _busy = false;
+
+  /// Bumped after each change or cancel, so the dropdowns show the saved
+  /// value again: a form field keeps the value the user picked.
+  int _round = 0;
+  String? _error;
+  String? _result;
+
+  FolderInfo get f => widget.f;
+
+  static String daysText(int? days) => switch (days) {
+    null => 'Forever',
+    1 => '1 day',
+    365 => '1 year',
+    final d => '$d days',
+  };
+
+  static String limitText(int? bytes) => switch (bytes) {
+    null => 'No limit',
+    final b when b % _gib == 0 => '${b ~/ _gib} GB',
+    final b => sizeText(b),
+  };
+
+  /// The change may remove kept versions now.
+  bool _shrinks(int? days, int? max) {
+    final shorter =
+        days != null &&
+        (f.historyKeepDays == null || days < f.historyKeepDays!);
+    final smaller =
+        max != null && (f.historyMaxBytes == null || max < f.historyMaxBytes!);
+    return f.historyVersions > 0 && (shorter || smaller);
+  }
+
+  Future<bool> _confirm(String title, String body, String button) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('history-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(button),
+          ),
+        ],
+      ),
+    );
+    return yes == true && mounted;
+  }
+
+  Future<void> _run(Future<int> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _result = null;
+    });
+    try {
+      final gone = await action();
+      if (mounted && gone > 0) {
+        setState(
+          () => _result = gone == 1
+              ? 'Removed 1 kept version.'
+              : 'Removed $gone kept versions.',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _set(int? days, int? max) async {
+    try {
+      if (_shrinks(days, max) &&
+          !await _confirm(
+            'Remove older versions now?',
+            'Kept versions older than ${daysText(days).toLowerCase()}'
+                '${max == null ? '' : ', or past ${limitText(max)} in all,'} '
+                'are removed from this device. Versions kept for less than a '
+                'day stay. Other devices keep their own history.',
+            'Remove',
+          )) {
+        return;
+      }
+      await _run(
+        () => widget.c.setHistorySettings(f, keepDays: days, maxBytes: max),
+      );
+    } finally {
+      if (mounted) setState(() => _round++);
+    }
+  }
+
+  Future<void> _empty() async {
+    if (!await _confirm(
+      'Empty the history of ${f.name}?',
+      'Removes ${f.historyVersions} kept '
+          '${f.historyVersions == 1 ? 'version' : 'versions'} '
+          '(${sizeText(f.historyBytes)}) from this device. They cannot be '
+          'restored afterwards. Files in the folder stay, and other devices '
+          'keep their own history.',
+      'Empty history',
+    )) {
+      return;
+    }
+    await _run(() => widget.c.emptyHistory(f));
+  }
+
+  /// [current] joins the choices when the CLI set a value the list lacks.
+  List<DropdownMenuItem<int?>> _items(
+    List<int?> choices,
+    int? current,
+    String Function(int?) label,
+  ) => [
+    for (final v in {...choices, current})
+      DropdownMenuItem(value: v, child: Text(label(v))),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final kept = f.historyVersions == 0
+        ? 'Nothing kept yet.'
+        : '${f.historyVersions} '
+              '${f.historyVersions == 1 ? 'version' : 'versions'}, '
+              '${sizeText(f.historyBytes)} kept on this device.';
+    final locked = _busy || f.syncingOnce;
+    return _Section(
+      key: const Key('history-section'),
+      title: 'History',
+      children: [
+        Text(
+          'Files replaced or deleted here are kept so you can restore them. '
+          'Other devices keep their own history.',
+          style: text.bodySmall,
+        ),
+        const SizedBox(height: Space.s),
+        Text(kept, key: const Key('history-kept')),
+        const SizedBox(height: Space.m),
+        KeyedSubtree(
+          key: ValueKey('history-days-$_round'),
+          child: DropdownButtonFormField<int?>(
+            key: Key('history-days-${f.id}'),
+            initialValue: f.historyKeepDays,
+            decoration: const InputDecoration(labelText: 'Keep versions for'),
+            items: _items(
+              const [7, 30, 90, 365, null],
+              f.historyKeepDays,
+              daysText,
+            ),
+            onChanged: locked
+                ? null
+                : (v) {
+                    if (v != f.historyKeepDays) _set(v, f.historyMaxBytes);
+                  },
+          ),
+        ),
+        const SizedBox(height: Space.m),
+        KeyedSubtree(
+          key: ValueKey('history-limit-$_round'),
+          child: DropdownButtonFormField<int?>(
+            key: Key('history-limit-${f.id}'),
+            initialValue: f.historyMaxBytes,
+            decoration: const InputDecoration(
+              labelText: 'Size limit',
+              helperText:
+                  'Oldest versions go first. A version kept for less '
+                  'than a day stays.',
+              helperMaxLines: 2,
+            ),
+            items: _items(
+              const [null, _gib, 5 * _gib, 10 * _gib, 50 * _gib],
+              f.historyMaxBytes,
+              limitText,
+            ),
+            onChanged: locked
+                ? null
+                : (v) {
+                    if (v != f.historyMaxBytes) _set(f.historyKeepDays, v);
+                  },
+          ),
+        ),
+        const SizedBox(height: Space.s),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            key: Key('history-empty-${f.id}'),
+            onPressed: locked || f.historyVersions == 0 ? null : _empty,
+            child: Text(
+              'Empty history',
+              style: TextStyle(
+                color: locked || f.historyVersions == 0
+                    ? null
+                    : Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
+        ),
+        if (_result != null)
+          Text(
+            _result!,
+            key: const Key('history-result'),
+            style: text.bodySmall,
+          ),
         if (_error != null) ...[
           const SizedBox(height: Space.s),
           Note(danger: true, child: Text(_error!)),

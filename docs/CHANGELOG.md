@@ -7,6 +7,10 @@ Finished work, grouped by version, newest first.
 - Folder management (V, D30). See shared devices and last contact,
   rename a local label or stop syncing here while keeping the files.
   The CLI adds `folder devices`, `folder rename` and `folder remove`.
+- History settings (V, D31). Keep versions 7, 30, 90 or 365 days, or
+  forever, set a size limit, or Empty history, per folder and device.
+  History was never pruned before; it now is, hourly. The CLI adds
+  `history keep` and `history empty`.
 - Fixed: joining a folder again after removing it here no longer sends
   deletes for files it lacks. Pairing sets the old index aside (D30).
 
