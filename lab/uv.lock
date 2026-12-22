@@ -90,7 +90,7 @@ wheels = [
 
 [[package]]
 name = "syncbench"
-version = "0.2.2"
+version = "0.2.3"
 source = { virtual = "." }
 
 [package.dev-dependencies]
