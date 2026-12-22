@@ -30,7 +30,8 @@ pub use history::{ConflictView, SideView, VersionView};
 pub use pair::lan_ip;
 pub use run::SyncReport;
 pub use startup::{
-    MINIMISED_ARG, RUN_KEY, Startup, parse_run_command, run_command, set_startup_at, startup_at,
+    MINIMISED_ARG, RUN_KEY, RUN_VALUE, Startup, parse_run_command, run_command, set_startup_at,
+    startup_at,
 };
 pub use syncmax_daemon::engine::{
     DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, HistorySettings, IgnoreSettings, Keep,
