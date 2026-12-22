@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.3 (2026-12-22)
+
 - Startup and tray settings (V, D33, app settings step 1, second
   part). On Windows, Settings can start Syncmax when you sign in,
   optionally in the notification area with no window, and can make
