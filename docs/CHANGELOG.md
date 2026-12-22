@@ -4,6 +4,19 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.4 (2026-12-22)
+
+- Add files from the app (V, D34). A folder's Files page has Add
+  files: pick one or more files on the PC or phone, and Syncmax copies
+  them into the directory shown, then syncs them at once. A file of
+  the same name is never replaced: the copy becomes `photo (2).jpg`.
+  Names Windows cannot store are fixed (`re:port?.txt` becomes
+  `re_port_.txt`) or refused (`CON.txt`). A Receive only or missing
+  folder refuses, with nothing written. V: 7 Rust tests on real folders
+  (`crates/app/tests/upload.rs`), 2 name tests, 4 widget tests, the
+  Files page drawn on PC and phone. U: the Windows and Android pickers
+  by hand (hand check 17).
+
 ## 0.2.3 (2026-12-22)
 
 - Startup and tray settings (V, D33, app settings step 1, second
