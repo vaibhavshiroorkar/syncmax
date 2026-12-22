@@ -206,3 +206,10 @@ fn folder_ignore_lists_adds_removes_and_refuses_a_bad_pattern() {
     assert!(!out.contains("*.tmp"), "{out}");
     std::fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn free_ports_are_never_handed_out_twice() {
+    let ports: Vec<u16> = (0..300).map(|_| free_port()).collect();
+    let unique: std::collections::BTreeSet<_> = ports.iter().collect();
+    assert_eq!(unique.len(), ports.len());
+}

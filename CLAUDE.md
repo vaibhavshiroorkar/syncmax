@@ -78,6 +78,10 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   worktree read this repo as its SDK. If Flutter ever says
   "0.0.0-unknown", delete its `bin/cache/flutter.version.json` and run
   `flutter --version` to rebuild it.
+- CLI tests pick ports with `free_port()` / `free_tcp_port()` in
+  `crates/cli/tests/common/mod.rs`, which never repeat a port in one
+  run. Bind-port-0-then-close can return one port twice, and parallel
+  tests then fail with "bind: Failed to bind sockets" (2026-12-22).
 - Run `bash scripts/ci_local.sh` before every push. The pre-push hook calls
   it once a clone runs `git config core.hooksPath .githooks`.
 - blake3 builds NEON C code for aarch64 targets, which needs Apple's clang.

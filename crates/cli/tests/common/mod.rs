@@ -11,12 +11,42 @@ use std::time::{Duration, Instant};
 pub const BIN: &str = env!("CARGO_BIN_EXE_syncmax");
 pub const LIMIT: Duration = Duration::from_secs(30);
 
+/// A port no other device in this test run was given. Binding port 0
+/// and closing the socket can return the same port twice, and tests run
+/// in parallel: two devices with one port then fail with "bind: Failed
+/// to bind sockets" (seen in the pre-push run of 2026-12-22).
 pub fn free_port() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
+    unique_port(|| {
+        std::net::UdpSocket::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    })
+}
+
+/// The same for a TCP server (rclone): Windows can reserve a TCP port
+/// while the same UDP port is free, so ask TCP.
+pub fn free_tcp_port() -> u16 {
+    unique_port(|| {
+        std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port()
+    })
+}
+
+fn unique_port(pick: impl Fn() -> u16) -> u16 {
+    static GIVEN: std::sync::Mutex<std::collections::BTreeSet<u16>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let mut given = GIVEN.lock().unwrap();
+    loop {
+        let port = pick();
+        if given.insert(port) {
+            return port;
+        }
+    }
 }
 
 pub fn cmd(home: &Path, args: &[&str]) -> Command {
