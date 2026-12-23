@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.7 (2026-12-23)
+
 - About in Settings: the version, what is new, and the licenses, with
   the 393 Rust crates inside the app (V, D36).
 - Syncmax asks GitHub once a day for the latest version and tells on the
