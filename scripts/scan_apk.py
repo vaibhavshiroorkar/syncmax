@@ -3,10 +3,11 @@
 Usage: python -I scripts/scan_apk.py path/to/app.apk
 
 Reads every entry of the APK (dex, native libraries, resources) and looks
-at its printable strings. Exits 1 if any secret pattern matches. Local
-paths, e-mail-like strings and URL hosts are listed for a human to read:
-they are usually library noise, but a build can embed the builder's
-folders (Rust panic paths, Flutter's plugin registrant URI).
+at its printable strings. Exits 1 if any secret pattern matches, or if a
+path under this PC's home folder is inside: it shows the builder's user
+name (scripts/build_apk.sh keeps those out). Other local paths, e-mail-like
+strings and URL hosts are listed for a human to read: they are usually
+library noise.
 """
 
 import re
@@ -26,6 +27,8 @@ SECRETS = {
     "JWT": rb"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}",
     "password or secret assignment": rb"(?i)\b(password|passwd|pwd|secret|api_?key|access_?token|auth_?token|client_secret)\s*[:=]\s*[\"']?[^\s\"']{6,}",
     "URL with credentials": rb"[a-z][a-z0-9+.\-]*://[^/\s:@]+:[^/\s@]+@[^\s]+",
+    "builder's home folder": rb"(?i)[\\/](Users|home)[\\/]+%s\b[^\x00\"' ]{0,60}"
+    % re.escape(Path.home().name.encode()),
     "private LAN address": rb"\b(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)\b",
 }
 REVIEW = {
