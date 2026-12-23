@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'src/controller.dart';
 import 'src/host.dart';
+import 'src/licenses.dart';
 import 'src/rust/api/app.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/tray.dart';
@@ -16,6 +18,7 @@ import 'src/ui/theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
+  LicenseRegistry.addLicense(rustLicenses);
   final host = Host.forPlatform();
   final AppController c;
   try {

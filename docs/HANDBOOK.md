@@ -92,6 +92,11 @@ copies them into the directory shown. A taken name gets a number
 V, D35. On Android, share files from the gallery or any app to
 Syncmax, then choose a folder: they are copied in as Add files does.
 
+V, D36. Settings, About shows the version, what is new in it and the
+licenses. Once a day Syncmax asks GitHub for the latest release and tells
+on the home screen if it is newer and has a file for this device. It
+installs nothing. The switch is in About.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit
@@ -158,6 +163,8 @@ syncmax/
     frb_hello/       spike (d): Flutter app calling Rust on Windows and Android
     ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
   scripts/ci_local.sh  every local check; the pre-push hook runs it
+  scripts/build_apk.sh  the release APK, without this PC's folders in it
+  scripts/rust_licenses.py  the Rust crates' licenses for the app
   scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
   .githooks/         git hooks (enable once per clone, see "Run and test")
   .github/workflows/ ios-spike.yml, manual, on a macOS runner
@@ -255,15 +262,14 @@ tag `vX.Y.Z`. Push the commit and the tag to
 App builds are release assets in the same repo (D22). Obtainium and phones
 fetch them without a token. For each version with an app build:
 
-1. Build the APK (`flutter build apk --release --target-platform android-arm64`
-   in `app/`) and name it `syncmax-X.Y.Z-arm64.apk`.
-   Check `unzip -l` shows `libsyncmax_bridge.so` for `arm64-v8a` only.
-   Gradle packs every ABI folder in cargokit's output, so an older
-   x86_64 build once added 17 MB (2026-12-17); delete
-   `app/build/syncmax_bridge/jniLibs/release/x86_64` and build again.
-2. Scan it: `python -I scripts/scan_apk.py syncmax-X.Y.Z-arm64.apk`. It
-   exits 1 on any key, token, password or private address; publish nothing
-   until it passes. Read its review list too (local paths, URL hosts).
+1. Build and scan the APK: `bash scripts/build_apk.sh` (Flutter and cargo
+   on PATH). It writes `lab/.work/syncmax-X.Y.Z-arm64.apk`, with this PC's
+   folders kept out and `libsyncmax_bridge.so` for `arm64-v8a` only, and
+   prints its size and SHA-256.
+2. Publish nothing unless the script exits 0. Its scan
+   (`scripts/scan_apk.py`) fails on any key, token, password, private
+   address or path under this PC's home folder. Read its review list too
+   (other local paths, URL hosts).
 3. Publish it on the version's tag, as a normal release marked latest
    (Obtainium skips prereleases and drafts):
    `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.

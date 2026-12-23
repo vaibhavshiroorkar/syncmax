@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../words.dart';
 import '../controller.dart';
 import '../rust/api/app.dart';
+import '../updates.dart';
 import 'add_folder_sheet.dart';
 import 'conflicts_page.dart';
 import 'files_page.dart';
@@ -58,6 +59,10 @@ class HomePage extends StatelessWidget {
               Note(danger: true, child: Text(c.error!)),
               const SizedBox(height: Space.l),
             ],
+            if (c.updateNotice != null) ...[
+              _UpdateNote(c: c, version: c.updateNotice!),
+              const SizedBox(height: Space.l),
+            ],
             SectionTitle(
               'Folders',
               count: c.folders.isEmpty ? null : '${c.folders.length}',
@@ -77,6 +82,55 @@ class HomePage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A newer version is out (G9, D36): where to get it, or never mind.
+class _UpdateNote extends StatelessWidget {
+  const _UpdateNote({required this.c, required this.version});
+
+  final AppController c;
+  final String version;
+
+  Future<void> _do(BuildContext context, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errorText(e))));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Note(
+    key: const Key('update-note'),
+    icon: LinePaths.info,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Syncmax $version is available. You have ${c.app.version()}.'),
+        const SizedBox(height: Space.s),
+        Wrap(
+          spacing: Space.s,
+          runSpacing: Space.s,
+          children: [
+            FilledButton(
+              key: const Key('update-get'),
+              onPressed: () =>
+                  _do(context, () => c.host.openLink(releasePage(version))),
+              child: const Text('Get the update'),
+            ),
+            TextButton(
+              key: const Key('update-skip'),
+              onPressed: () => _do(context, () => c.skipUpdate(version)),
+              child: const Text('Skip'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
 }
 
 /// Pause all, or Resume all once every folder is paused (D25). A phone's

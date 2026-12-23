@@ -22,6 +22,9 @@ cargo fmt --all --check
 cargo clippy --workspace --locked --all-targets -- -D warnings
 cargo test --workspace --locked --quiet
 
+step "app: the license list covers every Rust crate"
+python scripts/rust_licenses.py --check
+
 step "app: flutter analyze and unit tests"
 # Flutter is not on PATH on the dev machine (CLAUDE.md); fall back to its
 # install folder there, and fail loudly if neither exists.

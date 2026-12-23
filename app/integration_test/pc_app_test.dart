@@ -48,6 +48,8 @@ class FakeHost implements Host {
   @override
   Future<void> showInFolder(String location, String path) async {}
   @override
+  Future<void> openLink(String url) async {}
+  @override
   Future<List<PickedFile>> pickFiles() async => const [];
   @override
   Future<List<String>> sharedNames() async => const [];
@@ -104,6 +106,7 @@ void main() {
     final pc = AppController(
       await openApp(home: '${tmp.path}${Platform.pathSeparator}home-pc'),
       FakeHost(isPhone: false, folder: pcDir.path, parent: tmp.path),
+      fetchLatest: () async => throw 'no update check in tests',
     );
     await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'test-pc'));
     await tester.tap(find.byKey(const Key('set-up')));
@@ -162,6 +165,7 @@ void main() {
     final phone = AppController(
       await openApp(home: '${tmp.path}${Platform.pathSeparator}home-phone'),
       FakeHost(isPhone: true, folder: phoneDir),
+      fetchLatest: () async => throw 'no update check in tests',
     );
     await phone.setUp('test-phone');
     expect(phone.device!.listens, isFalse);

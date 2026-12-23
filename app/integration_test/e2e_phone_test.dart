@@ -52,7 +52,11 @@ Future<void> main() async {
       fail('no SAF grant for SyncmaxTest ($trees): run the self-test first (run.sh does)');
     }
 
-    final c = AppController(await openApp(home: home), host);
+    final c = AppController(
+      await openApp(home: home),
+      host,
+      fetchLatest: () async => throw 'no update check in tests',
+    );
     await tester.pumpWidget(SyncmaxUi(c: c, suggestedName: 'e2e-phone'));
     await tester.tap(find.byKey(const Key('set-up')));
     await pumpUntil(tester, () => c.isSetUp, what: 'set up');

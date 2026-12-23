@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 791732755;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 106152937;
 
 // Section: executor
 
@@ -2300,6 +2300,53 @@ fn wire__crate__api__app__SyncmaxApp_undo_local_impl(
         },
     )
 }
+fn wire__crate__api__app__SyncmaxApp_version_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SyncmaxApp_version",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    Ok::<_, ()>(crate::api::app::SyncmaxApp::version(&*api_that_guard))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__app__code_gives_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2618,9 +2665,17 @@ impl SseDecode for crate::api::app::AppSettings {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_theme = <crate::api::app::AppTheme>::sse_decode(deserializer);
         let mut var_closeToTray = <bool>::sse_decode(deserializer);
+        let mut var_checkUpdates = <bool>::sse_decode(deserializer);
+        let mut var_updateCheckedMs = <i64>::sse_decode(deserializer);
+        let mut var_updateFound = <Option<String>>::sse_decode(deserializer);
+        let mut var_updateSkipped = <Option<String>>::sse_decode(deserializer);
         return crate::api::app::AppSettings {
             theme: var_theme,
             close_to_tray: var_closeToTray,
+            check_updates: var_checkUpdates,
+            update_checked_ms: var_updateCheckedMs,
+            update_found: var_updateFound,
+            update_skipped: var_updateSkipped,
         };
     }
 }
@@ -3298,9 +3353,9 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         40 => wire__crate__api__app__SyncmaxApp_sync_once_impl(port, ptr, rust_vec_len, data_len),
         41 => wire__crate__api__app__SyncmaxApp_undo_local_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__app__set_start_with_windows_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__app__start_with_windows_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__app__set_start_with_windows_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__app__start_with_windows_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3316,11 +3371,12 @@ fn pde_ffi_dispatcher_sync_impl(
         12 => wire__crate__api__app__SyncmaxApp_is_running_impl(ptr, rust_vec_len, data_len),
         13 => wire__crate__api__app__SyncmaxApp_is_set_up_impl(ptr, rust_vec_len, data_len),
         16 => wire__crate__api__app__SyncmaxApp_pair_cancel_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__app__code_gives_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__app__default_home_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__app__default_ignore_patterns_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__app__default_parent_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__app__default_port_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__app__SyncmaxApp_version_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__app__code_gives_impl(ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__app__default_home_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__app__default_ignore_patterns_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__app__default_parent_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__app__default_port_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3364,6 +3420,10 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::AppSettings {
         [
             self.theme.into_into_dart().into_dart(),
             self.close_to_tray.into_into_dart().into_dart(),
+            self.check_updates.into_into_dart().into_dart(),
+            self.update_checked_ms.into_into_dart().into_dart(),
+            self.update_found.into_into_dart().into_dart(),
+            self.update_skipped.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3800,6 +3860,10 @@ impl SseEncode for crate::api::app::AppSettings {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <crate::api::app::AppTheme>::sse_encode(self.theme, serializer);
         <bool>::sse_encode(self.close_to_tray, serializer);
+        <bool>::sse_encode(self.check_updates, serializer);
+        <i64>::sse_encode(self.update_checked_ms, serializer);
+        <Option<String>>::sse_encode(self.update_found, serializer);
+        <Option<String>>::sse_encode(self.update_skipped, serializer);
     }
 }
 

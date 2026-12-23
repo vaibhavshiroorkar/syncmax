@@ -53,12 +53,32 @@ fn app_settings_default_save_and_survive_a_restart() {
         app.set_app_settings(&AppSettings {
             theme: Theme::Dark,
             close_to_tray: false,
+            check_updates: false,
+            update_checked_ms: 1_798_000_000_000,
+            update_found: Some("0.3.0".into()),
+            update_skipped: Some("0.2.9".into()),
         })
         .unwrap();
     }
     let app = App::open(&home, Arc::new(StdOpener)).unwrap();
     let s = app.app_settings().unwrap();
     assert_eq!((s.theme, s.close_to_tray), (Theme::Dark, false));
+    assert_eq!(
+        (s.check_updates, s.update_checked_ms),
+        (false, 1_798_000_000_000)
+    );
+    assert_eq!(s.update_found.as_deref(), Some("0.3.0"));
+    assert_eq!(s.update_skipped.as_deref(), Some("0.2.9"));
+
+    // A file from before the update check (D36) turns it on.
+    std::fs::write(
+        home.join("app.json"),
+        r#"{"theme": "dark", "close_to_tray": false}"#,
+    )
+    .unwrap();
+    let old = app.app_settings().unwrap();
+    assert_eq!((old.theme, old.check_updates), (Theme::Dark, true));
+    assert_eq!((old.update_checked_ms, old.update_found), (0, None));
     // Closing to the tray is the default, as before D32.
     assert!(AppSettings::default().close_to_tray);
 

@@ -49,6 +49,15 @@ pub struct AppSettings {
     /// Closing the window keeps Syncmax syncing in the notification
     /// area (Windows); off, closing quits it.
     pub close_to_tray: bool,
+    /// Ask GitHub once a day whether a newer version is out (G9). The
+    /// app does the asking; the rest of these fields is its memory.
+    pub check_updates: bool,
+    /// When GitHub last answered, in ms since 1970; 0 for never.
+    pub update_checked_ms: i64,
+    /// The newer version the last check found, such as `0.3.0`.
+    pub update_found: Option<String>,
+    /// The version the user does not want to hear about.
+    pub update_skipped: Option<String>,
 }
 
 impl Default for AppSettings {
@@ -56,6 +65,10 @@ impl Default for AppSettings {
         Self {
             theme: Theme::System,
             close_to_tray: true,
+            check_updates: true,
+            update_checked_ms: 0,
+            update_found: None,
+            update_skipped: None,
         }
     }
 }

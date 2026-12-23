@@ -41,8 +41,12 @@ Future<AppController> settings(
 FakeApp rust(AppController c) => c.app as FakeApp;
 
 Future<void> tapKey(WidgetTester tester, String key) async {
-  // The page builds lazily: scroll its list until a lower group exists.
+  // The page builds lazily: scroll its list from the top until the group
+  // exists, since it may be above what is built now.
   if (find.byKey(Key(key)).evaluate().isEmpty) {
+    final list = tester.state<ScrollableState>(find.byType(Scrollable).first);
+    list.position.jumpTo(0);
+    await tester.pump();
     await tester.scrollUntilVisible(
       find.byKey(Key(key)),
       200,
@@ -50,6 +54,8 @@ Future<void> tapKey(WidgetTester tester, String key) async {
     );
   }
   await tester.ensureVisible(find.byKey(Key(key)));
+  // The scroll takes effect in the next frame; tap where it is then.
+  await tester.pump();
   await tester.tap(find.byKey(Key(key)));
   await tester.pumpAndSettle();
 }
@@ -149,7 +155,7 @@ void main() {
       final c = controller(phone: false);
       rust(c)
         ..isSetUpNow = false
-        ..saved = const AppSettings(theme: AppTheme.light, closeToTray: true);
+        ..saved = defaultSettings.copyWith(theme: AppTheme.light);
       await c.load();
       expect(c.settings.theme, AppTheme.light);
     });

@@ -58,6 +58,9 @@ abstract class Host {
   /// on Windows, the containing folder in the Files app on Android.
   Future<void> showInFolder(String location, String path);
 
+  /// Open a web page in the browser.
+  Future<void> openLink(String url);
+
   /// Let the user pick files to add to a folder (D34): paths on a PC, file
   /// descriptors the Rust side then owns on Android. Empty if they
   /// cancelled.
@@ -142,6 +145,9 @@ class DesktopHost implements Host {
       _run(showCommand(_os, location, path));
 
   @override
+  Future<void> openLink(String url) => _run(linkCommand(_os, url));
+
+  @override
   Future<rust.StartupInfo?> startup() async =>
       Platform.isWindows ? rust.startWithWindows() : null;
 
@@ -188,6 +194,13 @@ List<String> openCommand(String os, String location, String path) {
     _ => ['xdg-open', p],
   };
 }
+
+/// The command that opens a web page in the default browser.
+List<String> linkCommand(String os, String url) => switch (os) {
+  'windows' => ['rundll32.exe', 'url.dll,FileProtocolHandler', url],
+  'macos' => ['open', url],
+  _ => ['xdg-open', url],
+};
 
 /// The command that shows a file in the file manager, selected where the
 /// OS allows it. Explorer's documented form is `/select, <path>`, as two
@@ -291,6 +304,9 @@ class AndroidHost implements Host {
   @override
   Future<void> open(String location, String path, {required bool dir}) =>
       _ask('openDocument', {'tree': location, 'path': path, 'dir': dir});
+
+  @override
+  Future<void> openLink(String url) => _ask('openLink', {'url': url});
 
   /// SAF cannot select a file in the Files app, so this opens the folder
   /// that holds it (D24).

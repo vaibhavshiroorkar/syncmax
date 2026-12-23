@@ -4,6 +4,17 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- About in Settings: the version, what is new, and the licenses, with
+  the 393 Rust crates inside the app (V, D36).
+- Syncmax asks GitHub once a day for the latest version and tells on the
+  home screen when a newer one has a file for this device: get it or skip
+  it. It sends nothing about the user, installs nothing, and has a switch
+  in About. V: `app/test/updates_test.dart` (with a local HTTP server) and
+  `app/test/update_screens_test.dart`, and the Android 14 emulator with
+  the real GitHub. U: the running Windows app (hand check 19).
+- Release APKs no longer hold the builder's folders, which showed the
+  user name (V: `scripts/build_apk.sh` and its scan).
+
 ## 0.2.6 (2026-12-23)
 
 - A folder added on Android is named after its last part (`Syncmax`),

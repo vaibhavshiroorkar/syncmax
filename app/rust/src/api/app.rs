@@ -77,6 +77,14 @@ pub struct AppSettings {
     pub theme: AppTheme,
     /// Closing the window keeps syncing in the tray; off, it quits.
     pub close_to_tray: bool,
+    /// Ask GitHub once a day whether a newer version is out (G9).
+    pub check_updates: bool,
+    /// When GitHub last answered, in ms since 1970; 0 for never.
+    pub update_checked_ms: i64,
+    /// The newer version the last check found, such as `0.3.0`.
+    pub update_found: Option<String>,
+    /// The version the user does not want to hear about.
+    pub update_skipped: Option<String>,
 }
 
 /// Whether Syncmax starts when the user signs in to Windows (G4).
@@ -337,6 +345,13 @@ pub(crate) fn opener() -> Arc<dyn syncmax_app::Opener> {
 }
 
 impl SyncmaxApp {
+    /// This build's version, such as `0.2.6`. The workspace version; a
+    /// release bumps it together with the pubspec's (HANDBOOK, Release).
+    #[frb(sync)]
+    pub fn version(&self) -> String {
+        env!("CARGO_PKG_VERSION").into()
+    }
+
     #[frb(sync)]
     pub fn is_set_up(&self) -> bool {
         self.0.is_set_up()
@@ -693,6 +708,10 @@ fn settings_info(s: syncmax_app::AppSettings) -> AppSettings {
             syncmax_app::Theme::Dark => AppTheme::Dark,
         },
         close_to_tray: s.close_to_tray,
+        check_updates: s.check_updates,
+        update_checked_ms: s.update_checked_ms,
+        update_found: s.update_found,
+        update_skipped: s.update_skipped,
     }
 }
 
@@ -704,6 +723,10 @@ fn settings_from(s: AppSettings) -> syncmax_app::AppSettings {
             AppTheme::Dark => syncmax_app::Theme::Dark,
         },
         close_to_tray: s.close_to_tray,
+        check_updates: s.check_updates,
+        update_checked_ms: s.update_checked_ms,
+        update_found: s.update_found,
+        update_skipped: s.update_skipped,
     }
 }
 

@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../rust/api/app.dart';
+import '../updates.dart';
+import '../words.dart';
 import 'line_icon.dart';
 import 'parts.dart';
 import 'theme.dart';
@@ -34,6 +36,7 @@ class SettingsPage extends StatelessWidget {
           _Appearance(c: c),
           if (c.startup != null) _Startup(c: c, s: c.startup!),
           const _Privacy(),
+          _About(c: c),
           _Reset(c: c),
         ],
       ),
@@ -306,7 +309,7 @@ class _Startup extends StatelessWidget {
   );
 }
 
-/// G11: what Syncmax sends and to whom. Nothing to switch off.
+/// G11: what Syncmax sends and to whom.
 class _Privacy extends StatelessWidget {
   const _Privacy();
 
@@ -320,8 +323,105 @@ class _Privacy extends StatelessWidget {
         'connect to each other directly over an encrypted link; no '
         'Syncmax server sees your files or your folder list.',
       ),
+      SizedBox(height: Space.s),
+      Text(
+        'Once a day Syncmax asks GitHub which version is the latest. GitHub '
+        'sees your internet address, as any website does, and nothing about '
+        'your files. You can turn this off under About.',
+      ),
     ],
   );
+}
+
+/// G9: this version, what is new in it, the update check and the
+/// licenses of what Syncmax is built from.
+class _About extends StatelessWidget {
+  const _About({required this.c});
+
+  final AppController c;
+
+  Future<void> _do(BuildContext context, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (context.mounted) _say(context, errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final version = c.app.version();
+    final update = c.update;
+    return _Group(
+      key: const Key('about-section'),
+      title: 'About',
+      children: [
+        Text(
+          'Syncmax $version',
+          key: const Key('about-version'),
+          style: text.titleSmall,
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          updateText(
+            checking: c.checkingUpdate,
+            problem: c.updateProblem,
+            update: update,
+            checkedMs: c.settings.updateCheckedMs,
+          ),
+          key: const Key('update-state'),
+          style: text.bodySmall,
+        ),
+        const SizedBox(height: Space.m),
+        Wrap(
+          spacing: Space.s,
+          runSpacing: Space.s,
+          children: [
+            if (update != null)
+              FilledButton(
+                key: const Key('about-get'),
+                onPressed: () =>
+                    _do(context, () => c.host.openLink(releasePage(update))),
+                child: const Text('Get the update'),
+              ),
+            OutlinedButton(
+              key: const Key('update-check'),
+              onPressed: c.checkingUpdate ? null : c.checkUpdateNow,
+              child: const Text('Check now'),
+            ),
+            TextButton(
+              key: const Key('whats-new'),
+              onPressed: () =>
+                  _do(context, () => c.host.openLink(releasePage(version))),
+              child: const Text('What\'s new'),
+            ),
+            TextButton(
+              key: const Key('licenses'),
+              onPressed: () => showLicensePage(
+                context: context,
+                applicationName: 'Syncmax',
+                applicationVersion: version,
+              ),
+              child: const Text('Licenses'),
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.s),
+        SwitchListTile(
+          key: const Key('check-updates'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Check for updates once a day'),
+          subtitle: const Text(
+            'Syncmax tells you on the home screen. It installs nothing by '
+            'itself.',
+          ),
+          value: c.settings.checkUpdates,
+          onChanged: (on) => _do(context, () => c.setCheckUpdates(on)),
+        ),
+      ],
+    );
+  }
 }
 
 /// G15: leave every folder, or erase Syncmax from this device. Files in

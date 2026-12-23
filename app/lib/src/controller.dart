@@ -8,13 +8,17 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import 'host.dart';
 import 'rust/api/app.dart';
+import 'updates.dart';
 import 'words.dart';
 
 class AppController extends ChangeNotifier {
-  AppController(this.app, this.host);
+  AppController(this.app, this.host, {this.fetchLatest = fetchLatestRelease});
 
   final SyncmaxApp app;
   final Host host;
+
+  /// Asks GitHub for the latest release (D36).
+  final FetchLatest fetchLatest;
 
   DeviceInfo? device;
   List<FolderInfo> folders = const [];
@@ -28,6 +32,19 @@ class AppController extends ChangeNotifier {
   String? error;
   Timer? _poll;
 
+  /// False if the settings file could not be read. Then no update check
+  /// runs on its own: it might be turned off there, and saving its result
+  /// would replace the file.
+  bool _settingsRead = true;
+  Timer? _updateTimer;
+  bool _disposed = false;
+
+  /// A check is waiting for GitHub.
+  bool checkingUpdate = false;
+
+  /// Why the last check gave no answer, or null.
+  String? updateProblem;
+
   bool get isSetUp => app.isSetUp();
   bool get running => app.isRunning();
 
@@ -38,6 +55,7 @@ class AppController extends ChangeNotifier {
     try {
       settings = await app.appSettings();
     } catch (e) {
+      _settingsRead = false;
       error = 'App settings could not be read, so defaults apply: $e';
     }
     try {
@@ -64,12 +82,18 @@ class AppController extends ChangeNotifier {
   Future<void> start() => _guard(() async {
     await app.start();
     _poll ??= Timer.periodic(const Duration(seconds: 1), (_) => refresh());
+    // Hourly, so a PC that runs for days asks within an hour of the check
+    // being due, and one that was offline tries again.
+    _updateTimer ??= Timer.periodic(
+      const Duration(hours: 1),
+      (_) => checkUpdateIfDue(),
+    );
+    unawaited(checkUpdateIfDue());
     await refresh();
   });
 
   Future<void> stop() => _guard(() async {
-    _poll?.cancel();
-    _poll = null;
+    _cancelTimers();
     await app.stop();
     notifyListeners();
   });
@@ -91,20 +115,100 @@ class AppController extends ChangeNotifier {
   String get pauseAllLabel => allPaused ? 'Resume all' : 'Pause all';
 
   /// Light, dark, or as the system says (G3).
-  Future<void> setTheme(AppTheme theme) async {
-    await _saveSettings(
-      AppSettings(theme: theme, closeToTray: settings.closeToTray),
-    );
-  }
+  Future<void> setTheme(AppTheme theme) =>
+      _saveSettings((s) => s.copyWith(theme: theme));
 
   /// Closing the window keeps syncing in the tray, or quits (G4).
   Future<void> setCloseToTray(bool on) =>
-      _saveSettings(AppSettings(theme: settings.theme, closeToTray: on));
+      _saveSettings((s) => s.copyWith(closeToTray: on));
 
-  Future<void> _saveSettings(AppSettings next) async {
-    await app.setAppSettings(settings: next);
-    settings = next;
+  Future<void> _lastSave = Future.value();
+
+  /// Change and save the settings, one change at a time: the update check
+  /// saves on its own, and must not undo a choice made at that moment.
+  Future<void> _saveSettings(AppSettings Function(AppSettings) change) {
+    final save = _lastSave.then((_) async {
+      final next = change(settings);
+      await app.setAppSettings(settings: next);
+      settings = next;
+      _settingsRead = true;
+      if (!_disposed) notifyListeners();
+    });
+    // The caller sees a failure; the next save still runs.
+    _lastSave = save.catchError((_) {});
+    return save;
+  }
+
+  /// The newer version the last check found, or null. Gone by itself once
+  /// that version is installed.
+  String? get update {
+    final found = settings.updateFound;
+    return found != null && isNewer(found, app.version()) ? found : null;
+  }
+
+  /// The version the home screen tells about: not a skipped one, and none
+  /// with the check turned off.
+  String? get updateNotice =>
+      settings.checkUpdates && update != settings.updateSkipped ? update : null;
+
+  /// Ask GitHub if the last answer is a day old and the user has not
+  /// turned the check off. A failure shows in Settings only: being offline
+  /// is no news on the home screen.
+  Future<void> checkUpdateIfDue() async {
+    if (!_settingsRead || !settings.checkUpdates || !isSetUp) return;
+    final age = clock().millisecondsSinceEpoch - settings.updateCheckedMs;
+    // A negative age: the clock was ahead at the last check.
+    if (age >= 0 && age < updateCheckEvery.inMilliseconds) return;
+    await _checkUpdate(asked: false);
+  }
+
+  /// Ask GitHub now, also with the daily check off.
+  Future<void> checkUpdateNow() => _checkUpdate(asked: true);
+
+  Future<void> _checkUpdate({required bool asked}) async {
+    if (checkingUpdate) return;
+    checkingUpdate = true;
     notifyListeners();
+    try {
+      final latest = parseRelease(await fetchLatest());
+      // Turned off, erased or closed while GitHub was asked: save nothing.
+      if (_disposed || !isSetUp || !(asked || settings.checkUpdates)) return;
+      final found =
+          isNewer(latest.version, app.version()) &&
+          latest.fits(phone: host.isPhone);
+      AppSettings answered(AppSettings s) => s.copyWith(
+        updateCheckedMs: clock().millisecondsSinceEpoch,
+        updateFound: () => found ? latest.version : null,
+      );
+      if (_settingsRead) {
+        await _saveSettings(answered);
+      } else {
+        settings = answered(settings);
+      }
+      updateProblem = null;
+    } catch (e) {
+      updateProblem = errorText(e);
+    } finally {
+      checkingUpdate = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// Turn the daily check on or off (G9).
+  Future<void> setCheckUpdates(bool on) async {
+    await _saveSettings((s) => s.copyWith(checkUpdates: on));
+    if (on) unawaited(checkUpdateIfDue());
+  }
+
+  /// Do not tell about [version] again; a later one still shows.
+  Future<void> skipUpdate(String version) =>
+      _saveSettings((s) => s.copyWith(updateSkipped: () => version));
+
+  void _cancelTimers() {
+    _poll?.cancel();
+    _poll = null;
+    _updateTimer?.cancel();
+    _updateTimer = null;
   }
 
   /// Start at sign-in, in the tray if [minimised], or not (G4).
@@ -163,8 +267,7 @@ class AppController extends ChangeNotifier {
   /// Erase what Syncmax keeps on this device (G15). The app then shows
   /// setup, as on first start. Throws what Rust says.
   Future<void> eraseDevice() async {
-    _poll?.cancel();
-    _poll = null;
+    _cancelTimers();
     try {
       await app.eraseDevice();
     } catch (_) {
@@ -290,13 +393,39 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _poll?.cancel();
+    _disposed = true;
+    _cancelTimers();
     super.dispose();
   }
 }
 
 /// The settings before any are saved.
-const defaultSettings = AppSettings(theme: AppTheme.system, closeToTray: true);
+const defaultSettings = AppSettings(
+  theme: AppTheme.system,
+  closeToTray: true,
+  checkUpdates: true,
+  updateCheckedMs: 0,
+);
+
+extension ChangeSettings on AppSettings {
+  /// These settings with some changed. The nullable ones take a function,
+  /// so that null can be set.
+  AppSettings copyWith({
+    AppTheme? theme,
+    bool? closeToTray,
+    bool? checkUpdates,
+    int? updateCheckedMs,
+    String? Function()? updateFound,
+    String? Function()? updateSkipped,
+  }) => AppSettings(
+    theme: theme ?? this.theme,
+    closeToTray: closeToTray ?? this.closeToTray,
+    checkUpdates: checkUpdates ?? this.checkUpdates,
+    updateCheckedMs: updateCheckedMs ?? this.updateCheckedMs,
+    updateFound: updateFound == null ? this.updateFound : updateFound(),
+    updateSkipped: updateSkipped == null ? this.updateSkipped : updateSkipped(),
+  );
+}
 
 /// How long a "sync now" on a paused or waiting folder may take, and how long it
 /// waits for a paired device to answer.

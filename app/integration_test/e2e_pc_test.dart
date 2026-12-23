@@ -39,6 +39,7 @@ Future<void> main() async {
     final pc = AppController(
       await openApp(home: join(e2e, 'home-pc')),
       FakeHost(isPhone: false, folder: folder.path, parent: e2e),
+      fetchLatest: () async => throw 'no update check in tests',
     );
     await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'e2e-pc'));
     await tester.tap(find.byKey(const Key('set-up')));

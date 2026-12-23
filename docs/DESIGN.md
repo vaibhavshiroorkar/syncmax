@@ -236,6 +236,8 @@ sibling file):
   the home app bar opens it, next to the folder card's `sliders`. Each
   group is a `SectionTitle` over a card. Destructive actions are text
   buttons in the danger color and ask first; Erase asks twice.
+- News that needs no answer, such as a new version (D36), is a `Note`
+  above the folders with the `info` icon and its actions below the text.
 - A choice of two or three is a segmented control (`ChoiceTrack` in
   `parts.dart`): the options on a sheet-fill pill track, the chosen one
   raised with a line border and 600 weight. Auto sync includes icons.

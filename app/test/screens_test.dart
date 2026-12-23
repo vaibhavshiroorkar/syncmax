@@ -71,6 +71,8 @@ final screens = <String, Screen>{
   'setup': (c, phone) =>
       SetupPage(c: c, suggested: phone ? 'Pixel 8' : 'DESK-PC'),
   'home': (c, phone) => HomePage(c: c),
+  // A newer version is out (D36).
+  'home-update': (c, phone) => HomePage(c: _withUpdate(c)),
   'home-empty': (c, phone) => HomePage(c: c..folders = const []),
   'join': (c, phone) => PairJoinPage(c: c, android: phone),
   'pair': (c, phone) => PairShowPage(c: c),
@@ -181,12 +183,20 @@ final screens = <String, Screen>{
   // The app's Settings page (docs/plans/app-settings.md), top and bottom.
   'app-settings': (c, phone) => SettingsPage(c: c),
   'app-settings-end': (c, phone) => SettingsPage(c: c),
+  'app-settings-about': (c, phone) => SettingsPage(c: _withUpdate(c)),
   // Save to Syncmax, after a share from the gallery (D35).
   'share': (c, phone) => SharePage(
     c: c,
     names: const ['IMG_0001.jpg', 'IMG_0002.jpg', 'Trip notes.pdf'],
   ),
 };
+
+/// [c] after a check that found a newer version.
+AppController _withUpdate(AppController c) => c
+  ..settings = defaultSettings.copyWith(
+    updateCheckedMs: ago(const Duration(hours: 1)),
+    updateFound: () => '0.3.0',
+  );
 
 /// What to tap once a screen is drawn, to show a part that opens later.
 String? _tapAfter(String screen, AppController c) => switch (screen) {
@@ -262,6 +272,13 @@ void main() {
               find.byKey(const Key('reset-section')),
               200,
               // The page's list; the device ID's text scrolls too.
+              scrollable: find.byType(Scrollable).first,
+            );
+          }
+          if (entry.key == 'app-settings-about') {
+            await tester.scrollUntilVisible(
+              find.byKey(const Key('check-updates')),
+              200,
               scrollable: find.byType(Scrollable).first,
             );
           }

@@ -9,6 +9,48 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-23 D36. About, licenses and the update check
+
+**Criteria** (A). The user learns of a new version without looking for
+it, on the phone and the PC. The check tells GitHub nothing about the
+user, can be turned off, and never gets in the way of syncing. No new
+dependency.
+
+**Decision** (V, `app/test/updates_test.dart` and
+`app/test/update_screens_test.dart`, `crates/app/tests/device.rs`, and
+on the Android 14 emulator 2026-12-23 against the real GitHub: the first
+check after setup, Check now, the offline message, What's new in the
+browser, Licenses, and the home note and Skip with a made-up 0.3.0. The
+running Windows app is hand check 19).
+- Once a day, while Syncmax is open and set up, Dart's own HTTP client
+  asks GitHub's API for the latest release. An hourly timer looks
+  whether a day has passed, so a failed check is tried again. The request
+  names only the app (`User-Agent: Syncmax`). It is on by default, and
+  Settings, Privacy says what it does.
+- A release counts only if it has a file for this device. Releases so
+  far carry only an APK, so a PC hears of none until a Windows package
+  ships with `windows` in its name.
+- A newer version shows as a note on the home screen: get it (its release
+  page in the browser) or skip that version. The link is built from the
+  version number, never taken from the answer. Installing is G16.
+- `app.json` keeps the switch, the time of the last answer, the version
+  found and the one skipped. If the file cannot be read, no check runs on
+  its own and none is saved: the check might be turned off in there.
+  Settings are saved one change at a time, so a check cannot undo a
+  choice made in the same moment.
+- A failed check shows in Settings only. Being offline is no error.
+- What's new opens the release page of the running version. The CHANGELOG
+  is written for developers; the release notes are for users.
+- Licenses is Flutter's page plus the Rust crates' license files, which
+  Flutter does not know of. `scripts/rust_licenses.py` collects them and
+  `ci_local.sh` fails if the list is out of date.
+
+**Rejected**: asking from Rust (an HTTP client in the core for one
+request); a background job for the check (G5 brings notifications, and
+the phone app is opened often enough, A); showing the bundled CHANGELOG.
+
+---
+
 ## 2026-12-22 D35. Share to Syncmax on Android
 
 **Criteria** (A). From the gallery or any app, the user can send files

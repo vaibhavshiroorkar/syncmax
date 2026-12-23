@@ -140,6 +140,12 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     them; tap a folder. They appear in its Files page and reach the
     PC. Share again and press Back: nothing is added.
 
+19. **About and updates (D36, U), about 2 minutes on the phone and the
+    PC**: Settings, About shows the version. Check now says when it
+    checked. What's new opens this version's page in the browser.
+    Licenses lists `iroh`. After the next release, the phone's home
+    screen says so within a day.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -192,7 +198,7 @@ Follow-ups (suggestions, not started):
 - Share text and links (quick send, 0.4).
 - Found 2026-12-22 on the emulator: a folder added on Android was named
   `primary%3ADocuments%2FSyncmax` (the tree URI's encoded id). Fixed
-  2026-12-22 (see the changelog); U: not yet seen on the emulator.
+  in 0.2.6; V: seen on the Android 14 emulator, 2026-12-23.
 
 ## Files list in the app (done 2026-12-19; hand check waits on item 7)
 
@@ -285,7 +291,7 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
       - Android's SAF walk still lists an ignored directory before
         skipping it; prune it there too if big trees show up.
       - A synced include file of shared patterns, if people ask (D28).
-- [ ] 4. Network and power rules, history settings, folder
+- [x] 4. Network and power rules, history settings, folder
       management, in the order the user picks (network and power
       first, then folder management and history settings).
   - [x] 4a. Network and power rules (D29, 2026-12-20). Per folder and
@@ -322,7 +328,7 @@ All four steps go into Preview 1 (the user's call, 2026-12-19).
         `crates/app/tests/history.rs` and
         `app/test/folder_settings_test.dart`. Hand check: items 13 and 14.
 
-## App settings (planned 2026-12-19, step 1 in progress)
+## App settings (planned 2026-12-19, step 1 done 2026-12-23)
 
 Plan: [plans/app-settings.md](plans/app-settings.md). The standard
 app-wide options (G1 to G15): device name, devices list, theme, start
@@ -332,15 +338,18 @@ recovery phrase and language. Runs after the folder options. Release
 split accepted by the user on 2026-12-19: Preview 1 gets G1, G2 (list
 and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 
-- [ ] 1. Settings screen: G1, G3, G4, G9, G11, G15. Built here in
+- [x] 1. Settings screen: G1, G3, G4, G9, G11, G15. Built here in
       three parts:
   - [x] 1a. Page, G1 (rename, ID, port), G3 theme, G11 privacy, G15
         reset (D32, 2026-12-22). Hand check: item 15.
   - [x] 1b. G4: start with Windows, start minimised, close to tray or
         quit; Settings in the tray menu (D33, 2026-12-22). Hand check:
         item 16.
-  - [ ] 1c. G9: version, what's new, licenses, the update check and
-        its home-screen notice.
+  - [x] 1c. G9: version, what's new, licenses, the update check and
+        its home-screen notice (D36, 2026-12-23). Hand check: item 19.
+        Follow-up (suggestion, not started): the licenses of the Android
+        libraries Gradle adds (CameraX, the barcode reader) are not on
+        the page.
 - [ ] 2. Notifications (G5) and diagnostics (G10).
 - [ ] 3. Devices list (G2), then remove with key rotation (tests
       first).
@@ -425,11 +434,10 @@ Follow-ups found in M4 (suggestions, not started):
   `*.key`; a `.jks` keystore needs adding).
 - A release workflow that builds and attaches the APK, so a release does
   not depend on this PC. Free on a public repo's standard runners (A).
-- Strip the builder's folders from release builds. The v0.2.0 APK holds
-  `C:\Users\vaibh\.cargo\registry\...` in 1,578 Rust panic paths and one
-  Flutter plugin-registrant URI with the project folder (V:
-  `scripts/scan_apk.py`, 2026-12-16). Rust's `--remap-path-prefix` would
-  cover the first (A: not tried with cargokit); the Flutter one is U.
+- Done 2026-12-23: release builds no longer hold the builder's folders
+  (`scripts/build_apk.sh`; V: a test build had none, and the scan now
+  fails on them). Every APK up to 0.2.6 shows the user name in Rust
+  panic paths and one Flutter address.
 
 ## M2: core engine, desktop to desktop (done, gaps below)
 

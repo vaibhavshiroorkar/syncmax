@@ -210,6 +210,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   });
 
   Future<void> undoLocal({required String folderId});
+
+  /// This build's version, such as `0.2.6`. The workspace version; a
+  /// release bumps it together with the pubspec's (HANDBOOK, Release).
+  String version();
 }
 
 /// A file that was added. `ignored`: it matches the folder's ignore
@@ -239,10 +243,35 @@ class AppSettings {
   /// Closing the window keeps syncing in the tray; off, it quits.
   final bool closeToTray;
 
-  const AppSettings({required this.theme, required this.closeToTray});
+  /// Ask GitHub once a day whether a newer version is out (G9).
+  final bool checkUpdates;
+
+  /// When GitHub last answered, in ms since 1970; 0 for never.
+  final PlatformInt64 updateCheckedMs;
+
+  /// The newer version the last check found, such as `0.3.0`.
+  final String? updateFound;
+
+  /// The version the user does not want to hear about.
+  final String? updateSkipped;
+
+  const AppSettings({
+    required this.theme,
+    required this.closeToTray,
+    required this.checkUpdates,
+    required this.updateCheckedMs,
+    this.updateFound,
+    this.updateSkipped,
+  });
 
   @override
-  int get hashCode => theme.hashCode ^ closeToTray.hashCode;
+  int get hashCode =>
+      theme.hashCode ^
+      closeToTray.hashCode ^
+      checkUpdates.hashCode ^
+      updateCheckedMs.hashCode ^
+      updateFound.hashCode ^
+      updateSkipped.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -250,7 +279,11 @@ class AppSettings {
       other is AppSettings &&
           runtimeType == other.runtimeType &&
           theme == other.theme &&
-          closeToTray == other.closeToTray;
+          closeToTray == other.closeToTray &&
+          checkUpdates == other.checkUpdates &&
+          updateCheckedMs == other.updateCheckedMs &&
+          updateFound == other.updateFound &&
+          updateSkipped == other.updateSkipped;
 }
 
 /// Light or dark, or as the system says (G3).

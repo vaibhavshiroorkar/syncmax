@@ -45,7 +45,11 @@ Future<void> main() async {
     if (tree == null) {
       fail('no SAF grant for SyncmaxTest ($trees): run e2e/grant.sh first');
     }
-    final c = AppController(await openApp(home: home), host);
+    final c = AppController(
+      await openApp(home: home),
+      host,
+      fetchLatest: () async => throw 'no update check in tests',
+    );
     c.isSetUp ? await c.load() : await c.setUp('rules-phone');
     final f =
         (await c.app.folders()).firstOrNull ??

@@ -1,10 +1,12 @@
 // The fake Rust side and sample data the widget tests draw screens with.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/host.dart';
 import 'package:syncmax/src/rust/api/app.dart';
+import 'package:syncmax/src/updates.dart';
 
 /// A fixed "now" for the sample data: 2026-12-19 10:30 local time.
 final now = DateTime(2026, 12, 19, 10, 30);
@@ -393,6 +395,12 @@ class FakeApp implements SyncmaxApp {
     return f.historyVersions;
   }
 
+  /// This build's version.
+  String versionNow = '0.2.6';
+
+  @override
+  String version() => versionNow;
+
   /// The device is set up until a test erases it.
   bool isSetUpNow = true;
 
@@ -590,6 +598,9 @@ class FakeHost implements Host {
   Future<void> open(String location, String path, {required bool dir}) async =>
       calls.add('open${dir ? ' dir' : ''} $location "$path"');
 
+  @override
+  Future<void> openLink(String url) async => calls.add('link $url');
+
   /// Start with Windows as the fake registry holds it; null on a phone.
   StartupInfo? startupNow;
 
@@ -739,16 +750,27 @@ FolderInfo withSettings(
 const sampleDeviceId =
     '7c1e9a40d25f83b6e0a4c7d19f2b5e8a3d6c0f9b4e7a1d2c5f8b0e3a6d9c2f15';
 
+/// GitHub's answer for the latest release, cut to what the app reads.
+String releaseJson(String version, {List<String>? files}) => jsonEncode({
+  'tag_name': 'v$version',
+  'assets': [
+    for (final f in files ?? ['syncmax-$version-arm64.apk']) {'name': f},
+  ],
+});
+
 AppController controller({
   required bool phone,
   List<VersionInfo> versions = const [],
   List<ConflictInfo> open = const [],
   Map<String, List<FileInfo>> files = const {},
   int? pageSize,
+  FetchLatest? latest,
 }) {
   final c = AppController(
     FakeApp(versions: versions, open: open, files: files, pageSize: pageSize),
     FakeHost(isPhone: phone),
+    // Never the real GitHub from a test.
+    fetchLatest: latest ?? () async => releaseJson('0.2.6'),
   );
   c.device = DeviceInfo(
     id: sampleDeviceId,

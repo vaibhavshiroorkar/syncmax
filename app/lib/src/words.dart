@@ -80,6 +80,20 @@ String addedText(List<AddedFile> added, {String? into}) {
   return '$line $which on this device.';
 }
 
+/// How the update check stands (G9), in one line.
+String updateText({
+  required bool checking,
+  required String? problem,
+  required String? update,
+  required int checkedMs,
+}) {
+  if (checking) return 'Checking...';
+  if (problem != null) return 'The last check failed. $problem';
+  if (update != null) return 'Version $update is available.';
+  if (checkedMs == 0) return 'Not checked yet.';
+  return 'No newer version for this device. Checked ${whenText(checkedMs)}.';
+}
+
 /// Where a folder lives, as a person reads it. An Android tree URI
 /// (`content://.../tree/primary%3ADocuments%2FSyncmax`) shows the path
 /// inside the phone's storage: `Documents/Syncmax`. Anything else as is.

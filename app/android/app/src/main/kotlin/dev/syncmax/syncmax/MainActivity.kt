@@ -100,6 +100,7 @@ class MainActivity : FlutterActivity() {
                     call.argument<Boolean>("dir")!!,
                     result,
                 )
+                "openLink" -> openLink(call.argument<String>("url")!!, result)
                 else -> result.notImplemented()
             }
         }
@@ -168,6 +169,15 @@ class MainActivity : FlutterActivity() {
             result.error("no-app", "No app on this phone opens $what.", null)
         } catch (e: SecurityException) {
             result.error("denied", "Android refused to open it: ${e.message}", null)
+        }
+    }
+
+    private fun openLink(url: String, result: MethodChannel.Result) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            result.success(null)
+        } catch (e: ActivityNotFoundException) {
+            result.error("no-app", "No app on this phone opens web pages.", null)
         }
     }
 
