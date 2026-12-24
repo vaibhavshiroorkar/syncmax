@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.8 (2026-12-25)
+
 - Notifications on Windows and Android, with a switch per kind: a new
   conflict, a folder that stopped, many changes held back, a new folder
   in sync. On Windows also a new version. They show only while Syncmax
