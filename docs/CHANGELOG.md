@@ -4,6 +4,17 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.9 (2026-12-25)
+
+- Fixed: 0.2.8 stayed on its logo on every phone. Its file held the Rust
+  core of 0.2.7, because a failed Rust build did not stop the app build.
+  A failed build now stops it (V: `lab/tests/test_build_tool_exit.py`),
+  and `scripts/check_apk.py` opens each release APK as an update of the
+  last one before it is published (V: 0.2.8 fails it, 0.2.9 passes).
+- If the core cannot load, Syncmax says so on screen instead of staying
+  on the logo (V: `app/test/start_error_test.dart`).
+- The S in the logo stands straight, on every icon.
+
 ## 0.2.8 (2026-12-25)
 
 - Notifications on Windows and Android, with a switch per kind: a new
