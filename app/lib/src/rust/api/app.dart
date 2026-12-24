@@ -42,6 +42,13 @@ Future<void> setStartWithWindows({
   minimised: minimised,
 );
 
+/// The tags of clicked Windows notifications, while the app runs.
+Stream<String> noticeClicks() => RustLib.instance.api.crateApiAppNoticeClicks();
+
+/// Show a Windows notification.
+Future<void> showNotice({required NoticeInfo notice}) =>
+    RustLib.instance.api.crateApiAppShowNotice(notice: notice);
+
 /// Open (and lock) the home at `home`, or share the one already open in
 /// this process.
 Future<SyncmaxApp> openApp({required String home}) =>
@@ -77,6 +84,9 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<DeviceInfo> device();
 
+  /// The diagnostic report (G10); `os` is the system's version text.
+  Future<String> diagnostics({required String os});
+
   /// Remove every kept version of a folder on this device; the files in
   /// the folder stay. Returns how many went.
   Future<PlatformInt64> emptyHistory({required String folderId});
@@ -89,6 +99,9 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   /// A folder's kept versions, newest first.
   Future<List<VersionInfo>> history({required String folderId});
+
+  /// The home folder; the log is in its `logs` folder (G10).
+  String homeDir();
 
   bool isRunning();
 
@@ -107,6 +120,9 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     String? cursor,
     required int limit,
   });
+
+  /// The news since the last call, of the kinds Settings has on (G5).
+  Future<List<NoticeInfo>> newNotices();
 
   void pairCancel();
 
@@ -255,6 +271,15 @@ class AppSettings {
   /// The version the user does not want to hear about.
   final String? updateSkipped;
 
+  /// Which news makes a notification (G5).
+  final bool notifyConflicts;
+  final bool notifyStopped;
+  final bool notifyApproval;
+  final bool notifyFirstSync;
+
+  /// Android was asked for the notification permission once.
+  final bool notifyAsked;
+
   const AppSettings({
     required this.theme,
     required this.closeToTray,
@@ -262,6 +287,11 @@ class AppSettings {
     required this.updateCheckedMs,
     this.updateFound,
     this.updateSkipped,
+    required this.notifyConflicts,
+    required this.notifyStopped,
+    required this.notifyApproval,
+    required this.notifyFirstSync,
+    required this.notifyAsked,
   });
 
   @override
@@ -271,7 +301,12 @@ class AppSettings {
       checkUpdates.hashCode ^
       updateCheckedMs.hashCode ^
       updateFound.hashCode ^
-      updateSkipped.hashCode;
+      updateSkipped.hashCode ^
+      notifyConflicts.hashCode ^
+      notifyStopped.hashCode ^
+      notifyApproval.hashCode ^
+      notifyFirstSync.hashCode ^
+      notifyAsked.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -283,7 +318,12 @@ class AppSettings {
           checkUpdates == other.checkUpdates &&
           updateCheckedMs == other.updateCheckedMs &&
           updateFound == other.updateFound &&
-          updateSkipped == other.updateSkipped;
+          updateSkipped == other.updateSkipped &&
+          notifyConflicts == other.notifyConflicts &&
+          notifyStopped == other.notifyStopped &&
+          notifyApproval == other.notifyApproval &&
+          notifyFirstSync == other.notifyFirstSync &&
+          notifyAsked == other.notifyAsked;
 }
 
 /// Light or dark, or as the system says (G3).
@@ -669,6 +709,31 @@ enum KeepSide {
 
   /// Both; the copy gets a plain name next to the original.
   both,
+}
+
+/// News for a notification (G5). A later one with the same tag replaces it.
+class NoticeInfo {
+  final String tag;
+  final String title;
+  final String text;
+
+  const NoticeInfo({
+    required this.tag,
+    required this.title,
+    required this.text,
+  });
+
+  @override
+  int get hashCode => tag.hashCode ^ title.hashCode ^ text.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NoticeInfo &&
+          runtimeType == other.runtimeType &&
+          tag == other.tag &&
+          title == other.title &&
+          text == other.text;
 }
 
 class PairResult {

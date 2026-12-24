@@ -22,7 +22,14 @@ pub fn app(home: &Path) -> syncmax_app::Result<Arc<App>> {
     if let Some((_, app)) = apps.iter().find(|(h, _)| h == home) {
         return Ok(app.clone());
     }
+    // From here on Syncmax's own lines go to `<home>/logs`, and on Android
+    // to logcat too.
+    syncmax_app::log_to_file(home, |_line| {
+        #[cfg(target_os = "android")]
+        crate::android::log(_line);
+    });
     let app = Arc::new(App::open(home, crate::api::app::opener())?);
+    syncmax_types::log!("Syncmax opened");
     apps.push((home.to_path_buf(), app.clone()));
     Ok(app)
 }

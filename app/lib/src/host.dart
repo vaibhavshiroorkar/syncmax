@@ -61,6 +61,24 @@ abstract class Host {
   /// Open a web page in the browser.
   Future<void> openLink(String url);
 
+  /// Show a system notification (G5); one with the same tag is replaced.
+  Future<void> notify(rust.NoticeInfo notice);
+
+  /// Whether Android lets Syncmax show notifications; null where the user
+  /// is not asked (a PC).
+  Future<bool?> notificationsAllowed();
+
+  /// Ask for that permission; returns whether it is there now. Android
+  /// shows its dialog at most twice, then answers no by itself.
+  Future<bool> askNotifications();
+
+  /// Open Android's own notification settings for Syncmax.
+  Future<void> openNotificationSettings();
+
+  /// Save [text] where the user chooses, as [name] unless they change it.
+  /// False if they cancelled.
+  Future<bool> saveText(String name, String text);
+
   /// Let the user pick files to add to a folder (D34): paths on a PC, file
   /// descriptors the Rust side then owns on Android. Empty if they
   /// cancelled.
@@ -146,6 +164,29 @@ class DesktopHost implements Host {
 
   @override
   Future<void> openLink(String url) => _run(linkCommand(_os, url));
+
+  @override
+  Future<void> notify(rust.NoticeInfo notice) async {
+    // Linux and macOS have no app yet.
+    if (Platform.isWindows) await rust.showNotice(notice: notice);
+  }
+
+  @override
+  Future<bool?> notificationsAllowed() async => null;
+
+  @override
+  Future<bool> askNotifications() async => true;
+
+  @override
+  Future<void> openNotificationSettings() async {}
+
+  @override
+  Future<bool> saveText(String name, String text) async {
+    final to = await fs.getSaveLocation(suggestedName: name);
+    if (to == null) return false;
+    await File(to.path).writeAsString(text);
+    return true;
+  }
 
   @override
   Future<rust.StartupInfo?> startup() async =>
@@ -307,6 +348,32 @@ class AndroidHost implements Host {
 
   @override
   Future<void> openLink(String url) => _ask('openLink', {'url': url});
+
+  @override
+  Future<void> notify(rust.NoticeInfo n) =>
+      _ask('notify', {'tag': n.tag, 'title': n.title, 'text': n.text});
+
+  @override
+  Future<bool?> notificationsAllowed() =>
+      _channel.invokeMethod<bool>('notificationsAllowed');
+
+  @override
+  Future<bool> askNotifications() async =>
+      (await _channel.invokeMethod<bool>('askNotifications')) ?? false;
+
+  @override
+  Future<void> openNotificationSettings() =>
+      _channel.invokeMethod<void>('openNotificationSettings');
+
+  @override
+  Future<bool> saveText(String name, String text) async {
+    try {
+      final args = {'name': name, 'text': text};
+      return (await _channel.invokeMethod<bool>('saveText', args)) ?? false;
+    } on PlatformException catch (e) {
+      throw HostError(e.message ?? e.code);
+    }
+  }
 
   /// SAF cannot select a file in the Files app, so this opens the folder
   /// that holds it (D24).

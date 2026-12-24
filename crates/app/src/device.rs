@@ -27,6 +27,9 @@ const ERASED: &[&str] = &[
     "removed",
     SETTINGS_FILE,
     "app.tmp",
+    crate::notices::NOTICES_FILE,
+    "notices.tmp",
+    crate::logfile::LOGS_DIR,
 ];
 
 /// Light or dark, or as the system says.
@@ -58,6 +61,13 @@ pub struct AppSettings {
     pub update_found: Option<String>,
     /// The version the user does not want to hear about.
     pub update_skipped: Option<String>,
+    /// Which news makes a notification (G5), one switch per kind.
+    pub notify_conflicts: bool,
+    pub notify_stopped: bool,
+    pub notify_approval: bool,
+    pub notify_first_sync: bool,
+    /// Android was asked for the notification permission once.
+    pub notify_asked: bool,
 }
 
 impl Default for AppSettings {
@@ -69,6 +79,11 @@ impl Default for AppSettings {
             update_checked_ms: 0,
             update_found: None,
             update_skipped: None,
+            notify_conflicts: true,
+            notify_stopped: true,
+            notify_approval: true,
+            notify_first_sync: true,
+            notify_asked: false,
         }
     }
 }
@@ -138,6 +153,7 @@ impl App {
         for name in ERASED {
             remove(&self.home.0.join(name))?;
         }
+        *self.told.lock().expect("notices lock") = None;
         Ok(())
     }
 }

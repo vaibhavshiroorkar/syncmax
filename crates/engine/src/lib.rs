@@ -216,7 +216,7 @@ impl<F: Fs> Engine<F> {
             drop(job.file);
             if let Err(e) = self.remove_temp(&job.temp) {
                 // Left for the start-up clean-up of .syncmax/tmp.
-                eprintln!("syncmax: could not remove temp file {}: {e}", job.temp);
+                syncmax_types::log!("could not remove a temp file", "{}: {e}", job.temp);
             }
         }
     }
@@ -240,7 +240,7 @@ impl<F: Fs> Engine<F> {
                 let paths: Vec<String> = self.fetch.jobs.keys().cloned().collect();
                 for p in paths {
                     if let Some(job) = self.fetch.take_job(&p) {
-                        eprintln!("syncmax: folder missing; dropped transfer of {p} ({e})");
+                        syncmax_types::log!("folder missing; dropped a transfer", "{p}: {e}");
                         drop(job.file);
                     }
                 }

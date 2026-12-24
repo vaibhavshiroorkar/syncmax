@@ -9,6 +9,7 @@ import '../controller.dart';
 import '../rust/api/app.dart';
 import '../updates.dart';
 import '../words.dart';
+import 'diagnostics_page.dart';
 import 'line_icon.dart';
 import 'parts.dart';
 import 'theme.dart';
@@ -35,7 +36,9 @@ class SettingsPage extends StatelessWidget {
           if (c.device != null) _ThisDevice(c: c, d: c.device!),
           _Appearance(c: c),
           if (c.startup != null) _Startup(c: c, s: c.startup!),
+          _Notifications(c: c),
           const _Privacy(),
+          _Help(c: c),
           _About(c: c),
           _Reset(c: c),
         ],
@@ -304,6 +307,156 @@ class _Startup extends StatelessWidget {
         ),
         value: c.settings.closeToTray,
         onChanged: (on) => _do(context, () => c.setCloseToTray(on)),
+      ),
+    ],
+  );
+}
+
+/// G5: which news makes a system notification.
+class _Notifications extends StatelessWidget {
+  const _Notifications({required this.c});
+
+  final AppController c;
+
+  Future<void> _do(BuildContext context, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (context.mounted) _say(context, errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = c.settings;
+    Widget kind(
+      String key,
+      String title,
+      bool value,
+      Future<void> Function(bool on) set, {
+      String? subtitle,
+    }) => SwitchListTile(
+      key: Key(key),
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      value: value,
+      onChanged: (on) => _do(context, () => set(on)),
+    );
+    return _Group(
+      key: const Key('notifications-section'),
+      title: 'Notifications',
+      children: [
+        if (c.notificationsAllowed == false) ...[
+          const Text(
+            'Android does not let Syncmax show notifications.',
+            key: Key('notifications-off'),
+          ),
+          const SizedBox(height: Space.s),
+          OutlinedButton(
+            key: const Key('notifications-allow'),
+            onPressed: () => _do(context, c.allowNotifications),
+            child: const Text('Allow notifications'),
+          ),
+          const SizedBox(height: Space.s),
+        ],
+        kind(
+          'notify-conflicts',
+          'A new conflict',
+          s.notifyConflicts,
+          (on) => c.setNotify(conflicts: on),
+        ),
+        kind(
+          'notify-stopped',
+          'A folder stopped syncing',
+          s.notifyStopped,
+          (on) => c.setNotify(stopped: on),
+        ),
+        kind(
+          'notify-approval',
+          'Many changes held back',
+          s.notifyApproval,
+          (on) => c.setNotify(approval: on),
+          subtitle:
+              'When other devices would replace or delete a large part of a '
+              'folder at once.',
+        ),
+        kind(
+          'notify-first-sync',
+          'A new folder is in sync',
+          s.notifyFirstSync,
+          (on) => c.setNotify(firstSync: on),
+        ),
+        const SizedBox(height: Space.xs),
+        Text(
+          'None appear while you have Syncmax open in front of you.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+}
+
+/// G10: what to send with a bug report, and where.
+class _Help extends StatelessWidget {
+  const _Help({required this.c});
+
+  final AppController c;
+
+  Future<void> _do(BuildContext context, Future<void> Function() f) async {
+    try {
+      await f();
+    } catch (e) {
+      if (context.mounted) _say(context, errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _Group(
+    key: const Key('help-section'),
+    title: 'Help',
+    children: [
+      const Text(
+        'A diagnostic report helps to find a bug. It has no names, paths or '
+        'keys in it, and nothing is sent until you attach it yourself.',
+      ),
+      const SizedBox(height: Space.m),
+      Wrap(
+        spacing: Space.s,
+        runSpacing: Space.s,
+        children: [
+          OutlinedButton(
+            key: const Key('diagnostics'),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => DiagnosticsPage(c: c)),
+            ),
+            child: const Text('Diagnostic report'),
+          ),
+          TextButton(
+            key: const Key('report-bug'),
+            onPressed: () => _do(context, () => c.host.openLink(newIssueUrl)),
+            child: const Text('Report a bug'),
+          ),
+          // A phone keeps the log where no file manager can go.
+          if (!c.host.isPhone)
+            TextButton(
+              key: const Key('open-logs'),
+              onPressed: () => _do(
+                context,
+                () => c.host.open(c.app.homeDir(), 'logs', dir: true),
+              ),
+              child: const Text('Open log folder'),
+            ),
+        ],
+      ),
+      const SizedBox(height: Space.s),
+      Text(
+        c.host.isPhone
+            ? 'Bug reports are public.'
+            : 'Bug reports are public. The log folder has file and folder '
+                  'names in it: attach the diagnostic report instead.',
+        style: Theme.of(context).textTheme.bodySmall,
       ),
     ],
   );

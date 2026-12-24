@@ -4,6 +4,18 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- Notifications on Windows and Android, with a switch per kind: a new
+  conflict, a folder that stopped, many changes held back, a new folder
+  in sync. On Windows also a new version. They show only while Syncmax
+  is not in front (V, D37; the running Windows app is hand check 20).
+- Help in Settings: a diagnostic report with no names, paths or keys in
+  it, to read, copy or save; a link to report a bug; on the PC the log
+  folder. V: `crates/app/tests/notices.rs` checks the report against a
+  real log full of names.
+- Fixed: one folder missing at start, such as an unplugged drive, kept
+  every folder from syncing. Now only that folder stops (V, the same
+  test).
+
 ## 0.2.7 (2026-12-23)
 
 - About in Settings: the version, what is new, and the licenses, with

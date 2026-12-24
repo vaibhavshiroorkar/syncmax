@@ -216,6 +216,8 @@ struct Worker {
     /// When a peer's frame last came in (0: never), so a run can tell a
     /// peer that still fetches from one that is done.
     last_frame_at: Mtime,
+    /// A scan has ended without an error this run.
+    scanned: bool,
     /// UDP bytes of links that closed, so totals survive reconnects.
     closed_bytes: (u64, u64),
     /// Open conflicts, with the local sequence and time they were counted
@@ -246,6 +248,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gat
         last_status: Instant::now() - STATUS_EVERY,
         last_error: None,
         last_frame_at: 0,
+        scanned: false,
         closed_bytes: (0, 0),
         conflicts: None,
     };
@@ -378,8 +381,9 @@ impl Worker {
         let frame = match Frame::from_bytes(data) {
             Ok(f) => f,
             Err(e) => {
-                eprintln!(
-                    "syncmax: {}: undecodable frame ({e}); dropping link",
+                syncmax_types::log!(
+                    "undecodable frame; dropping the link",
+                    "{}: {e}",
                     peer.short()
                 );
                 self.drop_peer(peer, "bad frame");
@@ -389,8 +393,9 @@ impl Worker {
         match self.engine.handle(peer, frame, now()) {
             Ok(replies) => self.send(peer, replies),
             Err(EngineError::Peer(e)) => {
-                eprintln!(
-                    "syncmax: {} broke the protocol ({e}); dropping link",
+                syncmax_types::log!(
+                    "a device broke the protocol; dropping the link",
+                    "{}: {e}",
                     peer.short()
                 );
                 self.drop_peer(peer, "protocol error");
@@ -406,7 +411,10 @@ impl Worker {
         match e {
             EngineError::Io(io) => {
                 let msg = format!("{}: {io}; retrying after the next scan", self.spec.name);
-                eprintln!("syncmax: {msg}");
+                syncmax_types::log!(
+                    "a folder hit a file error; retrying after the next scan",
+                    "{msg}"
+                );
                 self.last_error = Some(msg);
                 self.dirty.get_or_insert_with(Instant::now);
                 Ok(())
@@ -448,8 +456,9 @@ impl Worker {
         if due {
             self.dirty = None;
             self.last_scan = Instant::now();
-            if let Err(e) = self.engine.scan(now()) {
-                self.soft_error(e)?;
+            match self.engine.scan(now()) {
+                Ok(_) => self.scanned = true,
+                Err(e) => self.soft_error(e)?,
             }
         }
         match self.engine.poll(now()) {
@@ -499,6 +508,7 @@ impl Worker {
                 conflicts,
                 paused: self.held,
                 last_frame_at: self.last_frame_at,
+                scanned: self.scanned,
             },
         )
     }

@@ -49,6 +49,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<String> dco_decode_StreamSink_String_Sse(dynamic raw);
+
+  @protected
   String dco_decode_String(dynamic raw);
 
   @protected
@@ -74,6 +77,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  NoticeInfo dco_decode_box_autoadd_notice_info(dynamic raw);
 
   @protected
   SideInfo dco_decode_box_autoadd_side_info(dynamic raw);
@@ -133,6 +139,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FolderInfo> dco_decode_list_folder_info(dynamic raw);
 
   @protected
+  List<NoticeInfo> dco_decode_list_notice_info(dynamic raw);
+
+  @protected
   List<PeerInfo> dco_decode_list_peer_info(dynamic raw);
 
   @protected
@@ -146,6 +155,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WaitReason> dco_decode_list_wait_reason(dynamic raw);
+
+  @protected
+  NoticeInfo dco_decode_notice_info(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -229,6 +241,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  RustStreamSink<String> sse_decode_StreamSink_String_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
@@ -254,6 +271,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  NoticeInfo sse_decode_box_autoadd_notice_info(SseDeserializer deserializer);
 
   @protected
   SideInfo sse_decode_box_autoadd_side_info(SseDeserializer deserializer);
@@ -315,6 +335,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FolderInfo> sse_decode_list_folder_info(SseDeserializer deserializer);
 
   @protected
+  List<NoticeInfo> sse_decode_list_notice_info(SseDeserializer deserializer);
+
+  @protected
   List<PeerInfo> sse_decode_list_peer_info(SseDeserializer deserializer);
 
   @protected
@@ -328,6 +351,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WaitReason> sse_decode_list_wait_reason(SseDeserializer deserializer);
+
+  @protected
+  NoticeInfo sse_decode_notice_info(SseDeserializer deserializer);
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
@@ -417,6 +443,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_StreamSink_String_Sse(
+    RustStreamSink<String> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
@@ -449,6 +481,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_i_64(
     PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_notice_info(
+    NoticeInfo self,
     SseSerializer serializer,
   );
 
@@ -522,6 +560,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_notice_info(
+    List<NoticeInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_peer_info(List<PeerInfo> self, SseSerializer serializer);
 
   @protected
@@ -547,6 +591,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<WaitReason> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_notice_info(NoticeInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);

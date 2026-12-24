@@ -130,7 +130,10 @@ impl CloudPeer {
 
     fn broken(&mut self, dev: &DeviceId, e: Bad, grew: bool) -> Result<(bool, bool)> {
         let msg = format!("log of {}: {}", dev.short(), e.0);
-        eprintln!("syncmax: cloud: {msg}; reading stops there");
+        syncmax_types::log!(
+            "cloud: a device's log is broken; reading stops there",
+            "{msg}"
+        );
         self.status.last_error = Some(msg);
         Ok((false, grew))
     }

@@ -4,12 +4,14 @@
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
 use syncmax_app::{App, Offer};
+
+use crate::frb_generated::StreamSink;
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 #[frb(sync)]
@@ -85,6 +87,13 @@ pub struct AppSettings {
     pub update_found: Option<String>,
     /// The version the user does not want to hear about.
     pub update_skipped: Option<String>,
+    /// Which news makes a notification (G5).
+    pub notify_conflicts: bool,
+    pub notify_stopped: bool,
+    pub notify_approval: bool,
+    pub notify_first_sync: bool,
+    /// Android was asked for the notification permission once.
+    pub notify_asked: bool,
 }
 
 /// Whether Syncmax starts when the user signs in to Windows (G4).
@@ -112,6 +121,44 @@ pub fn set_start_with_windows(enabled: bool, minimised: bool) -> Result<()> {
         syncmax_app::Startup {
             on: enabled,
             minimised,
+        },
+    )?)
+}
+
+/// News for a notification (G5). A later one with the same tag replaces it.
+pub struct NoticeInfo {
+    pub tag: String,
+    pub title: String,
+    pub text: String,
+}
+
+/// Where a click on a Windows notification goes: the tag of the notice.
+static CLICKS: Mutex<Option<StreamSink<String>>> = Mutex::new(None);
+
+/// The tags of clicked Windows notifications, while the app runs.
+pub fn notice_clicks(sink: StreamSink<String>) {
+    *CLICKS.lock().expect("clicks lock") = Some(sink);
+}
+
+/// Show a Windows notification.
+pub fn show_notice(notice: NoticeInfo) -> Result<()> {
+    let exe = std::env::current_exe()?;
+    let icon = exe
+        .parent()
+        .ok_or_else(|| anyhow::anyhow!("{} has no folder", exe.display()))?
+        .join("data/flutter_assets/icon/icon-256.png");
+    let tag = notice.tag.clone();
+    Ok(syncmax_app::show_toast(
+        &notice.title,
+        &notice.text,
+        &notice.tag,
+        // Windows wants one kind of separator in the registered path.
+        &icon.components().collect::<PathBuf>(),
+        move || {
+            if let Some(sink) = CLICKS.lock().expect("clicks lock").as_ref() {
+                // An error means the Dart side is gone, so nobody listens.
+                let _ = sink.add(tag.clone());
+            }
         },
     )?)
 }
@@ -331,7 +378,7 @@ pub fn open_app(home: String) -> Result<SyncmaxApp> {
     // "Checking network and power"; the app still opens.
     #[cfg(windows)]
     if let Err(e) = app.follow_system() {
-        eprintln!("syncmax: network and power rules: {e}");
+        syncmax_types::log!("cannot follow the network and power state", "{e}");
     }
     Ok(SyncmaxApp(app))
 }
@@ -387,6 +434,29 @@ impl SyncmaxApp {
 
     pub fn set_app_settings(&self, settings: AppSettings) -> Result<()> {
         Ok(self.0.set_app_settings(&settings_from(settings))?)
+    }
+
+    /// The news since the last call, of the kinds Settings has on (G5).
+    pub fn new_notices(&self) -> Result<Vec<NoticeInfo>> {
+        let news = self.0.new_notices()?.into_iter();
+        Ok(news
+            .map(|n| NoticeInfo {
+                tag: n.tag,
+                title: n.title,
+                text: n.text,
+            })
+            .collect())
+    }
+
+    /// The diagnostic report (G10); `os` is the system's version text.
+    pub fn diagnostics(&self, os: String) -> Result<String> {
+        Ok(self.0.diagnostics(&self.version(), &os)?)
+    }
+
+    /// The home folder; the log is in its `logs` folder (G10).
+    #[frb(sync)]
+    pub fn home_dir(&self) -> String {
+        self.0.home().to_string_lossy().into_owned()
     }
 
     /// Stop syncing every folder here; files stay (G15). Returns how
@@ -712,6 +782,11 @@ fn settings_info(s: syncmax_app::AppSettings) -> AppSettings {
         update_checked_ms: s.update_checked_ms,
         update_found: s.update_found,
         update_skipped: s.update_skipped,
+        notify_conflicts: s.notify_conflicts,
+        notify_stopped: s.notify_stopped,
+        notify_approval: s.notify_approval,
+        notify_first_sync: s.notify_first_sync,
+        notify_asked: s.notify_asked,
     }
 }
 
@@ -727,6 +802,11 @@ fn settings_from(s: AppSettings) -> syncmax_app::AppSettings {
         update_checked_ms: s.update_checked_ms,
         update_found: s.update_found,
         update_skipped: s.update_skipped,
+        notify_conflicts: s.notify_conflicts,
+        notify_stopped: s.notify_stopped,
+        notify_approval: s.notify_approval,
+        notify_first_sync: s.notify_first_sync,
+        notify_asked: s.notify_asked,
     }
 }
 

@@ -355,7 +355,7 @@ impl CloudPeer {
 
     fn drop_job(&mut self, why: &str) {
         if let Some(job) = self.up.job.take() {
-            eprintln!("syncmax: cloud: upload dropped ({why}); redoing it");
+            syncmax_types::log!("cloud: upload dropped; redoing it", "{why}");
             for b in job.batches.into_iter().rev() {
                 self.up.batches.push_front(b);
             }

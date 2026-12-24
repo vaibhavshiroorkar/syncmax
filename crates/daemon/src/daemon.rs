@@ -124,8 +124,9 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     let key = home.key()?;
     let me = key.id();
     let node = Node::bind(&key, cfg.listen).await?;
-    eprintln!(
-        "syncmax {} ({}) listening on {:?}",
+    syncmax_types::log!(
+        "listening",
+        "{} ({}) on {:?}",
         me,
         cfg.name,
         node.local_addrs()
@@ -163,7 +164,15 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
             .map_err(|_| Error::Engine(format!("folder {name}: thread died while opening")))?
             .map_err(|e| Error::Engine(format!("folder {name}: {e}")))?;
         if let Some(dir) = watch_dir {
-            watchers.push(watch(dir, tx.clone())?);
+            // Most often the folder is missing (an unplugged drive). It
+            // stops by itself (rule 6), and must not stop the others.
+            match watch(dir, tx.clone()) {
+                Ok(w) => watchers.push(w),
+                Err(e) => syncmax_types::log!(
+                    "cannot watch a folder; relying on regular scans",
+                    "{name}: {e}"
+                ),
+            }
         }
         by_conf_id.insert(cfg.folders[i].id.clone(), tx.clone());
         gates_by_conf_id.insert(cfg.folders[i].id.clone(), gate.clone());
@@ -218,7 +227,7 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         let _ = ready.send(node.local_addrs());
     }
     stop.await;
-    eprintln!("syncmax: stopping");
+    syncmax_types::log!("stopping");
     cloud_stop.store(true, Ordering::Relaxed);
     let mut failed = None;
     for (name, t) in clouds {
@@ -263,7 +272,7 @@ fn watch(root: PathBuf, tx: Sender<Ev>) -> Result<notify::RecommendedWatcher> {
         }
         // An overflow or watcher error: scan to be safe.
         Err(e) => {
-            eprintln!("syncmax: file watcher: {e}; scanning");
+            syncmax_types::log!("the file watcher reported an error; scanning", "{e}");
             let _ = tx.send(Ev::Changed);
         }
     })
@@ -278,7 +287,7 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
         let link = match r {
             Ok(l) => l,
             Err(e) => {
-                eprintln!("syncmax: incoming connection failed: {e}");
+                syncmax_types::log!("an incoming connection failed", "{e}");
                 continue;
             }
         };
@@ -299,8 +308,9 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
             continue;
         }
         let Some((folder, tx)) = routes.route(&link.remote, &link.opening) else {
-            eprintln!(
-                "syncmax: refused {}: not a paired device for that folder",
+            syncmax_types::log!(
+                "refused a device not paired for that folder",
+                "{}",
                 link.remote.short()
             );
             link.closer().close("unknown device or folder");
@@ -349,8 +359,9 @@ async fn dial_loop(
             Err(_) => Some(format!("no answer within {DIAL_TIMEOUT:?}")),
         };
         if let Some(why) = failure.filter(|_| !quiet) {
-            eprintln!(
-                "syncmax: cannot reach {} at {addr} ({why}); retrying",
+            syncmax_types::log!(
+                "cannot reach a device; retrying",
+                "{} at {addr} ({why})",
                 peer.short()
             );
             quiet = true;
@@ -380,7 +391,7 @@ async fn serve(link: Link, tx: Sender<Ev>, link_no: u64) {
     let write = tokio::spawn(async move {
         while let Some(f) = queued.recv().await {
             if let Err(e) = writer.send(&f).await {
-                eprintln!("syncmax: send to {}: {e}", peer.short());
+                syncmax_types::log!("sending to a device failed", "{}: {e}", peer.short());
                 break;
             }
         }
@@ -402,7 +413,7 @@ async fn serve(link: Link, tx: Sender<Ev>, link_no: u64) {
             }
             Ok(None) => break,
             Err(e) => {
-                eprintln!("syncmax: link to {} closed: {e}", peer.short());
+                syncmax_types::log!("a link closed", "{}: {e}", peer.short());
                 break;
             }
         }

@@ -30,7 +30,7 @@ pub struct SyncReport {
 
 /// A run counts as done once this state has held this long: right after a
 /// link opens, both sides look idle until the first index batch arrives.
-const SETTLED_FOR: Duration = Duration::from_millis(1500);
+pub(crate) const SETTLED_FOR: Duration = Duration::from_millis(1500);
 const POLL: Duration = Duration::from_millis(250);
 
 impl App {
@@ -85,7 +85,11 @@ impl App {
             let stopped = async {
                 let _ = stop_rx.await;
             };
-            daemon::run(&home, opts, stopped).await
+            let ended = daemon::run(&home, opts, stopped).await;
+            if let Err(e) = &ended {
+                syncmax_types::log!("syncing ended with an error", "{e}");
+            }
+            ended
         });
         let addrs = self.rt.block_on(async {
             match ready_rx.await {

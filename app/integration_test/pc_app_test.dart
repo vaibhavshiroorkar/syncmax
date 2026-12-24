@@ -59,6 +59,17 @@ class FakeHost implements Host {
   Future<void> dropShared() async {}
   @override
   void listenForShares(void Function() onShare) {}
+  // Nor a real notification.
+  @override
+  Future<void> notify(NoticeInfo notice) async {}
+  @override
+  Future<bool?> notificationsAllowed() async => null;
+  @override
+  Future<bool> askNotifications() async => true;
+  @override
+  Future<void> openNotificationSettings() async {}
+  @override
+  Future<bool> saveText(String name, String text) async => false;
   // Never the user's real Run key from a test.
   @override
   Future<StartupInfo?> startup() async => null;

@@ -82,7 +82,7 @@ impl CloudPeer {
                 Ok(l) => l,
                 Err(e) => {
                     // Advisory only: a lease that fails its checks is ignored.
-                    eprintln!("syncmax: cloud: ignoring lease {}: {}", m.path, e.0);
+                    syncmax_types::log!("cloud: ignoring a lease", "{}: {}", m.path, e.0);
                     continue;
                 }
             };

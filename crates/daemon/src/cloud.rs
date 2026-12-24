@@ -220,7 +220,7 @@ impl Worker {
             self.spec.store_name,
             RETRY.as_secs()
         );
-        eprintln!("syncmax: {msg}");
+        syncmax_types::log!("cloud: an error; trying again later", "{msg}");
         self.last_error = Some(msg);
         self.disconnect();
         self.retry_at = Instant::now() + RETRY;
@@ -387,8 +387,9 @@ fn open_store(c: &CloudConf, options: Vec<(String, String)>) -> Result<Option<Bo
 /// A build without OpenDAL (the app, for now) skips cloud stores.
 #[cfg(not(feature = "cloud"))]
 fn open_store(c: &CloudConf, _options: Vec<(String, String)>) -> Result<Option<Box<dyn Store>>> {
-    eprintln!(
-        "syncmax: cloud {}: this build has no cloud stores; skipping",
+    syncmax_types::log!(
+        "cloud: this build has no cloud stores; skipping",
+        "{}",
         c.name
     );
     Ok(None)

@@ -17,6 +17,9 @@ const updateCheckEvery = Duration(hours: 24);
 String releasePage(String version) =>
     'https://github.com/$_repo/releases/tag/v$version';
 
+/// Where a bug is reported. A public page.
+const newIssueUrl = 'https://github.com/$_repo/issues/new';
+
 /// Why a check gave no answer, in words for the user.
 class UpdateError implements Exception {
   const UpdateError(this.message);

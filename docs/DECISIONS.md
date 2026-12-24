@@ -9,6 +9,58 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-24 D37. Notifications and diagnostics
+
+**Criteria** (A). The user hears of trouble while Syncmax is out of
+sight, on the phone also when only a background job ran. No news comes
+twice. A bug report can be made public without a second look, since
+GitHub issues are public.
+
+**Decision** (V, `crates/app/tests/notices.rs` with two real apps and a
+folder that goes missing, unit tests in `crates/app/src/notices.rs` and
+`logfile.rs`, `app/test/notices_test.dart`; on the Android 14
+emulator 2026-12-24: the permission asked, refused and then given in
+Settings, one notice from a WorkManager job with the folder moved away
+and none from the next job, a tap that opens the app, and the report
+saved; a real toast from `crates/app/src/toast.rs` on Windows 11. U: a
+toast's click, and toasts from the running Windows app, hand check 20).
+- Rust decides what is news (`App::new_notices`), because an Android job
+  runs without Flutter. `notices.json` in the home remembers, per folder
+  ID, what was told, so a restart does not repeat it.
+- Four kinds, each with a switch, all on: a new conflict (at most one
+  notice per folder in 10 minutes), a folder that stopped, many changes
+  held back by the guard, and a new folder's first sync. News of a kind
+  that is off, or that came while the user looked at Syncmax, counts as
+  told.
+- On Windows a newer version found by the daily check is told too. The
+  update switch governs it.
+- Windows: toasts through the `windows` crate, from Rust. An app that is
+  not packaged must register a name and icon under
+  `HKCU\Software\Classes\AppUserModelId\dev.syncmax.syncmax`. A click
+  opens the window while Syncmax runs.
+- Android: one channel. Android 13 and later need a permission: the app
+  asks once, when there is a folder to have news about. After that,
+  Settings has a button.
+- The log is `logs/syncmax.log` in the home, two files of 1 MiB. Each
+  line has a fixed text, which the compiler checks is a literal, and
+  after ` | ` a private detail.
+- The diagnostic report is built from numbers, switches and fixed words.
+  It takes the last 300 log lines without their details, and keeps the
+  OS error number. The user reads it on a page, then saves or copies it.
+
+**Found on the way** (V, the same test failed first): a folder missing at
+start, such as an unplugged drive, kept every folder from syncing,
+because the file watcher failed. Now that is logged, that folder stops by
+itself (rule 6), and the others sync. A folder that comes back is
+scanned every 30 s until the next start, not watched.
+
+**Rejected**: removing private text from a full log with patterns (one
+missed pattern leaks a name for good); the tray plugin's notifications
+(they need a packaged WinUI 3 build, V in cnativeapi 0.6.3); one Android
+channel per kind (a second set of switches next to ours).
+
+---
+
 ## 2026-12-23 D36. About, licenses and the update check
 
 **Criteria** (A). The user learns of a new version without looking for

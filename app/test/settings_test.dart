@@ -226,6 +226,11 @@ void main() {
     tester,
   ) async {
     await settings(tester);
+    await tester.scrollUntilVisible(
+      find.textContaining('no account'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('no account'), findsOneWidget);
   });
 

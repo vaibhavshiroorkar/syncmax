@@ -97,6 +97,13 @@ licenses. Once a day Syncmax asks GitHub for the latest release and tells
 on the home screen if it is newer and has a file for this device. It
 installs nothing. The switch is in About.
 
+V, D37. Settings, Notifications has a switch per kind of news: a new
+conflict, a folder that stopped, many changes held back, a new folder in
+sync. They show only while Syncmax is not in front. Settings, Help makes
+a diagnostic report with no names, paths or keys in it, to attach to a
+bug report. The log itself (`logs/syncmax.log` in the home) does hold
+names: do not post it.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

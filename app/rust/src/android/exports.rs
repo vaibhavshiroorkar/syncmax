@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use jni::objects::{JClass, JString};
-use jni::sys::{jint, jstring};
+use jni::objects::{JClass, JObject, JString};
+use jni::sys::{jint, jobjectArray, jstring};
 use jni::JNIEnv;
 use syncmax_fs::conformance;
 use syncmax_fs::saf::{SafFs, SafOps};
@@ -110,6 +110,50 @@ pub extern "system" fn Java_dev_syncmax_syncmax_Native_syncOnce<'a>(
             std::ptr::null_mut()
         }
     }
+}
+
+/// The news since the last call (G5), for a job's notifications. A failure
+/// is logged: the sync itself went as its report says.
+fn new_notices(home: &str) -> Vec<String> {
+    let news = || crate::shared::app(Path::new(home)).and_then(|app| app.new_notices());
+    match std::panic::catch_unwind(news) {
+        Ok(Ok(n)) => n
+            .into_iter()
+            .flat_map(|n| [n.tag, n.title, n.text])
+            .collect(),
+        Ok(Err(e)) => {
+            log(&format!("notices: {e}"));
+            Vec::new()
+        }
+        Err(_) => {
+            log("notices: panicked (see logcat)");
+            Vec::new()
+        }
+    }
+}
+
+/// `Native.newNotices(home: String): Array<String>`: tag, title and text of
+/// each, one after the other.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_dev_syncmax_syncmax_Native_newNotices<'a>(
+    mut env: JNIEnv<'a>,
+    _class: JClass<'a>,
+    home: JString<'a>,
+) -> jobjectArray {
+    let mut answer = || -> jni::errors::Result<jobjectArray> {
+        let home = String::from(env.get_string(&home)?);
+        let parts = new_notices(&home);
+        let out = env.new_object_array(parts.len() as i32, "java/lang/String", JObject::null())?;
+        for (i, part) in parts.iter().enumerate() {
+            let s = env.new_string(part)?;
+            env.set_object_array_element(&out, i as i32, s)?;
+        }
+        Ok(out.into_raw())
+    };
+    answer().unwrap_or_else(|e| {
+        log(&format!("notices: cannot return them: {e}"));
+        std::ptr::null_mut()
+    })
 }
 
 /// `Native.setConditions(home: String, bits: Int)`: what the phone is on

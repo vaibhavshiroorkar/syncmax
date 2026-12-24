@@ -57,6 +57,9 @@ fn app_settings_default_save_and_survive_a_restart() {
             update_checked_ms: 1_798_000_000_000,
             update_found: Some("0.3.0".into()),
             update_skipped: Some("0.2.9".into()),
+            notify_conflicts: false,
+            notify_asked: true,
+            ..AppSettings::default()
         })
         .unwrap();
     }
@@ -70,6 +73,8 @@ fn app_settings_default_save_and_survive_a_restart() {
     assert_eq!(s.update_found.as_deref(), Some("0.3.0"));
     assert_eq!(s.update_skipped.as_deref(), Some("0.2.9"));
 
+    assert!(!s.notify_conflicts && s.notify_stopped && s.notify_asked);
+
     // A file from before the update check (D36) turns it on.
     std::fs::write(
         home.join("app.json"),
@@ -79,6 +84,7 @@ fn app_settings_default_save_and_survive_a_restart() {
     let old = app.app_settings().unwrap();
     assert_eq!((old.theme, old.check_updates), (Theme::Dark, true));
     assert_eq!((old.update_checked_ms, old.update_found), (0, None));
+    assert!(old.notify_conflicts && !old.notify_asked);
     // Closing to the tray is the default, as before D32.
     assert!(AppSettings::default().close_to_tray);
 

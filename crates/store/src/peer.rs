@@ -364,7 +364,10 @@ impl CloudPeer {
             match crate::pack::open_chunk(&self.key, &self.chunk_key, id, &blob) {
                 Ok(data) => return Ok(Some(data)),
                 Err(e) => {
-                    eprintln!("syncmax: cloud: {path}: {e}; trying another copy");
+                    syncmax_types::log!(
+                        "cloud: a pack could not be read; trying another copy",
+                        "{path}: {e}"
+                    );
                 }
             }
         }

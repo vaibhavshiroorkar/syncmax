@@ -3,7 +3,9 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'dart:io' show Platform;
+
+import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
 import 'host.dart';
@@ -12,13 +14,22 @@ import 'updates.dart';
 import 'words.dart';
 
 class AppController extends ChangeNotifier {
-  AppController(this.app, this.host, {this.fetchLatest = fetchLatestRelease});
+  AppController(
+    this.app,
+    this.host, {
+    this.fetchLatest = fetchLatestRelease,
+    this.inFront = _appInFront,
+  });
 
   final SyncmaxApp app;
   final Host host;
 
   /// Asks GitHub for the latest release (D36).
   final FetchLatest fetchLatest;
+
+  /// Whether the user looks at Syncmax now. Then the screen tells the
+  /// news and no notification does (G5).
+  final bool Function() inFront;
 
   DeviceInfo? device;
   List<FolderInfo> folders = const [];
@@ -31,6 +42,11 @@ class AppController extends ChangeNotifier {
   StartupInfo? startup;
   String? error;
   Timer? _poll;
+
+  /// Whether Android lets Syncmax show notifications (G5); null on a PC
+  /// or until [start] reads it.
+  bool? notificationsAllowed;
+  bool _telling = false;
 
   /// False if the settings file could not be read. Then no update check
   /// runs on its own: it might be turned off there, and saving its result
@@ -89,6 +105,9 @@ class AppController extends ChangeNotifier {
       (_) => checkUpdateIfDue(),
     );
     unawaited(checkUpdateIfDue());
+    // Again each time the phone app comes back: the user may have been in
+    // Android's settings.
+    notificationsAllowed = await host.notificationsAllowed();
     await refresh();
   });
 
@@ -101,12 +120,64 @@ class AppController extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       folders = await app.folders();
+      await _tellNews();
       error = null;
     } catch (e) {
       error = '$e';
     }
     notifyListeners();
   }
+
+  /// Show what is new in the folders as notifications (G5). While the
+  /// user looks at Syncmax the news counts as told: the cards show it.
+  Future<void> _tellNews() async {
+    // Settings that cannot be read hold the switches; [load] said so. One
+    // at a time: the permission dialog below can outlast a poll.
+    if (!isSetUp || !_settingsRead || _telling) return;
+    _telling = true;
+    try {
+      for (final n in await app.newNotices()) {
+        if (!inFront()) await host.notify(n);
+      }
+      // Once there is a folder to have news about, and only once.
+      if (notificationsAllowed == false &&
+          !settings.notifyAsked &&
+          folders.isNotEmpty &&
+          inFront()) {
+        await _saveSettings((s) => s.copyWith(notifyAsked: true));
+        notificationsAllowed = await host.askNotifications();
+      }
+    } finally {
+      _telling = false;
+    }
+  }
+
+  /// Turn one kind of notification on or off (G5).
+  Future<void> setNotify({
+    bool? conflicts,
+    bool? stopped,
+    bool? approval,
+    bool? firstSync,
+  }) => _saveSettings(
+    (s) => s.copyWith(
+      notifyConflicts: conflicts,
+      notifyStopped: stopped,
+      notifyApproval: approval,
+      notifyFirstSync: firstSync,
+    ),
+  );
+
+  /// Ask Android for notifications, or open its settings if it no longer
+  /// asks.
+  Future<void> allowNotifications() async {
+    notificationsAllowed = await host.askNotifications();
+    notifyListeners();
+    if (notificationsAllowed == false) await host.openNotificationSettings();
+  }
+
+  /// The diagnostic report (G10).
+  Future<String> diagnostics() =>
+      app.diagnostics(os: Platform.operatingSystemVersion);
 
   /// Every folder is paused, so the app bar and the tray offer Resume all.
   bool get allPaused => folders.isNotEmpty && folders.every((f) => f.paused);
@@ -180,12 +251,22 @@ class AppController extends ChangeNotifier {
         updateCheckedMs: clock().millisecondsSinceEpoch,
         updateFound: () => found ? latest.version : null,
       );
+      final news = found && latest.version != settings.updateFound;
       if (_settingsRead) {
         await _saveSettings(answered);
       } else {
         settings = answered(settings);
       }
       updateProblem = null;
+      if (news && updateNotice != null && !asked && !inFront()) {
+        await host.notify(
+          NoticeInfo(
+            tag: 'update',
+            title: 'Syncmax ${latest.version} is available',
+            text: 'Open Syncmax to get it.',
+          ),
+        );
+      }
     } catch (e) {
       updateProblem = errorText(e);
     } finally {
@@ -405,7 +486,17 @@ const defaultSettings = AppSettings(
   closeToTray: true,
   checkUpdates: true,
   updateCheckedMs: 0,
+  notifyConflicts: true,
+  notifyStopped: true,
+  notifyApproval: true,
+  notifyFirstSync: true,
+  notifyAsked: false,
 );
+
+/// On Windows `resumed` means the window has the focus; hidden in the tray,
+/// or never shown, it does not.
+bool _appInFront() =>
+    WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
 extension ChangeSettings on AppSettings {
   /// These settings with some changed. The nullable ones take a function,
@@ -417,6 +508,11 @@ extension ChangeSettings on AppSettings {
     int? updateCheckedMs,
     String? Function()? updateFound,
     String? Function()? updateSkipped,
+    bool? notifyConflicts,
+    bool? notifyStopped,
+    bool? notifyApproval,
+    bool? notifyFirstSync,
+    bool? notifyAsked,
   }) => AppSettings(
     theme: theme ?? this.theme,
     closeToTray: closeToTray ?? this.closeToTray,
@@ -424,6 +520,11 @@ extension ChangeSettings on AppSettings {
     updateCheckedMs: updateCheckedMs ?? this.updateCheckedMs,
     updateFound: updateFound == null ? this.updateFound : updateFound(),
     updateSkipped: updateSkipped == null ? this.updateSkipped : updateSkipped(),
+    notifyConflicts: notifyConflicts ?? this.notifyConflicts,
+    notifyStopped: notifyStopped ?? this.notifyStopped,
+    notifyApproval: notifyApproval ?? this.notifyApproval,
+    notifyFirstSync: notifyFirstSync ?? this.notifyFirstSync,
+    notifyAsked: notifyAsked ?? this.notifyAsked,
   );
 }
 

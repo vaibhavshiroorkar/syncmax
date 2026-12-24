@@ -131,7 +131,7 @@ fn copy_in(fs: &FolderFs, dir: &str, name: &str, mut src: File) -> io::Result<St
         if let Err(e) = fs.remove_owned(&temp)
             && e.kind() != io::ErrorKind::NotFound
         {
-            eprintln!("syncmax: could not remove temp file {temp} ({e})");
+            syncmax_types::log!("could not remove a temp file", "{temp}: {e}");
         }
     }
     placed

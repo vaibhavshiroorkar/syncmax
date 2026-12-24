@@ -465,6 +465,29 @@ class FakeApp implements SyncmaxApp {
   @override
   Future<List<FolderInfo>> folders() async => shown;
 
+  /// What newNotices answers next; like Rust, it tells each once.
+  List<NoticeInfo> news = const [];
+
+  @override
+  Future<List<NoticeInfo>> newNotices() async {
+    final told = news;
+    news = const [];
+    return told;
+  }
+
+  /// What diagnostics throws, if anything.
+  Object? reportFails;
+
+  @override
+  Future<String> diagnostics({required String os}) async {
+    final fail = reportFails;
+    if (fail != null) throw fail;
+    return sampleReport;
+  }
+
+  @override
+  String homeDir() => r'C:\Users\me\AppData\Roaming\syncmax';
+
   /// What adding a folder throws, if anything.
   Object? addFails;
 
@@ -600,6 +623,38 @@ class FakeHost implements Host {
 
   @override
   Future<void> openLink(String url) async => calls.add('link $url');
+
+  @override
+  Future<void> notify(NoticeInfo notice) async =>
+      calls.add('notify ${notice.tag}: ${notice.title}');
+
+  /// Whether Android allows notifications; null on a PC.
+  bool? allowed;
+
+  /// What the user answers when Android asks.
+  bool answer = false;
+
+  @override
+  Future<bool?> notificationsAllowed() async => allowed;
+
+  @override
+  Future<bool> askNotifications() async {
+    calls.add('ask notifications');
+    return allowed = answer;
+  }
+
+  @override
+  Future<void> openNotificationSettings() async =>
+      calls.add('notification settings');
+
+  /// Whether the user picks a place to save a text, or cancels.
+  bool savesText = true;
+
+  @override
+  Future<bool> saveText(String name, String text) async {
+    calls.add('save $name');
+    return savesText;
+  }
 
   /// Start with Windows as the fake registry holds it; null on a phone.
   StartupInfo? startupNow;
@@ -750,6 +805,29 @@ FolderInfo withSettings(
 const sampleDeviceId =
     '7c1e9a40d25f83b6e0a4c7d19f2b5e8a3d6c0f9b4e7a1d2c5f8b0e3a6d9c2f15';
 
+/// A diagnostic report as crates/app/src/report.rs writes it, cut short.
+const sampleReport = '''
+Syncmax diagnostic report
+No names, paths, device IDs, addresses or keys are in here.
+
+Made: 2026-12-19 05:00 UTC
+Version: 0.2.7
+System: windows x86_64, Windows 11 Pro
+Accepts connections: yes
+Syncing: yes
+
+Folders: 1
+
+Folder 1: path, two-way
+  state: has run yes, idle yes, paused no, stopped no, rules waiting 0
+  last error: none
+  device 1: connected yes, has everything yes, met before yes
+
+Log: the last 2 lines, without their details
+2026-12-19 04:58:10 Syncmax opened
+2026-12-19 04:58:11 listening
+''';
+
 /// GitHub's answer for the latest release, cut to what the app reads.
 String releaseJson(String version, {List<String>? files}) => jsonEncode({
   'tag_name': 'v$version',
@@ -765,12 +843,14 @@ AppController controller({
   Map<String, List<FileInfo>> files = const {},
   int? pageSize,
   FetchLatest? latest,
+  bool Function()? inFront,
 }) {
   final c = AppController(
     FakeApp(versions: versions, open: open, files: files, pageSize: pageSize),
     FakeHost(isPhone: phone),
     // Never the real GitHub from a test.
     fetchLatest: latest ?? () async => releaseJson('0.2.6'),
+    inFront: inFront ?? () => true,
   );
   c.device = DeviceInfo(
     id: sampleDeviceId,

@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/conflicts_page.dart';
+import 'package:syncmax/src/ui/diagnostics_page.dart';
 import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/history_page.dart';
 import 'package:syncmax/src/ui/home_page.dart';
@@ -183,6 +184,10 @@ final screens = <String, Screen>{
   // The app's Settings page (docs/plans/app-settings.md), top and bottom.
   'app-settings': (c, phone) => SettingsPage(c: c),
   'app-settings-end': (c, phone) => SettingsPage(c: c),
+  // Notifications and Help (G5, G10); the phone does not allow them yet.
+  'app-settings-notify': (c, phone) =>
+      SettingsPage(c: c..notificationsAllowed = phone ? false : null),
+  'diagnostics': (c, phone) => DiagnosticsPage(c: c),
   'app-settings-about': (c, phone) => SettingsPage(c: _withUpdate(c)),
   // Save to Syncmax, after a share from the gallery (D35).
   'share': (c, phone) => SharePage(
@@ -274,6 +279,14 @@ void main() {
               // The page's list; the device ID's text scrolls too.
               scrollable: find.byType(Scrollable).first,
             );
+          }
+          if (entry.key == 'app-settings-notify') {
+            await tester.scrollUntilVisible(
+              find.byKey(const Key('notify-first-sync')),
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pumpAndSettle();
           }
           if (entry.key == 'app-settings-about') {
             await tester.scrollUntilVisible(

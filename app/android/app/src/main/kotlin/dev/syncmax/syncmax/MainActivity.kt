@@ -1,5 +1,6 @@
 package dev.syncmax.syncmax
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -23,6 +24,13 @@ class MainActivity : FlutterActivity() {
 
     /** The Dart call waiting for the file picker (Add files, D34). */
     private var pendingFiles: MethodChannel.Result? = null
+
+    /** The Dart call waiting for the notification permission (G5). */
+    private var pendingAsk: MethodChannel.Result? = null
+
+    /** The Dart call waiting for a place to save a text file (G10), and
+     *  the text. */
+    private var pendingSave: Pair<MethodChannel.Result, String>? = null
 
     /** Files shared to Syncmax and not yet saved or dropped (D35). The
      *  share's read grant lasts while this activity lives. */
@@ -101,6 +109,26 @@ class MainActivity : FlutterActivity() {
                     result,
                 )
                 "openLink" -> openLink(call.argument<String>("url")!!, result)
+                "notify" -> {
+                    Notices.show(
+                        this,
+                        call.argument<String>("tag")!!,
+                        call.argument<String>("title")!!,
+                        call.argument<String>("text")!!,
+                    )
+                    result.success(null)
+                }
+                "notificationsAllowed" -> result.success(Notices.allowed(this))
+                "askNotifications" -> askNotifications(result)
+                "openNotificationSettings" -> {
+                    openNotificationSettings()
+                    result.success(null)
+                }
+                "saveText" -> saveText(
+                    call.argument<String>("name")!!,
+                    call.argument<String>("text")!!,
+                    result,
+                )
                 else -> result.notImplemented()
             }
         }
@@ -181,6 +209,78 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Android 13 and later show a dialog, at most twice ever; before that
+     *  notifications are on unless the user turned them off. */
+    private fun askNotifications(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || Notices.allowed(this)) {
+            result.success(Notices.allowed(this))
+            return
+        }
+        if (pendingAsk != null) {
+            result.error("busy", "Android is already asking", null)
+            return
+        }
+        pendingAsk = result
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), ASK_REQUEST)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<String>,
+        grantResults: IntArray,
+    ) {
+        if (requestCode == ASK_REQUEST) {
+            pendingAsk?.success(Notices.allowed(this))
+            pendingAsk = null
+        } else {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
+    private fun openNotificationSettings() {
+        val page = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        }
+        startActivity(page)
+    }
+
+    /** Let the user choose where a text file goes; answers false if they
+     *  cancelled. */
+    private fun saveText(name: String, text: String, result: MethodChannel.Result) {
+        if (pendingSave != null) {
+            result.error("busy", "a file picker is already open", null)
+            return
+        }
+        pendingSave = result to text
+        val pick = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("text/plain")
+            .putExtra(Intent.EXTRA_TITLE, name)
+        @Suppress("DEPRECATION")
+        startActivityForResult(pick, SAVE_REQUEST)
+    }
+
+    private fun finishSave(resultCode: Int, uri: Uri?) {
+        val (result, text) = pendingSave ?: return
+        pendingSave = null
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(false)
+            return
+        }
+        try {
+            val out = contentResolver.openOutputStream(uri, "wt")
+                ?: throw FileNotFoundException(uri.toString())
+            out.use { it.write(text.toByteArray()) }
+            result.success(true)
+        } catch (e: Exception) {
+            Log.w(TAG, "could not save a text file", e)
+            result.error("unwritable", "Android could not save the file: ${e.message}", null)
+        }
+    }
+
     private fun deviceName(): String =
         Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME)
             ?: "${Build.MANUFACTURER} ${Build.MODEL}"
@@ -222,6 +322,7 @@ class MainActivity : FlutterActivity() {
             PICK_REQUEST -> finishPick(resultCode, data?.data)
             FILES_REQUEST -> finishFiles(resultCode, data)
             SELFTEST_REQUEST -> runSelftest(resultCode, data?.data)
+            SAVE_REQUEST -> finishSave(resultCode, data?.data)
             else -> {
                 @Suppress("DEPRECATION")
                 super.onActivityResult(requestCode, resultCode, data)
@@ -344,5 +445,7 @@ class MainActivity : FlutterActivity() {
         const val PICK_REQUEST = 7300
         const val SELFTEST_REQUEST = 7301
         const val FILES_REQUEST = 7302
+        const val SAVE_REQUEST = 7303
+        const val ASK_REQUEST = 7304
     }
 }

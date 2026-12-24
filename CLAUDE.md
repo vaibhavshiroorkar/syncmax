@@ -82,6 +82,14 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   `crates/cli/tests/common/mod.rs`, which never repeat a port in one
   run. Bind-port-0-then-close can return one port twice, and parallel
   tests then fail with "bind: Failed to bind sockets" (2026-12-22).
+- A build that dies with "memory allocation failed" while programs use
+  little: look at the commit charge (`FreeVirtualMemory` of
+  `Win32_OperatingSystem`), and at the handle count of `runSW`, the USB
+  Wi-Fi service, which leaks (2026-12-24, likely the cause). Only
+  Restart clears it; Shut down keeps services alive (Fast Startup).
+- Registry writes under HKCU from Claude's own shell can land in a
+  private copy. Run the by-hand toast test (`real_toast` in
+  `crates/app/src/toast.rs`) from the app's Terminal panel.
 - After a crash or forced restart (2026-12-22), files being written can
   come back as all NUL bytes: `git diff` calls a text file "Bin". Check
   modified files and restore or redo them. rustc may then report

@@ -210,7 +210,7 @@ pub fn follow_system(c: Arc<Conditions>, stop: Arc<AtomicBool>) -> Result<(), St
                     }
                     // Keep the last reading; say so once per new error.
                     Err(e) if last_error.as_ref() != Some(&e) => {
-                        eprintln!("syncmax: reading network and power state: {e}");
+                        syncmax_types::log!("cannot read the network and power state", "{e}");
                         last_error = Some(e);
                     }
                     Err(_) => {}

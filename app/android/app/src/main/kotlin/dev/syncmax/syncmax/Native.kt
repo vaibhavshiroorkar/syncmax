@@ -23,14 +23,19 @@ object Native {
     @JvmStatic
     external fun selftest(tree: String): String
 
-    /** One background sync of the home at `home`; a one-line report, or
-     *  "error: ..." (Rust never throws across JNI). Blocks: call it off the
-     *  main thread. */
     /** What the phone is on now, for the folders' rules (D29); bits as in
      *  [Conditions]. Opens the home if nothing has yet. */
     @JvmStatic
     external fun setConditions(home: String, bits: Int)
 
+    /** One background sync of the home at `home`; a one-line report, or
+     *  "error: ..." (Rust never throws across JNI). Blocks: call it off the
+     *  main thread. */
     @JvmStatic
     external fun syncOnce(home: String, budgetSecs: Int, connectSecs: Int): String
+
+    /** The news since the last call (G5): tag, title and text of each, one
+     *  after the other. Null if it could not be read; Rust logged why. */
+    @JvmStatic
+    external fun newNotices(home: String): Array<String>?
 }

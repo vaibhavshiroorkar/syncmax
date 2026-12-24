@@ -47,6 +47,8 @@ restore
 
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install build/app/outputs/flutter-apk/app-debug.apk >/dev/null
+# Or its dialog covers the app once there is a folder (D37).
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb shell "mkdir -p /sdcard/SyncmaxTest"
 bash e2e/grant.sh "$DEV" primary:SyncmaxTest >"$OUT/grant.log" 2>&1 \
   || die "SAF grant, see $OUT/grant.log"

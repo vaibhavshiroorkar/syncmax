@@ -50,6 +50,8 @@ adb shell "rm -rf $PHONE_DIR && mkdir -p $PHONE_DIR"
 # otherwise fire at any time, also while the test checks the UI is stopped.
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install build/app/outputs/flutter-apk/app-debug.apk >/dev/null
+# Or its dialog covers the app once there is a folder (D37).
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 adb shell run-as "$PKG" rm -rf files/e2e
 bash e2e/grant.sh "$DEV" primary:SyncmaxTest >"$OUT/grant.log" 2>&1 \
   || die "SAF grant and self-test, see $OUT/grant.log"

@@ -103,6 +103,11 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params) {
             Native.syncOnce(home, SyncJobs.BUDGET_SECS, SyncJobs.CONNECT_SECS)
         }
         Log.i(TAG, "sync job: $report")
+        // Also after a failed run: a folder that stopped is news.
+        val news = Native.newNotices(home) ?: emptyArray()
+        for ((tag, title, text) in news.toList().chunked(3)) {
+            Notices.show(applicationContext, tag, title, text)
+        }
         return if (report.startsWith("error:")) Result.failure() else Result.success()
     }
 

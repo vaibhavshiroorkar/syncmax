@@ -204,8 +204,9 @@ impl<F: Fs> Engine<F> {
             if let Some((_, stored)) = &stashed
                 && let Err(back) = self.fs.rename_noreplace(stored, to)
             {
-                eprintln!(
-                    "syncmax: could not move {stored} back to {to}: {back}; the file stays there"
+                syncmax_types::log!(
+                    "could not move a file back; it stays where it is",
+                    "{stored} to {to}: {back}"
                 );
             }
             return Err(e.into());

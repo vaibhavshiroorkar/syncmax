@@ -80,6 +80,12 @@ String addedText(List<AddedFile> added, {String? into}) {
   return '$line $which on this device.';
 }
 
+/// The name a diagnostic report is saved under (G10).
+String reportFileName(DateTime t) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return 'syncmax-report-${t.year}-${two(t.month)}-${two(t.day)}.txt';
+}
+
 /// How the update check stands (G9), in one line.
 String updateText({
   required bool checking,

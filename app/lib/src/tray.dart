@@ -9,6 +9,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'controller.dart';
+import 'rust/api/app.dart';
 import 'ui/settings_page.dart';
 
 class DesktopTray {
@@ -56,6 +57,8 @@ class DesktopTray {
       if (event is TrayIconClickedEvent) _open();
     });
     icon.setVisible(true);
+    // A click on a notification opens the window (G5).
+    noticeClicks().listen((_) => _open());
     _icon = icon;
     c.addListener(_update);
     _update();

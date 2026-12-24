@@ -71,6 +71,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/tray.ico
+    # The picture on a Windows notification.
+    - icon/icon-256.png
     # Written by scripts/rust_licenses.py.
     - assets/rust_licenses.json
 

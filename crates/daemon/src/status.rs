@@ -62,6 +62,10 @@ pub struct FolderStatus {
     /// none this run. Absent in files from before 0.3.
     #[serde(default)]
     pub last_frame_at: i64,
+    /// This run has scanned the folder. Until then `stopped`, `idle` and
+    /// `guard_waiting` say nothing yet. Absent in files from before 0.3.
+    #[serde(default)]
+    pub scanned: bool,
     /// iroh's UDP byte counters over every link this run, headers included.
     pub udp_tx: u64,
     pub udp_rx: u64,
@@ -79,6 +83,7 @@ pub struct Extra {
     pub conflicts: u64,
     pub paused: bool,
     pub last_frame_at: i64,
+    pub scanned: bool,
 }
 
 pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
@@ -113,6 +118,7 @@ pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
         conflicts: x.conflicts,
         paused: x.paused,
         last_frame_at: x.last_frame_at,
+        scanned: x.scanned,
         udp_tx: x.bytes.0,
         udp_rx: x.bytes.1,
         last_error: x.last_error,

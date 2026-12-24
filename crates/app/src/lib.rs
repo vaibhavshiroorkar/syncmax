@@ -9,11 +9,15 @@
 mod device;
 mod files;
 mod history;
+mod logfile;
+mod notices;
 mod pair;
 mod pause;
+mod report;
 mod rules;
 mod run;
 mod startup;
+mod toast;
 mod upload;
 mod view;
 
@@ -28,6 +32,8 @@ use syncmax_daemon::rules::Conditions;
 pub use device::{AppSettings, Theme};
 pub use files::{FileItem, FilePage, MAX_PAGE};
 pub use history::{ConflictView, SideView, VersionView};
+pub use logfile::log_to_file;
+pub use notices::{Notice, NoticeKind};
 pub use pair::lan_ip;
 pub use run::SyncReport;
 pub use startup::{
@@ -42,6 +48,7 @@ pub use syncmax_daemon::pairing::{Offer, Outcome};
 pub use syncmax_daemon::places::{Parent, default_parent};
 pub use syncmax_daemon::rules::{Facts, Rules, Wait};
 pub use syncmax_daemon::{MAX_DEVICE_NAME, default_home};
+pub use toast::show_toast;
 pub use upload::{Added, Source};
 pub use view::{FolderView, PeerView};
 
@@ -110,6 +117,9 @@ pub struct App {
     /// Taken before the daemon lock, never after it.
     config: Mutex<()>,
     pending: Mutex<Option<pair::Pending>>,
+    /// What the user was told (G5), once read; also lets one caller at a
+    /// time look for news.
+    told: Mutex<Option<notices::Told>>,
 }
 
 impl App {
@@ -136,6 +146,7 @@ impl App {
             following: std::sync::atomic::AtomicBool::new(false),
             closing: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             config: Mutex::new(()),
+            told: Mutex::new(None),
             pending: Mutex::new(None),
         })
     }
@@ -273,7 +284,7 @@ impl Drop for App {
         self.closing
             .store(true, std::sync::atomic::Ordering::Relaxed);
         if let Err(e) = self.stop_daemon() {
-            eprintln!("syncmax: stopping the daemon: {e}");
+            syncmax_types::log!("stopping the daemon", "{e}");
         }
     }
 }

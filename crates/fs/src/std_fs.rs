@@ -58,7 +58,7 @@ impl StdFs {
             let Some(name) = name.to_str() else {
                 // Not valid Unicode: cannot be named on the wire. Skip it
                 // loudly rather than mangle it.
-                eprintln!("syncmax: skipping non-Unicode name in {}", dir.display());
+                syncmax_types::log!("skipping a non-Unicode name", "in {}", dir.display());
                 continue;
             };
             let child = if rel.is_empty() {
@@ -198,7 +198,7 @@ impl Fs for StdFs {
             Err(e) => {
                 // File systems without hard links (FAT, exFAT). Check, then
                 // rename: a file created in between could be replaced, so log.
-                eprintln!("syncmax: hard link failed ({e}); falling back to check and rename");
+                syncmax_types::log!("hard link failed; falling back to check and rename", "{e}");
                 if dst.exists() {
                     return Err(io::Error::new(io::ErrorKind::AlreadyExists, to.to_string()));
                 }

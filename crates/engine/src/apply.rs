@@ -375,7 +375,7 @@ impl<F: Fs> Engine<F> {
         for (need, local, job) in rest {
             if let Err(e) = self.complete_one(&need, local.as_ref(), job, now) {
                 if let Err(p) = placed {
-                    eprintln!("syncmax: placing new files: {p}");
+                    syncmax_types::log!("placing new files failed", "{p}");
                 }
                 return Err(e);
             }
@@ -433,8 +433,9 @@ impl<F: Fs> Engine<F> {
                     continue;
                 }
                 Ok(Placed::BadData) => {
-                    eprintln!(
-                        "syncmax: {path}: assembled file failed verification; fetching again"
+                    syncmax_types::log!(
+                        "an assembled file failed verification; fetching again",
+                        "{path}"
                     );
                     self.remove_temp(&temp)
                 }
@@ -448,7 +449,7 @@ impl<F: Fs> Engine<F> {
             };
             match (cleanup, &first_err) {
                 (Err(e), None) => first_err = Some(e),
-                (Err(e), Some(_)) => eprintln!("syncmax: {path}: {e}"),
+                (Err(e), Some(_)) => syncmax_types::log!("placing a file failed", "{path}: {e}"),
                 (Ok(()), _) => {}
             }
         }
@@ -480,7 +481,10 @@ impl<F: Fs> Engine<F> {
         let temp = job.temp;
         if !self.verify_temp(&temp, &job.list)? {
             let path = &need.entry.path;
-            eprintln!("syncmax: {path}: assembled file failed verification; fetching again");
+            syncmax_types::log!(
+                "an assembled file failed verification; fetching again",
+                "{path}"
+            );
             return self.remove_temp(&temp);
         }
         match job.action {

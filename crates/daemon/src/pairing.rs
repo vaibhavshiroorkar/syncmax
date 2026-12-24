@@ -140,8 +140,9 @@ fn record(
                 rules: None,
             };
             if let Some(dest) = home.set_aside(&fc.id, now())? {
-                eprintln!(
-                    "syncmax: folder {} was here before; its old index is in {}",
+                syncmax_types::log!(
+                    "a folder was here before; its old index was set aside",
+                    "{} in {}",
                     fc.name,
                     dest.display()
                 );
@@ -235,7 +236,7 @@ pub async fn listen(
                 continue;
             }
             Err(e) => {
-                eprintln!("syncmax: incoming connection failed: {e}");
+                syncmax_types::log!("an incoming connection failed", "{e}");
                 continue;
             }
         };

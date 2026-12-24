@@ -146,6 +146,14 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     Licenses lists `iroh`. After the next release, the phone's home
     screen says so within a day.
 
+20. **Notifications and the report (D37, U), about 4 minutes on the PC
+    and the phone**: close Syncmax to the tray on the PC, then rename a
+    synced folder in Explorer. Within a minute Windows shows
+    "stopped", with the Syncmax name and icon. Click it: the window
+    opens. Rename the folder back: it syncs again. On the phone,
+    Syncmax asks once for notifications. Settings, Help, Diagnostic
+    report: read it, there are no names in it. Save it.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -350,7 +358,16 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
         Follow-up (suggestion, not started): the licenses of the Android
         libraries Gradle adds (CameraX, the barcode reader) are not on
         the page.
-- [ ] 2. Notifications (G5) and diagnostics (G10).
+- [x] 2. Notifications (G5) and diagnostics (G10) (D37, 2026-12-24).
+      Hand check: item 20.
+- [ ] Let the user approve changes the mass-change guard holds. The
+      notice and the card say they are held back, but the app has no
+      button to let them through (the CLI has none either, see "CLI and
+      daemon follow-ups"). Rule 5 says "and asks", so this is a gap.
+      Tests first: it touches a never-lose-data rule.
+- [ ] Watch a folder again when it comes back (an unplugged drive).
+      Until the next start, its local changes are found by the scan every
+      30 s only (D37).
 - [ ] 3. Devices list (G2), then remove with key rotation (tests
       first).
 - [ ] 4. Network, phone and storage (G6, G7, G8).
