@@ -17,11 +17,12 @@ import 'src/ui/theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await RustLib.init();
   LicenseRegistry.addLicense(rustLicenses);
   final host = Host.forPlatform();
   final AppController c;
   try {
+    // Throws when the Rust core is from another build than this code.
+    await RustLib.init();
     c = AppController(await openApp(home: await host.homeDir()), host);
     await c.load();
   } catch (e) {

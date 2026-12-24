@@ -36,8 +36,9 @@ trap 'cd /c; subst "$DRIVE" /D' EXIT
 sep=$'\x1f'
 export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO=/cargo${sep}--remap-path-prefix=$REPO=/syncmax${sep}--remap-path-prefix=$DRIVE\\=/syncmax/"
 
-# An older x86_64 build would be packed too (CLAUDE.md).
-rm -rf app/build/syncmax_bridge/jniLibs/release/x86_64
+# Every library in here gets packed. An old x86_64 one adds 17 MB, and an
+# old arm64 one hides a failed Rust build: 0.2.8 shipped 0.2.7's core.
+rm -rf app/build/syncmax_bridge/jniLibs/release
 
 # Kotlin's incremental build fails when the project (S:) and the plugins'
 # sources in the pub cache (C:) are on different drives.

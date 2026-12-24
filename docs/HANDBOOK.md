@@ -171,6 +171,7 @@ syncmax/
     ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
   scripts/ci_local.sh  every local check; the pre-push hook runs it
   scripts/build_apk.sh  the release APK, without this PC's folders in it
+  scripts/check_apk.py  opens that APK on the emulator, as an update
   scripts/rust_licenses.py  the Rust crates' licenses for the app
   scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
   .githooks/         git hooks (enable once per clone, see "Run and test")
@@ -273,11 +274,15 @@ fetch them without a token. For each version with an app build:
    on PATH). It writes `lab/.work/syncmax-X.Y.Z-arm64.apk`, with this PC's
    folders kept out and `libsyncmax_bridge.so` for `arm64-v8a` only, and
    prints its size and SHA-256.
-2. Publish nothing unless the script exits 0. Its scan
+2. Open it on the test emulator as an update of the last release:
+   `python -I scripts/check_apk.py NEW.apk --from PREVIOUS.apk` (start the
+   AVD first, see CLAUDE.md). Publish nothing unless it passes: 0.2.8 went
+   out unopened and never got past its logo.
+3. Publish nothing unless `build_apk.sh` exits 0. Its scan
    (`scripts/scan_apk.py`) fails on any key, token, password, private
    address or path under this PC's home folder. Read its review list too
    (other local paths, URL hosts).
-3. Publish it on the version's tag, as a normal release marked latest
+4. Publish it on the version's tag, as a normal release marked latest
    (Obtainium skips prereleases and drafts):
    `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
    The notes hold the install facts (file name, size, SHA-256, package
@@ -309,3 +314,4 @@ like Readmax's R); `bash scripts/make_icons.sh` makes every size.
 | 2026-12-14 | Unison's unresolved conflict in scenario 5 made scenario 6 fail too, so one weakness was counted twice | Reading the smoke results | Minutes | Harness resolves leftover conflicts by hand, untimed, after scenario 5 |
 | 2026-12-14 | A peer's late "missing" answer for an old version set aside the newer need at the same path; once the world settled no index batch came to clear it, so 5 of 18,000 seeds never converged | Simulator seeds 2000 to 19999 (I1) | One replay round | Set-aside keyed by version and list hash; retry from another peer. Regression tests with the five seeds and a scripted case |
 | 2026-12-16 | The M2 plan blamed per-file fsync for the slow first sync. Measured, fsync was 0.9 s of b's 9.3 s busy; the executor re-decided every queued need on every poll and the case-twin query scanned the table, 2.5 s | Stage timers on the receiving device before any change | None: the measurement came first, as the plan asked | Index and no re-deciding while job slots are full (D19); test that the query uses the index |
+| 2026-12-25 | 0.2.8 was published with 0.2.7's Rust core and never got past its logo. The Rust toolchain was replaced during the build (by what: U), so cargo failed; cargokit's Windows launcher returned 0 anyway, and Gradle packed the last good library | The user's phone | A broken release for about two hours or more | The launcher passes the failure on, `build_apk.sh` deletes the old library first, and `check_apk.py` opens each APK before it is published |

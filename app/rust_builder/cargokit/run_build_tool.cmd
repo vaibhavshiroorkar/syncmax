@@ -89,3 +89,7 @@ If %ERRORLEVEL% equ 253 (
     "%DART%" compile kernel bin/build_tool_runner.dart
     "%DART%" "%PRECOMPILED%" %*
 )
+
+REM Syncmax: an If that does not run resets the exit code to 0, so a failed
+REM Rust build passed and an old library was packed (0.2.8).
+exit /b %ERRORLEVEL%
