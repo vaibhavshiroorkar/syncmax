@@ -12,7 +12,7 @@
         android:scaleX="1.55"
         android:scaleY="1.55">
         <path
-            android:pathData="M305,170.6A64,52 0,1 0,256 256A64,52 0,1 1,207 341.4"
+            android:pathData="M316,172C306,159 290,152 268,152H248A52,52 0,0 0,248 256H264A52,52 0,0 1,264 360H244C222,360 206,353 196,340"
             android:strokeColor="#FFFFFFFF"
             android:strokeWidth="50"
             android:strokeLineCap="round"
