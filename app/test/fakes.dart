@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/host.dart';
@@ -306,11 +307,22 @@ class FakeApp implements SyncmaxApp {
   Future<FileListing> listFiles({
     required String folderId,
     required String dir,
+    required FileSort sort,
+    required String search,
     String? cursor,
     required int limit,
   }) async {
-    calls.add('list $folderId "$dir" ${cursor ?? '-'}');
-    final all = files[dir] ?? const <FileInfo>[];
+    final how = [
+      if (sort != FileSort.name) ' ${sort.name}',
+      if (search.isNotEmpty) ' "$search"',
+    ].join();
+    calls.add('list $folderId "$dir" ${cursor ?? '-'}$how');
+    final all = search.isEmpty
+        ? files[dir] ?? const <FileInfo>[]
+        : [
+            for (final f in files.values.expand((x) => x))
+              if (!f.isDir && f.path.contains(search)) f,
+          ];
     final start = cursor == null ? 0 : int.parse(cursor);
     final n = pageSize ?? limit;
     final end = (start + n).clamp(0, all.length);
@@ -636,6 +648,21 @@ class FakeHost implements Host {
   @override
   Future<void> open(String location, String path, {required bool dir}) async =>
       calls.add('open${dir ? ' dir' : ''} $location "$path"');
+
+  /// What [thumbnail] answers, by path; null for the rest.
+  Map<String, Uint8List> thumbs = const {};
+  final thumbsAsked = <String>[];
+
+  @override
+  Future<Uint8List?> thumbnail(
+    String location,
+    String path, {
+    required bool video,
+    required int px,
+  }) async {
+    thumbsAsked.add('$path $px${video ? ' video' : ''}');
+    return thumbs[path];
+  }
 
   @override
   Future<void> openLink(String url) async => calls.add('link $url');

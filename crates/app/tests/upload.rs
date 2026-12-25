@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use syncmax_app::{App, Direction, Source, StdOpener};
+use syncmax_app::{App, Direction, FileQuery, Source, StdOpener};
 
 struct Setup {
     _tmp: tempfile::TempDir,
@@ -81,7 +81,10 @@ fn files_are_copied_in_and_listed_at_once() {
     assert_eq!(temps_left(&s.dir), 0);
 
     // The scan ran: the files list shows them without waiting.
-    let page = s.app.list_files(&s.folder, "Photos", None, 100).unwrap();
+    let page = s
+        .app
+        .list_files(&s.folder, "Photos", &FileQuery::default(), None, 100)
+        .unwrap();
     let names: Vec<&str> = page.items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(names, ["beach.jpg", "notes.txt", "sunset.jpg"]);
 }

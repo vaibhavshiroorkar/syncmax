@@ -88,7 +88,7 @@ typedef Screen = Widget Function(AppController c, bool phone);
 const _pcOnly = {'pair', 'add-folder'};
 
 /// Screens that need the fake to hold history, conflicts or files.
-const _withData = {'history', 'conflicts', 'files', 'files-sub'};
+const _withData = {'history', 'conflicts', 'files', 'files-sub', 'files-tiles'};
 
 final screens = <String, Screen>{
   'setup': (c, phone) =>
@@ -107,6 +107,11 @@ final screens = <String, Screen>{
   'approval': (c, phone) =>
       ApprovalPage(c: _withHeld(c), folder: c.folders.first),
   'files': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  // As tiles (D39).
+  'files-tiles': (c, phone) => FilesPage(
+    c: c..settings = c.settings.copyWith(filesGrid: true),
+    folder: c.folders.first,
+  ),
   'files-sub': (c, phone) =>
       FilesPage(c: c, folder: c.folders.first, dir: 'Reports'),
   'files-empty': (c, phone) => FilesPage(c: c, folder: c.folders.first),

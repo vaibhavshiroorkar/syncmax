@@ -108,6 +108,15 @@ class MainActivity : FlutterActivity() {
                     call.argument<Boolean>("dir")!!,
                     result,
                 )
+                "thumbnail" -> {
+                    val uri = SafBridge.uriOf(call.argument<String>("tree")!!, call.argument<String>("path")!!)
+                    val video = call.argument<Boolean>("video")!!
+                    val px = call.argument<Int>("px")!!
+                    Thumbs.threads.execute {
+                        val bytes = Thumbs.of(applicationContext, uri, video, px)
+                        runOnUiThread { result.success(bytes) }
+                    }
+                }
                 "openLink" -> openLink(call.argument<String>("url")!!, result)
                 "notify" -> {
                     Notices.show(

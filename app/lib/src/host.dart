@@ -58,6 +58,16 @@ abstract class Host {
   /// on Windows, the containing folder in the Files app on Android.
   Future<void> showInFolder(String location, String path);
 
+  /// The OS thumbnail of the file `path` in folder `location`, as an
+  /// encoded image of about [px] on its longer side; null if the OS has
+  /// none (D39).
+  Future<Uint8List?> thumbnail(
+    String location,
+    String path, {
+    required bool video,
+    required int px,
+  });
+
   /// Open a web page in the browser.
   Future<void> openLink(String url);
 
@@ -161,6 +171,14 @@ class DesktopHost implements Host {
   @override
   Future<void> showInFolder(String location, String path) =>
       _run(showCommand(_os, location, path));
+
+  @override
+  Future<Uint8List?> thumbnail(
+    String location,
+    String path, {
+    required bool video,
+    required int px,
+  }) => rust.fileThumbnail(path: localPath(_os, location, path), px: px);
 
   @override
   Future<void> openLink(String url) => _run(linkCommand(_os, url));
@@ -345,6 +363,19 @@ class AndroidHost implements Host {
   @override
   Future<void> open(String location, String path, {required bool dir}) =>
       _ask('openDocument', {'tree': location, 'path': path, 'dir': dir});
+
+  @override
+  Future<Uint8List?> thumbnail(
+    String location,
+    String path, {
+    required bool video,
+    required int px,
+  }) => _channel.invokeMethod<Uint8List>('thumbnail', {
+    'tree': location,
+    'path': path,
+    'video': video,
+    'px': px,
+  });
 
   @override
   Future<void> openLink(String url) => _ask('openLink', {'url': url});

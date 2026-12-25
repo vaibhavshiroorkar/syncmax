@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use syncmax_app::{App, FileItem, StdOpener};
+use syncmax_app::{App, FileItem, FileQuery, FileSort, StdOpener};
 
 fn names(items: &[FileItem]) -> Vec<&str> {
     items.iter().map(|i| i.name.as_str()).collect()
@@ -12,10 +12,16 @@ fn names(items: &[FileItem]) -> Vec<&str> {
 
 /// Every item of `dir`, fetched `n` at a time.
 fn whole(app: &App, folder: &str, dir: &str, n: usize) -> Vec<FileItem> {
+    every(app, folder, dir, &FileQuery::default(), n)
+}
+
+fn every(app: &App, folder: &str, dir: &str, q: &FileQuery, n: usize) -> Vec<FileItem> {
     let mut out = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let page = app.list_files(folder, dir, cursor.as_deref(), n).unwrap();
+        let page = app
+            .list_files(folder, dir, q, cursor.as_deref(), n)
+            .unwrap();
         assert!(page.items.len() <= n);
         out.extend(page.items);
         match page.next {
@@ -80,19 +86,120 @@ fn a_folder_lists_its_directories_then_files_in_pages() {
     assert_eq!(deep[0].size, 300);
     assert!(whole(&app, &folder, "Nowhere", 10).is_empty());
 
+    let q = FileQuery::default();
     // A page that ends with the last directory points at the first file.
-    let p = app.list_files(&folder, "", None, 2).unwrap();
+    let p = app.list_files(&folder, "", &q, None, 2).unwrap();
     assert_eq!(names(&p.items), ["Photos", "Reports"]);
-    let p = app.list_files(&folder, "", p.next.as_deref(), 2).unwrap();
+    let p = app
+        .list_files(&folder, "", &q, p.next.as_deref(), 2)
+        .unwrap();
     assert_eq!(names(&p.items), ["a.txt", "notes.txt"]);
     assert_eq!(p.next, None);
 
+    for bad in ["zz", "f:1", "f:x:a.txt"] {
+        let e = app.list_files(&folder, "", &q, Some(bad), 10).unwrap_err();
+        assert!(e.to_string().contains("position"), "{e}");
+    }
     for bad in ["../x", "a//b", "./a"] {
-        let e = app.list_files(&folder, bad, None, 10).unwrap_err();
+        let e = app.list_files(&folder, bad, &q, None, 10).unwrap_err();
         assert!(e.to_string().contains("folder-relative"), "{e}");
     }
-    let e = app.list_files(&folder, "", Some("zz"), 10).unwrap_err();
-    assert!(e.to_string().contains("position"), "{e}");
-    let e = app.list_files("no-such-folder", "", None, 10).unwrap_err();
+    let e = app
+        .list_files("no-such-folder", "", &q, None, 10)
+        .unwrap_err();
     assert!(e.to_string().contains("no-such-folder"), "{e}");
+}
+
+/// A folder whose files were written in a known order, scanned once.
+fn sorted_folder(tmp: &std::path::Path) -> (App, String) {
+    let dir = tmp.join("docs");
+    let start = std::time::SystemTime::now() - Duration::from_secs(9000);
+    for (i, (p, size)) in [
+        ("b.txt", 30),
+        ("C.jpg", 10),
+        ("a.pdf", 20),
+        ("README", 5),
+        ("zoo/Beach 2.JPG", 40),
+        ("Beach/a", 1),
+        ("caf\u{e9}/BEACH \u{c9}T\u{c9}.jpg", 7),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let path = dir.join(p);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, vec![b'x'; size]).unwrap();
+        let f = std::fs::File::options().write(true).open(&path).unwrap();
+        f.set_modified(start + Duration::from_secs(i as u64 * 60))
+            .unwrap();
+    }
+    let app = App::open(tmp.join("home"), Arc::new(StdOpener)).unwrap();
+    app.set_up("pc", Some("127.0.0.1:0".parse().unwrap()))
+        .unwrap();
+    let folder = app.add_folder(dir.to_str().unwrap(), None).unwrap().id;
+    app.start().unwrap();
+    let start = Instant::now();
+    while whole(&app, &folder, "", 100).len() < 7 {
+        assert!(start.elapsed() < Duration::from_secs(30), "no first scan");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    app.stop().unwrap();
+    (app, folder)
+}
+
+#[test]
+fn every_order_is_the_same_whole_or_in_pages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, folder) = sorted_folder(tmp.path());
+    let dirs = ["Beach", "caf\u{e9}", "zoo"];
+    for (sort, files) in [
+        (FileSort::Name, ["a.pdf", "b.txt", "C.jpg", "README"]),
+        (FileSort::Newest, ["README", "a.pdf", "C.jpg", "b.txt"]),
+        (FileSort::Largest, ["b.txt", "a.pdf", "C.jpg", "README"]),
+        (FileSort::Type, ["README", "C.jpg", "a.pdf", "b.txt"]),
+    ] {
+        let q = FileQuery {
+            sort,
+            ..FileQuery::default()
+        };
+        for n in [100, 3, 2, 1] {
+            let got = every(&app, &folder, "", &q, n);
+            assert_eq!(
+                names(&got),
+                [&dirs[..], &files[..]].concat(),
+                "{sort:?} {n}"
+            );
+        }
+    }
+}
+
+#[test]
+fn search_finds_words_in_any_case_order_and_depth() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, folder) = sorted_folder(tmp.path());
+    let find = |dir: &str, text: &str, sort| {
+        let q = FileQuery {
+            sort,
+            search: text.into(),
+        };
+        let all = every(&app, &folder, dir, &q, 100);
+        assert_eq!(every(&app, &folder, dir, &q, 1), all, "{text}");
+        assert!(all.iter().all(|f| !f.is_dir));
+        all.into_iter().map(|f| f.path).collect::<Vec<_>>()
+    };
+    let summer = "caf\u{e9}/BEACH \u{c9}T\u{c9}.jpg";
+    // A folder's name counts too: its files are what the user wants.
+    assert_eq!(
+        find("", "beach", FileSort::Name),
+        ["Beach/a", "zoo/Beach 2.JPG", summer]
+    );
+    assert_eq!(
+        find("", " beach  JPG ", FileSort::Largest),
+        ["zoo/Beach 2.JPG", summer]
+    );
+    assert_eq!(find("", "\u{e9}t\u{e9}", FileSort::Name), [summer]);
+    // Below a directory, that directory's own name does not count.
+    assert_eq!(find("zoo", "zoo", FileSort::Name), [""; 0]);
+    assert_eq!(find("zoo", "jpg", FileSort::Name), ["zoo/Beach 2.JPG"]);
+    assert_eq!(find("", "100%_", FileSort::Name), [""; 0]);
 }

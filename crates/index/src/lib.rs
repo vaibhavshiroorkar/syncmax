@@ -29,6 +29,7 @@ use syncmax_types::DeviceId;
 
 pub use files::{BaseRow, Delta, FileRow, Location};
 pub use history::{DEFAULT_KEEP_DAYS, HistoryRow, HistorySettings};
+pub use list::FileBrief;
 pub use needs::NeedRow;
 pub use rusqlite::Error as DbError;
 

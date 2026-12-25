@@ -215,6 +215,70 @@ class FileHeading extends StatelessWidget {
   }
 }
 
+/// The family's search field, with a button that empties it.
+class SearchField extends StatefulWidget {
+  const SearchField({super.key, required this.hint, required this.onChanged});
+
+  final String hint;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<SearchField> createState() => _SearchFieldState();
+}
+
+class _SearchFieldState extends State<SearchField> {
+  final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _changed(String text) {
+    setState(() {});
+    widget.onChanged(text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = MaxColors.of(context);
+    OutlineInputBorder border(BorderSide side) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(Radii.search),
+      borderSide: side,
+    );
+    return TextField(
+      controller: _text,
+      onChanged: _changed,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: widget.hint,
+        filled: true,
+        fillColor: c.fill,
+        prefixIcon: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: Space.m),
+          child: LineIcon(LinePaths.search, size: 20),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 44),
+        suffixIcon: _text.text.isEmpty
+            ? null
+            : IconButton(
+                key: const Key('search-clear'),
+                tooltip: 'Clear',
+                icon: const LineIcon(LinePaths.close, size: 20),
+                onPressed: () {
+                  _text.clear();
+                  _changed('');
+                },
+              ),
+        border: border(BorderSide.none),
+        enabledBorder: border(BorderSide.none),
+        focusedBorder: border(BorderSide(color: c.line)),
+      ),
+    );
+  }
+}
+
 /// A thin bar while a list loads (docs/DESIGN.md, Progress bar).
 class LoadingBar extends StatelessWidget {
   const LoadingBar({super.key});

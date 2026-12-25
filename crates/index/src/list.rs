@@ -1,7 +1,7 @@
 //! One directory's children, read from the `files` table for the app's
-//! files list (D24). Paths are flat strings, so a directory is the set of
+//! files list (D24, D39). Paths are flat strings, so a directory is the set of
 //! paths that start with `dir/`. A folder may hold a million files (plan
-//! target), so a page never reads a subdirectory's contents: on meeting a
+//! target), so listing never reads a subdirectory's contents: on meeting a
 //! path inside one, the scan jumps past it. `dir/sub/...` sorts before
 //! `dir/sub0` because `/` (0x2F) comes right before `0` (0x30).
 //!
@@ -10,8 +10,15 @@
 
 use rusqlite::{OptionalExtension, params};
 
-use crate::files::{FILE_COLS, FileRow, file_row};
 use crate::{Index, Result};
+
+/// What a files list needs of a file to put it in order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileBrief {
+    pub path: String,
+    pub size: u64,
+    pub mtime: i64,
+}
 
 /// The path range of a directory's descendants: `prefix` is `dir/` (empty
 /// at the folder's top), `end` the first path after them (None at the top).
@@ -72,42 +79,46 @@ impl Index {
         Ok(out)
     }
 
-    /// Up to `limit` live files directly in `dir` ("" for the folder's
-    /// top), after the file named `after`. The files between two
-    /// subdirectories are one range read; a subdirectory's contents are
-    /// never read.
-    pub fn list_files(&self, dir: &str, after: Option<&str>, limit: usize) -> Result<Vec<FileRow>> {
+    /// The live files directly in `dir` ("" for the folder's top), in path
+    /// order. The files between two subdirectories are one range read; a
+    /// subdirectory's contents are never read.
+    pub fn list_files(&self, dir: &str) -> Result<Vec<FileBrief>> {
         let r = Range::of(dir);
-        // `gt`: the last file returned; `lo`: where the next subdirectory
-        // search starts.
-        let mut gt = after.map_or_else(String::new, |a| format!("{}{a}", r.prefix));
-        let mut lo = if gt.is_empty() {
-            r.prefix.clone()
-        } else {
-            gt.clone()
-        };
+        let mut lo = r.prefix.clone();
         let mut out = Vec::new();
-        while out.len() < limit {
+        loop {
             // Every path before the next subdirectory's first one is a
             // file directly in `dir`.
             let sub = self.next_in_subdir(&r, &lo)?;
             let upper = sub.as_deref().or(r.end.as_deref());
-            let rows = self.files_between(&gt, &lo, upper, limit - out.len())?;
-            let full = rows.len() == limit - out.len();
-            for row in rows {
-                gt.clone_from(&row.entry.path);
-                if !row.entry.deleted {
-                    out.push(row);
-                }
-            }
-            if full {
-                // Tombstones may have taken places: go on from the last row.
-                lo.clone_from(&gt);
-                continue;
+            let mut stmt = self
+                .conn()
+                .prepare_cached(&files_between_sql(upper.is_some()))?;
+            for brief in stmt.query_map(params![lo, upper], brief_row)? {
+                out.push(brief?);
             }
             match sub {
                 Some(p) => lo = r.past(r.child(&p).0),
-                None => break,
+                None => return Ok(out),
+            }
+        }
+    }
+
+    /// The live files anywhere under `dir` whose path below `dir` passes
+    /// `wanted`, in path order. Reads every path there from the path index,
+    /// and the rows of the matches only.
+    pub fn search_files(&self, dir: &str, wanted: impl Fn(&str) -> bool) -> Result<Vec<FileBrief>> {
+        let r = Range::of(dir);
+        let mut paths = self
+            .conn()
+            .prepare_cached(&paths_under_sql(r.end.is_some()))?;
+        let mut row = self.conn().prepare_cached(BRIEF)?;
+        let mut rows = paths.query(params![r.prefix, r.end])?;
+        let mut out = Vec::new();
+        while let Some(p) = rows.next()? {
+            let path = p.get_ref(0)?.as_str()?;
+            if wanted(&path[r.prefix.len()..]) {
+                out.extend(row.query_row([path], brief_row).optional()?);
             }
         }
         Ok(out)
@@ -123,25 +134,6 @@ impl Index {
             .prepare_cached(&next_in_subdir_sql(r.end.is_some()))?
             .query_row(params![lo, r.end, from], |row| row.get(0))
             .optional()
-    }
-
-    /// Up to `limit` rows past both `gt` (exclusive) and `lo` (inclusive)
-    /// and before `upper` (no upper bound if None), tombstones included, in
-    /// path order. The larger lower bound goes to SQLite alone, so the
-    /// seek lands past a skipped subdirectory instead of filtering it.
-    fn files_between(
-        &self,
-        gt: &str,
-        lo: &str,
-        upper: Option<&str>,
-        limit: usize,
-    ) -> Result<Vec<FileRow>> {
-        // Rust and SQLite's BINARY order both compare the UTF-8 bytes.
-        let (from, inclusive) = if gt >= lo { (gt, false) } else { (lo, true) };
-        self.conn()
-            .prepare_cached(&files_between_sql(FILE_COLS, inclusive, upper.is_some()))?
-            .query_map(params![from, upper, limit as i64], file_row)?
-            .collect()
     }
 
     /// Whether any live path lies in `from .. to` (a subdirectory's range).
@@ -168,12 +160,29 @@ fn next_in_subdir_sql(bounded: bool) -> String {
     )
 }
 
-fn files_between_sql(cols: &str, inclusive: bool, bounded: bool) -> String {
-    let op = if inclusive { ">=" } else { ">" };
+fn files_between_sql(bounded: bool) -> String {
     format!(
-        "SELECT {cols} FROM files WHERE path {op} ?1 AND {} ORDER BY path LIMIT ?3",
+        "SELECT path, size, mtime FROM files WHERE path >= ?1 AND {} AND deleted = 0 \
+         ORDER BY path",
         bound(bounded)
     )
+}
+
+fn paths_under_sql(bounded: bool) -> String {
+    format!(
+        "SELECT path FROM files WHERE path >= ?1 AND {} ORDER BY path",
+        bound(bounded)
+    )
+}
+
+const BRIEF: &str = "SELECT path, size, mtime FROM files WHERE path = ?1 AND deleted = 0";
+
+fn brief_row(r: &rusqlite::Row<'_>) -> Result<FileBrief> {
+    Ok(FileBrief {
+        path: r.get(0)?,
+        size: r.get::<_, i64>(1)? as u64,
+        mtime: r.get(2)?,
+    })
 }
 
 const HAS_LIVE: &str = "SELECT 1 FROM files WHERE path >= ?1 AND path < ?2 AND deleted = 0 LIMIT 1";
@@ -199,12 +208,11 @@ mod tests {
     #[test]
     fn listing_queries_search_the_path_index() {
         let ix = Index::open_memory("list_plan").unwrap();
-        let mut queries = vec![HAS_LIVE.to_string()];
+        let mut queries = vec![HAS_LIVE.to_string(), BRIEF.to_string()];
         for bounded in [true, false] {
             queries.push(next_in_subdir_sql(bounded));
-            for inclusive in [true, false] {
-                queries.push(files_between_sql(FILE_COLS, inclusive, bounded));
-            }
+            queries.push(files_between_sql(bounded));
+            queries.push(paths_under_sql(bounded));
         }
         for q in &queries {
             let p = plan(&ix, q);
@@ -214,8 +222,10 @@ mod tests {
                 "{q}: {p:?}"
             );
         }
-        // The subdirectory search reads the index alone, not the rows.
-        let p = plan(&ix, &next_in_subdir_sql(true));
-        assert!(p.iter().any(|d| d.contains("COVERING INDEX")), "{p:?}");
+        // These two read the index alone, not the rows.
+        for q in [next_in_subdir_sql(true), paths_under_sql(false)] {
+            let p = plan(&ix, &q);
+            assert!(p.iter().any(|d| d.contains("COVERING INDEX")), "{q}: {p:?}");
+        }
     }
 }

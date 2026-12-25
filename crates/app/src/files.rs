@@ -1,10 +1,11 @@
-//! One directory of a folder as the index knows it, a page at a time, for
-//! the app's files list (D24). Subdirectories come first, then files, each
-//! in the index's path order. Reading only: nothing here changes a file.
+//! One directory of a folder as the index knows it, or the files under it
+//! that match a search, a page at a time, for the app's files list (D24,
+//! D39). Reading only: nothing here changes a file.
 
+use serde::{Deserialize, Serialize};
 use syncmax_daemon::engine::Engine;
 use syncmax_daemon::folder::FolderFs;
-use syncmax_index::FileRow;
+use syncmax_index::{FileBrief, FileRow};
 
 use crate::{App, Error, Result};
 
@@ -37,6 +38,29 @@ pub struct FileItem {
     pub incoming_deleted: bool,
 }
 
+/// The order of the files in a list. Subdirectories always come first, by
+/// name. Names ignore case, as Explorer does.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FileSort {
+    #[default]
+    Name,
+    /// Last changed first.
+    Newest,
+    Largest,
+    /// By extension, then by name.
+    Type,
+}
+
+/// Which files [`App::list_files`] lists, and in what order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileQuery {
+    pub sort: FileSort,
+    /// Words to look for in the files here and in every subdirectory, in
+    /// any order, case ignored. Without any: just this directory's items.
+    pub search: String,
+}
+
 /// A page of a files list. `next` goes back to [`App::list_files`] for the
 /// page after; None means the list is complete.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,11 +69,37 @@ pub struct FilePage {
     pub next: Option<String>,
 }
 
-/// Where a page starts: after a subdirectory, or after a file (None: at
-/// the first file). Written into `next` as `d:<name>` or `f:<name>`.
+/// Where an item stands in a list. The cursor holds the last item's key
+/// whole, so the next page follows it even if that file changed meanwhile.
+type Key = (i64, String, String, String);
+
+fn dir_key(name: &str) -> Key {
+    (0, String::new(), name.to_lowercase(), name.to_string())
+}
+
+fn file_key(sort: FileSort, number: i64, path: &str) -> Key {
+    let name = base(path).to_lowercase();
+    let kind = match (sort, name.rsplit_once('.')) {
+        (FileSort::Type, Some((_, ext))) => ext.to_string(),
+        _ => String::new(),
+    };
+    (number, kind, name, path.to_string())
+}
+
+/// What a file is sorted by before its name; smaller comes first.
+fn number(sort: FileSort, f: &FileBrief) -> i64 {
+    match sort {
+        FileSort::Newest => -f.mtime,
+        FileSort::Largest => -(f.size as i64),
+        FileSort::Name | FileSort::Type => 0,
+    }
+}
+
+/// Where a page starts. Written into `next` as `d:<directory>`, `f:` (the
+/// first file) or `f:<number>:<path>`.
 enum Cursor {
     Dirs(Option<String>),
-    Files(Option<String>),
+    Files(Option<(i64, String)>),
 }
 
 impl Cursor {
@@ -57,11 +107,16 @@ impl Cursor {
         let Some(s) = s else {
             return Ok(Self::Dirs(None));
         };
-        let after = |rest: &str| (!rest.is_empty()).then(|| rest.to_string());
+        let bad = || Error::State(format!("not a files list position: {s:?}"));
         match s.split_at_checked(2) {
-            Some(("d:", rest)) => Ok(Self::Dirs(after(rest))),
-            Some(("f:", rest)) => Ok(Self::Files(after(rest))),
-            _ => Err(Error::State(format!("not a files list position: {s:?}"))),
+            Some(("d:", dir)) => Ok(Self::Dirs(Some(dir.to_string()))),
+            Some(("f:", "")) => Ok(Self::Files(None)),
+            Some(("f:", rest)) => {
+                let (n, path) = rest.split_once(':').ok_or_else(bad)?;
+                let n = n.parse().map_err(|_| bad())?;
+                Ok(Self::Files(Some((n, path.to_string()))))
+            }
+            _ => Err(bad()),
         }
     }
 }
@@ -75,6 +130,7 @@ impl App {
         &self,
         folder: &str,
         dir: &str,
+        query: &FileQuery,
         cursor: Option<&str>,
         limit: usize,
     ) -> Result<FilePage> {
@@ -84,65 +140,106 @@ impl App {
         }
         let cursor = Cursor::parse(cursor)?;
         let limit = limit.clamp(1, MAX_PAGE);
-        self.with_engine(folder, Box::new(move |e| page(e, &dir, cursor, limit)))
+        let sort = query.sort;
+        let words: Vec<String> = query
+            .search
+            .to_lowercase()
+            .split_whitespace()
+            .map(String::from)
+            .collect();
+        self.with_engine(
+            folder,
+            Box::new(move |e| page(e, &dir, sort, &words, cursor, limit)),
+        )
     }
 }
 
 fn page(
     e: &Engine<FolderFs>,
     dir: &str,
+    sort: FileSort,
+    words: &[String],
     cursor: Cursor,
     limit: usize,
 ) -> syncmax_daemon::engine::Result<FilePage> {
     let ix = e.index();
-    let join = |name: &str| {
-        if dir.is_empty() {
-            name.to_string()
-        } else {
-            format!("{dir}/{name}")
-        }
-    };
     let mut items = Vec::new();
-    let files_after = match cursor {
-        Cursor::Dirs(after) => {
-            // One more than asked, to know whether a page follows.
-            let mut names = ix.list_dirs(dir, after.as_deref(), limit + 1)?;
-            if names.len() > limit {
-                names.truncate(limit);
-                let next = format!("d:{}", names[limit - 1]);
-                items.extend(names.into_iter().map(|n| dir_item(join(&n), n)));
-                return Ok(FilePage {
-                    items,
-                    next: Some(next),
-                });
+    let after = match cursor {
+        Cursor::Dirs(after) if words.is_empty() => {
+            let dirs = ix.list_dirs(dir, None, usize::MAX)?;
+            let (names, more) = cut(dirs, |n| dir_key(n), after.map(|a| dir_key(&a)), limit);
+            let next = more.then(|| format!("d:{}", names[names.len() - 1]));
+            items.extend(names.into_iter().map(|name| dir_item(dir, name)));
+            if next.is_some() {
+                return Ok(FilePage { items, next });
             }
-            items.extend(names.into_iter().map(|n| dir_item(join(&n), n)));
             None
         }
+        Cursor::Dirs(_) => None,
         Cursor::Files(after) => after,
     };
     let room = limit - items.len();
-    let mut rows = ix.list_files(dir, files_after.as_deref(), room + 1)?;
-    let more = rows.len() > room;
-    rows.truncate(room);
+    if room == 0 {
+        // The last directory filled the page.
+        let next = (!ix.list_files(dir)?.is_empty()).then(|| "f:".to_string());
+        return Ok(FilePage { items, next });
+    }
+    let found = if words.is_empty() {
+        ix.list_files(dir)?
+    } else {
+        ix.search_files(dir, |path| {
+            let path = path.to_lowercase();
+            words.iter().all(|w| path.contains(w))
+        })?
+    };
+    let (files, more) = cut(
+        found,
+        |f| file_key(sort, number(sort, f), &f.path),
+        after.map(|(n, path)| file_key(sort, n, &path)),
+        room,
+    );
     let next = more.then(|| {
-        let last = rows.last().map_or("", |r| base(&r.entry.path));
-        format!("f:{last}")
+        let last = &files[files.len() - 1];
+        format!("f:{}:{}", number(sort, last), last.path)
     });
-    for row in rows {
-        items.push(file_item(e, row)?);
+    for f in files {
+        // Read on the same thread as the list, so it is still there.
+        if let Some(row) = ix.get_file(&f.path)? {
+            items.push(file_item(e, row)?);
+        }
     }
     Ok(FilePage { items, next })
+}
+
+/// The first `n` of `all` past `after` in key order, and whether more
+/// follow. Only those are sorted: the rest may be a million.
+fn cut<T>(all: Vec<T>, key: impl Fn(&T) -> Key, after: Option<Key>, n: usize) -> (Vec<T>, bool) {
+    let mut keyed: Vec<(Key, T)> = all
+        .into_iter()
+        .map(|t| (key(&t), t))
+        .filter(|(k, _)| after.as_ref().is_none_or(|a| k > a))
+        .collect();
+    let more = keyed.len() > n;
+    if more {
+        keyed.select_nth_unstable_by(n, |a, b| a.0.cmp(&b.0));
+        keyed.truncate(n);
+    }
+    keyed.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    (keyed.into_iter().map(|(_, t)| t).collect(), more)
 }
 
 fn base(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-fn dir_item(path: String, name: String) -> FileItem {
+fn dir_item(dir: &str, name: String) -> FileItem {
     FileItem {
+        path: if dir.is_empty() {
+            name.clone()
+        } else {
+            format!("{dir}/{name}")
+        },
         name,
-        path,
         is_dir: true,
         size: 0,
         mtime: 0,

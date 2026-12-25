@@ -160,6 +160,14 @@ String fileMeta(FileInfo f) {
   return '${sizeText(f.size)}, changed ${whenText(f.modifiedMs)}$where';
 }
 
+/// The order of a files list, on its button and in its menu.
+String sortText(FileSort sort) => switch (sort) {
+  FileSort.name => 'Name',
+  FileSort.newest => 'Newest first',
+  FileSort.largest => 'Largest first',
+  FileSort.type => 'Type',
+};
+
 /// What waits to arrive for a file, if anything.
 String? incomingText(FileInfo f) {
   final from = f.incomingFrom;

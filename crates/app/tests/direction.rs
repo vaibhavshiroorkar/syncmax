@@ -1,7 +1,7 @@
 //! Folder settings reach both the running daemon and a stopped folder.
 
 use std::sync::Arc;
-use syncmax_app::{App, Direction::*, StdOpener};
+use syncmax_app::{App, Direction::*, FileQuery, StdOpener};
 
 #[test]
 fn direction_is_local_and_survives_a_restart() {
@@ -25,7 +25,12 @@ fn direction_is_local_and_survives_a_restart() {
     assert_eq!(h[0].reason, "undone");
     assert_eq!(app.restore(&folder, h[0].id).unwrap(), "local");
     assert_eq!(app.folders().unwrap()[0].not_sent, 1);
-    assert!(app.list_files(&folder, "", None, 10).unwrap().items[0].not_sent);
+    assert!(
+        app.list_files(&folder, "", &FileQuery::default(), None, 10)
+            .unwrap()
+            .items[0]
+            .not_sent
+    );
     app.set_direction(&folder, SendOnly).unwrap();
     app.stop().unwrap();
     let f = &app.folders().unwrap()[0];

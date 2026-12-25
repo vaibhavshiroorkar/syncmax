@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
@@ -7,6 +10,7 @@ import 'history_page.dart';
 import 'line_icon.dart';
 import 'parts.dart';
 import 'theme.dart';
+import 'thumbs.dart';
 
 /// How many items one call asks Rust for. A folder may hold a million
 /// files, so the list loads a page at a time as it scrolls (D24).
@@ -15,7 +19,8 @@ const filesPageSize = 200;
 /// One directory of a synced folder as the index knows it: subfolders
 /// first, then files. A file opens in its default app; its menu shows it
 /// in Explorer (or the Files app) or opens its history. A subfolder opens
-/// as a new page, so Back goes up a level.
+/// as a new page, so Back goes up a level. A search lists the matching
+/// files at any depth below, in the same order and look (D39).
 ///
 /// Add files copies picked files into the directory shown (D34). Still
 /// not a file manager: no rename, move or delete here (D24). Download on
@@ -48,47 +53,96 @@ class _FilesPageState extends State<FilesPage> {
   bool loading = false;
   String? error;
 
+  /// What the search field holds, and what the list was asked for.
+  String typed = '';
+  String search = '';
+  Timer? _typing;
+
+  late FileSort sort = widget.c.settings.filesSort;
+
+  /// Counts the lists asked for: an answer for an older one is dropped.
+  int _list = 0;
+
   bool get done => started && next == null;
+
+  bool get grid => widget.c.settings.filesGrid;
 
   @override
   void initState() {
     super.initState();
+    widget.c.addListener(_settingsChanged);
     _more();
+  }
+
+  @override
+  void dispose() {
+    widget.c.removeListener(_settingsChanged);
+    _typing?.cancel();
+    super.dispose();
+  }
+
+  /// Also when a page above this one chose another order.
+  void _settingsChanged() {
+    if (sort == widget.c.settings.filesSort) return;
+    sort = widget.c.settings.filesSort;
+    _reload();
   }
 
   Future<void> _more() async {
     if (loading || done) return;
+    final list = _list;
+    final first = !started;
     setState(() => loading = true);
     try {
       final page = await widget.c.app.listFiles(
         folderId: widget.folder.id,
         dir: widget.dir,
+        sort: sort,
+        search: search,
         cursor: next,
         limit: filesPageSize,
       );
-      if (!mounted) return;
+      if (!mounted || list != _list) return;
       setState(() {
+        if (first) items.clear();
         items.addAll(page.items);
         next = page.next;
         started = true;
         error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => error = errorText(e));
+      if (mounted && list == _list) setState(() => error = errorText(e));
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted && list == _list) setState(() => loading = false);
     }
   }
 
+  /// List again from the start. What shows stays until the answer comes.
   Future<void> _reload() async {
-    if (loading) return;
+    _list++;
     setState(() {
-      items.clear();
       next = null;
       started = false;
+      loading = false;
+      error = null;
     });
     await _more();
   }
+
+  /// Search once the user pauses: each search reads the whole folder's
+  /// index.
+  void _type(String text) {
+    typed = text.trim();
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 250), () {
+      if (typed == search) return;
+      search = typed;
+      _reload();
+    });
+  }
+
+  Future<void> _view({FileSort? sort, bool? grid}) =>
+      _os(() => widget.c.setFilesView(sort: sort, grid: grid));
 
   /// Run an OS hand-off; a refusal ("No app on this phone opens this kind
   /// of file") shows as a snack bar.
@@ -201,33 +255,159 @@ class _FilesPageState extends State<FilesPage> {
           const SizedBox(width: Space.s),
         ],
       ),
-      body: LayoutBuilder(
-        builder: (context, box) => ListView.builder(
-          padding: Space.page(box.maxWidth),
-          itemCount: _count,
-          itemBuilder: (context, i) => _row(context, i, manager),
+      body: ListenableBuilder(
+        listenable: widget.c,
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, box) {
+            final page = Space.page(box.maxWidth);
+            final side = EdgeInsets.symmetric(horizontal: page.left);
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: page.copyWith(bottom: Space.s),
+                  sliver: SliverToBoxAdapter(child: _tools()),
+                ),
+                SliverPadding(
+                  padding: side,
+                  sliver: SliverToBoxAdapter(child: _head()),
+                ),
+                SliverPadding(
+                  padding: side,
+                  sliver: grid
+                      ? _tiles(box.maxWidth - 2 * page.left, manager)
+                      : SliverList.builder(
+                          itemCount: items.length,
+                          itemBuilder: (context, i) => _row(items[i], manager),
+                        ),
+                ),
+                SliverPadding(
+                  padding: side.copyWith(bottom: page.bottom),
+                  // Built only once it is about to show.
+                  sliver: SliverList.builder(
+                    itemCount: next == null ? 0 : 1,
+                    itemBuilder: (context, _) => _tail(),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  /// A head row (error, loading or empty hint), the items, and a tail row
-  /// that loads the next page when it is built.
-  int get _count => 1 + items.length + (next != null ? 1 : 0);
+  Widget _tools() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      SearchField(
+        key: const Key('files-search'),
+        hint: widget.dir.isEmpty
+            ? 'Search this folder'
+            : 'Search in ${baseName(widget.dir)}',
+        onChanged: _type,
+      ),
+      const SizedBox(height: Space.s),
+      Row(
+        children: [
+          PopupMenuButton<FileSort>(
+            key: const Key('files-sort'),
+            tooltip: 'Change the order',
+            initialValue: sort,
+            onSelected: (s) => _view(sort: s),
+            itemBuilder: (context) => [
+              for (final s in FileSort.values)
+                PopupMenuItem(
+                  key: Key('sort-${s.name}'),
+                  value: s,
+                  child: Text(sortText(s)),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.s,
+                vertical: Space.m,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const LineIcon(LinePaths.sort, size: 20),
+                  const SizedBox(width: Space.s),
+                  Text(
+                    sortText(sort),
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Spacer(),
+          IconButton(
+            key: const Key('files-view'),
+            tooltip: grid ? 'Show as a list' : 'Show as tiles',
+            icon: LineIcon(grid ? LinePaths.rows : LinePaths.grid, size: 20),
+            onPressed: () => _view(grid: !grid),
+          ),
+        ],
+      ),
+    ],
+  );
 
-  Widget _row(BuildContext context, int i, String manager) {
-    if (i == 0) return _head();
-    if (i <= items.length) {
-      final f = items[i - 1];
-      return _FileRow(
-        f: f,
-        manager: manager,
-        onTap: () => _openItem(f),
-        onAct: (a) => _act(f, a),
-      );
-    }
-    // Scrolled to the end of what is loaded: fetch the next page, unless
-    // the last try failed (the error shows at the top).
+  Widget _row(FileInfo f, String manager) => _FileRow(
+    f: f,
+    preview: _preview(f, large: false),
+    where: _where(f),
+    manager: manager,
+    onTap: () => _openItem(f),
+    onAct: (a) => _act(f, a),
+  );
+
+  Widget _tiles(double width, String manager) {
+    const gap = Space.m;
+    final columns = math.max(2, (width / 150).ceil());
+    final side = (width - gap * (columns - 1)) / columns;
+    return SliverGrid.builder(
+      itemCount: items.length,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: gap,
+        mainAxisSpacing: gap,
+        mainAxisExtent:
+            side + _FileTile.captionHeight(MediaQuery.textScalerOf(context)),
+      ),
+      itemBuilder: (context, i) {
+        final f = items[i];
+        return _FileTile(
+          f: f,
+          side: side,
+          preview: _preview(f, large: true),
+          where: _where(f),
+          manager: manager,
+          onTap: () => _openItem(f),
+          onAct: (a) => _act(f, a),
+        );
+      },
+    );
+  }
+
+  Widget _preview(FileInfo f, {required bool large}) => FilePreview(
+    host: widget.c.host,
+    location: widget.folder.location,
+    file: f,
+    large: large,
+  );
+
+  /// In search results, the subfolder a file is in; null if it is in the
+  /// one shown.
+  String? _where(FileInfo f) {
+    if (search.isEmpty) return null;
+    final below = widget.dir.isEmpty ? 0 : widget.dir.length + 1;
+    final slash = f.path.lastIndexOf('/');
+    return slash < below ? null : f.path.substring(below, slash);
+  }
+
+  /// The end of what is loaded: fetch the next page, unless the last try
+  /// failed (the error shows at the top).
+  Widget _tail() {
     if (error != null) {
       return Center(
         child: TextButton(
@@ -251,10 +431,14 @@ class _FilesPageState extends State<FilesPage> {
         child: Note(danger: true, child: Text(error!)),
       );
     }
-    if (!started) return const LoadingBar();
+    if (!started) {
+      return items.isEmpty ? const LoadingBar() : const SizedBox.shrink();
+    }
     if (items.isEmpty) {
       return EmptyHint(
-        widget.dir.isEmpty
+        search.isNotEmpty
+            ? 'No file here matches "$search".'
+            : widget.dir.isEmpty
             ? 'Nothing here yet. Files show up once the folder is scanned '
                   'or synced.'
             : 'This folder is empty.',
@@ -266,15 +450,23 @@ class _FilesPageState extends State<FilesPage> {
 
 enum _Act { open, show, history }
 
+/// What a file's row or tile says when something is not as elsewhere.
+String? _notice(FileInfo f) =>
+    incomingText(f) ?? (f.notSent ? 'Changed here, not sent' : null);
+
 class _FileRow extends StatelessWidget {
   const _FileRow({
     required this.f,
+    required this.preview,
+    required this.where,
     required this.manager,
     required this.onTap,
     required this.onAct,
   });
 
   final FileInfo f;
+  final Widget preview;
+  final String? where;
   final String manager;
   final VoidCallback onTap;
   final ValueChanged<_Act> onAct;
@@ -293,15 +485,11 @@ class _FileRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: Space.s,
-              vertical: Space.m,
+              vertical: Space.s,
             ),
             child: Row(
               children: [
-                LineIcon(
-                  f.isDir ? LinePaths.folder : LinePaths.file,
-                  size: 22,
-                  semanticLabel: f.isDir ? 'Folder' : 'File',
-                ),
+                SizedBox.square(dimension: 40, child: preview),
                 const SizedBox(width: Space.m),
                 Expanded(
                   child: Column(
@@ -312,6 +500,8 @@ class _FileRow extends StatelessWidget {
                         style: text.titleSmall,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      if (where != null)
+                        Text('in $where', style: text.bodySmall),
                       if (!f.isDir) Text(fileMeta(f), style: text.bodySmall),
                       if (f.notSent)
                         Text('Changed here, not sent', style: text.bodySmall),
@@ -337,6 +527,107 @@ class _FileRow extends StatelessWidget {
   }
 }
 
+/// A file or folder of the grid. Its menu opens on a long press or a
+/// right click: a button would hide a third of a phone's tile.
+class _FileTile extends StatelessWidget {
+  const _FileTile({
+    required this.f,
+    required this.side,
+    required this.preview,
+    required this.where,
+    required this.manager,
+    required this.onTap,
+    required this.onAct,
+  });
+
+  final FileInfo f;
+  final double side;
+  final Widget preview;
+  final String? where;
+  final String manager;
+  final VoidCallback onTap;
+  final ValueChanged<_Act> onAct;
+
+  /// Room for the two lines under the picture.
+  static double captionHeight(TextScaler scale) =>
+      Space.xs + (scale.scale(13) + scale.scale(12)) * 1.5;
+
+  Future<void> _menu(BuildContext context, Offset? at) async {
+    if (f.isDir) return;
+    final box = context.findRenderObject()! as RenderBox;
+    final screen =
+        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+    final spot = at ?? box.localToGlobal(box.size.center(Offset.zero));
+    final act = await showMenu<_Act>(
+      context: context,
+      position: RelativeRect.fromRect(
+        spot & Size.zero,
+        Offset.zero & screen.size,
+      ),
+      items: _menuItems(f, manager),
+    );
+    if (act != null) onAct(act);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final second =
+        _notice(f) ?? where ?? (f.isDir ? 'Folder' : sizeText(f.size));
+    return Tooltip(
+      message: f.isDir ? f.name : '${f.name}\n${fileMeta(f)}',
+      // A long press is the menu's.
+      triggerMode: TooltipTriggerMode.manual,
+      child: InkWell(
+        key: Key('file-${f.path}'),
+        borderRadius: BorderRadius.circular(Radii.field),
+        onTap: onTap,
+        onLongPress: f.isDir ? null : () => _menu(context, null),
+        onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(dimension: side, child: preview),
+            const SizedBox(height: Space.xs),
+            Text(
+              f.name,
+              style: text.labelMedium!.copyWith(height: 1.4),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            Text(
+              second,
+              style: text.labelSmall!.copyWith(height: 1.4),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+List<PopupMenuEntry<_Act>> _menuItems(FileInfo f, String manager) => [
+  PopupMenuItem(
+    key: Key('open-${f.path}'),
+    value: _Act.open,
+    child: const Text('Open'),
+  ),
+  PopupMenuItem(
+    key: Key('show-${f.path}'),
+    value: _Act.show,
+    child: Text(
+      manager == 'Explorer' ? 'Show in Explorer' : 'Show in Files app',
+    ),
+  ),
+  PopupMenuItem(
+    key: Key('file-history-${f.path}'),
+    value: _Act.history,
+    child: const Text('History'),
+  ),
+];
+
 class _Menu extends StatelessWidget {
   const _Menu({required this.f, required this.manager, required this.onAct});
 
@@ -345,31 +636,11 @@ class _Menu extends StatelessWidget {
   final ValueChanged<_Act> onAct;
 
   @override
-  Widget build(BuildContext context) {
-    return PopupMenuButton<_Act>(
-      key: Key('menu-${f.path}'),
-      tooltip: 'More for ${f.name}',
-      icon: const LineIcon(LinePaths.more, size: 20),
-      onSelected: onAct,
-      itemBuilder: (context) => [
-        PopupMenuItem(
-          key: Key('open-${f.path}'),
-          value: _Act.open,
-          child: const Text('Open'),
-        ),
-        PopupMenuItem(
-          key: Key('show-${f.path}'),
-          value: _Act.show,
-          child: Text(
-            manager == 'Explorer' ? 'Show in Explorer' : 'Show in Files app',
-          ),
-        ),
-        PopupMenuItem(
-          key: Key('file-history-${f.path}'),
-          value: _Act.history,
-          child: const Text('History'),
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => PopupMenuButton<_Act>(
+    key: Key('menu-${f.path}'),
+    tooltip: 'More for ${f.name}',
+    icon: const LineIcon(LinePaths.more, size: 20),
+    onSelected: onAct,
+    itemBuilder: (context) => _menuItems(f, manager),
+  );
 }

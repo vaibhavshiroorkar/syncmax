@@ -20,12 +20,15 @@ fn put(ix: &Index, path: &str, deleted: bool) {
     ix.put_file(&e, None, None, &[]).unwrap();
 }
 
-fn files(ix: &Index, dir: &str, after: Option<&str>, limit: usize) -> Vec<String> {
-    ix.list_files(dir, after, limit)
-        .unwrap()
-        .into_iter()
-        .map(|r| r.entry.path)
-        .collect()
+fn files(ix: &Index, dir: &str) -> Vec<String> {
+    let found = ix.list_files(dir).unwrap();
+    assert!(found.iter().all(|f| (f.size, f.mtime) == (7, 5)));
+    found.into_iter().map(|f| f.path).collect()
+}
+
+fn search(ix: &Index, dir: &str, text: &str) -> Vec<String> {
+    let found = ix.search_files(dir, |p| p.contains(text)).unwrap();
+    found.into_iter().map(|f| f.path).collect()
 }
 
 /// Every page of a listing, joined, with pages of `n`.
@@ -44,10 +47,6 @@ fn all_pages<T: Clone>(
             return out;
         }
     }
-}
-
-fn base(p: &str) -> String {
-    p.rsplit('/').next().unwrap().to_string()
 }
 
 fn sample() -> Index {
@@ -84,10 +83,7 @@ fn rand_name() -> u64 {
 #[test]
 fn the_top_lists_its_own_files_and_live_subdirectories() {
     let ix = sample();
-    assert_eq!(
-        files(&ix, "", None, 100),
-        ["B.txt", "a.txt", "docs.txt", "top.txt"]
-    );
+    assert_eq!(files(&ix, ""), ["B.txt", "a.txt", "docs.txt", "top.txt"]);
     // "gone" holds only a tombstone, so it is not listed.
     assert_eq!(
         ix.list_dirs("", None, 100).unwrap(),
@@ -98,26 +94,20 @@ fn the_top_lists_its_own_files_and_live_subdirectories() {
 #[test]
 fn a_subdirectory_lists_only_its_direct_children() {
     let ix = sample();
-    assert_eq!(
-        files(&ix, "docs", None, 100),
-        ["docs/one.txt", "docs/two.txt"]
-    );
+    assert_eq!(files(&ix, "docs"), ["docs/one.txt", "docs/two.txt"]);
     assert_eq!(ix.list_dirs("docs", None, 100).unwrap(), ["deep", "sub-a"]);
     assert_eq!(ix.list_dirs("docs/deep", None, 100).unwrap(), ["x"]);
-    assert!(files(&ix, "docs/deep", None, 100).is_empty());
+    assert!(files(&ix, "docs/deep").is_empty());
     // A non-ASCII prefix: substr counts characters.
-    assert_eq!(files(&ix, "caf\u{e9}", None, 10), ["caf\u{e9}/menu.txt"]);
+    assert_eq!(files(&ix, "caf\u{e9}"), ["caf\u{e9}/menu.txt"]);
     assert_eq!(ix.list_dirs("caf\u{e9}", None, 10).unwrap(), ["sous"]);
     assert!(ix.list_dirs("nothing", None, 10).unwrap().is_empty());
 }
 
 #[test]
-fn pages_of_one_give_the_same_list() {
+fn pages_of_one_subdirectory_give_the_same_list() {
     let ix = sample();
     for dir in ["", "docs", "caf\u{e9}"] {
-        let whole = files(&ix, dir, None, 100);
-        let paged = all_pages(1, |after, n| files(&ix, dir, after, n), |p| base(p));
-        assert_eq!(paged, whole, "{dir}");
         let whole = ix.list_dirs(dir, None, 100).unwrap();
         let paged = all_pages(
             1,
@@ -128,17 +118,30 @@ fn pages_of_one_give_the_same_list() {
     }
 }
 
-/// Tombstones between live files do not end a page early.
 #[test]
-fn tombstones_do_not_shorten_a_page() {
-    let ix = Index::open_memory("list_tombstones").unwrap();
-    for i in 0..10 {
-        put(&ix, &format!("f{i}"), false);
-    }
-    for i in 0..8 {
-        put(&ix, &format!("f{i}"), true);
-    }
-    assert_eq!(files(&ix, "", None, 2), ["f8", "f9"]);
+fn search_finds_live_files_at_any_depth_below_the_directory() {
+    let ix = sample();
+    assert_eq!(
+        search(&ix, "", "o"),
+        [
+            "caf\u{e9}/sous/plat.txt",
+            "docs-old/z.txt",
+            "docs.txt",
+            "docs/deep/x/y.txt",
+            "docs/one.txt",
+            "docs/sub-a/k.txt",
+            "docs/two.txt",
+            "top.txt",
+        ]
+    );
+    // Only the part below the directory is matched, not its own name.
+    assert_eq!(search(&ix, "docs", "docs"), [""; 0]);
+    assert_eq!(search(&ix, "docs", "sub-a"), ["docs/sub-a/k.txt"]);
+    assert_eq!(
+        search(&ix, "caf\u{e9}", "plat"),
+        ["caf\u{e9}/sous/plat.txt"]
+    );
+    assert_eq!(search(&ix, "", "removed"), [""; 0], "a tombstone");
 }
 
 /// The plan's target is a million files per folder. A page of the top of
@@ -160,18 +163,27 @@ fn a_page_of_a_million_file_folder_is_fast() {
     })
     .unwrap();
     let t = std::time::Instant::now();
-    assert_eq!(files(&ix, "", None, 200), ["readme.txt"]);
+    assert_eq!(files(&ix, ""), ["readme.txt"]);
     assert_eq!(ix.list_dirs("", None, 200).unwrap(), ["flat", "photos"]);
     let top = t.elapsed();
     let t = std::time::Instant::now();
     assert_eq!(ix.list_dirs("photos", None, 200).unwrap().len(), 200);
     let dirs = t.elapsed();
     let t = std::time::Instant::now();
-    let page = files(&ix, "flat", Some("f010000.txt"), 200);
-    assert_eq!(page.first().map(String::as_str), Some("flat/f010001.txt"));
-    let deep = t.elapsed();
-    println!("top {top:?}, 200 subdirectories {dirs:?}, a page of a flat folder {deep:?}");
-    for d in [top, dirs, deep] {
+    assert_eq!(files(&ix, "flat").len(), 20_000);
+    let flat = t.elapsed();
+    let t = std::time::Instant::now();
+    assert_eq!(search(&ix, "", "img0123456").len(), 1);
+    let one = t.elapsed();
+    let t = std::time::Instant::now();
+    assert_eq!(search(&ix, "", "img").len(), 1_000_000);
+    let every = t.elapsed();
+    println!(
+        "top {top:?}, 200 subdirectories {dirs:?}, 20,000 files in one {flat:?}, \
+         search with one match {one:?}, with a million {every:?}"
+    );
+    for d in [top, dirs, flat] {
         assert!(d < std::time::Duration::from_millis(100), "{d:?}");
     }
+    assert!(one < std::time::Duration::from_secs(1), "{one:?}");
 }

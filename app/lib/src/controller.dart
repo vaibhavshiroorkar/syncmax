@@ -193,6 +193,10 @@ class AppController extends ChangeNotifier {
   Future<void> setCloseToTray(bool on) =>
       _saveSettings((s) => s.copyWith(closeToTray: on));
 
+  /// How the Files page orders a folder, and whether as tiles (D39).
+  Future<void> setFilesView({FileSort? sort, bool? grid}) =>
+      _saveSettings((s) => s.copyWith(filesSort: sort, filesGrid: grid));
+
   Future<void> _lastSave = Future.value();
 
   /// Change and save the settings, one change at a time: the update check
@@ -499,6 +503,8 @@ const defaultSettings = AppSettings(
   notifyApproval: true,
   notifyFirstSync: true,
   notifyAsked: false,
+  filesSort: FileSort.name,
+  filesGrid: false,
 );
 
 /// On Windows `resumed` means the window has the focus; hidden in the tray,
@@ -521,6 +527,8 @@ extension ChangeSettings on AppSettings {
     bool? notifyApproval,
     bool? notifyFirstSync,
     bool? notifyAsked,
+    FileSort? filesSort,
+    bool? filesGrid,
   }) => AppSettings(
     theme: theme ?? this.theme,
     closeToTray: closeToTray ?? this.closeToTray,
@@ -533,6 +541,8 @@ extension ChangeSettings on AppSettings {
     notifyApproval: notifyApproval ?? this.notifyApproval,
     notifyFirstSync: notifyFirstSync ?? this.notifyFirstSync,
     notifyAsked: notifyAsked ?? this.notifyAsked,
+    filesSort: filesSort ?? this.filesSort,
+    filesGrid: filesGrid ?? this.filesGrid,
   );
 }
 

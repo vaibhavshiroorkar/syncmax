@@ -226,6 +226,13 @@ sibling file):
   and a chevron (folder) or the three-dot `more` icon (file) at the
   right. Opening something outside the app uses the `external` icon (a
   box with an arrow leaving it).
+- A photo or video in that list shows its thumbnail, 40 px with radius 8,
+  in place of the icon (D39). As tiles: squares of at most 150 px with
+  radius 12 and fill, 12 px apart, with the name and one line of
+  `labelSmall` below. A tile without a thumbnail shows the icon of its
+  kind at 32 px over the extension. New icons for this, drawn in
+  Readmax's style: `video`, `music`, `document`, `archive`, `sort`,
+  `grid`, `rows`.
 - A folder's settings (D25) are a bottom sheet from the card's
   Settings button (`sliders` icon), Syncmax's first tool in a sheet.
   The sheet is a list of sections, a `titleSmall` heading each; Auto

@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use syncmax_app::{App, IgnoreSettings, Offer, StdOpener};
+use syncmax_app::{App, FileQuery, IgnoreSettings, Offer, StdOpener};
 
 const LIMIT: Duration = Duration::from_secs(30);
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -102,7 +102,7 @@ fn ignored_files_stay_local_and_keep_their_directory() {
     let h = pc.history(&folder).unwrap();
     assert!(h.iter().any(|v| v.path == "keep/d.txt"), "{h:?}");
     assert!(
-        pc.list_files(&folder, "", None, 10)
+        pc.list_files(&folder, "", &FileQuery::default(), None, 10)
             .unwrap()
             .items
             .iter()

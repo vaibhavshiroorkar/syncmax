@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{App, Error, Result};
+use crate::{App, Error, FileSort, Result};
 
 /// The app's own settings file in the home. The daemon never reads it.
 const SETTINGS_FILE: &str = "app.json";
@@ -68,6 +68,9 @@ pub struct AppSettings {
     pub notify_first_sync: bool,
     /// Android was asked for the notification permission once.
     pub notify_asked: bool,
+    /// How the Files page shows a folder: its order, and tiles or rows.
+    pub files_sort: FileSort,
+    pub files_grid: bool,
 }
 
 impl Default for AppSettings {
@@ -84,6 +87,8 @@ impl Default for AppSettings {
             notify_approval: true,
             notify_first_sync: true,
             notify_asked: false,
+            files_sort: FileSort::Name,
+            files_grid: false,
         }
     }
 }

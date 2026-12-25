@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- The Files page shows thumbnails of photos and videos, and an icon per
+  kind for other files. It can show tiles instead of rows, sort by name,
+  newest, largest or type, and search the folder with its subfolders. V:
+  `crates/app/tests/files.rs`, `app/test/files_test.dart`, and sample
+  photos and a video on the Android 14 emulator and on Windows (D39).
+- Names sort without regard to case, as in Explorer.
+
 ## 0.2.10 (2026-12-25)
 
 - When many changes from other devices are held back, the folder's card

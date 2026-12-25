@@ -1,6 +1,10 @@
 // The files list (D24): what it shows, what it asks Rust for, and what it
 // hands to the OS, over the fake Rust side and host.
 
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
@@ -9,6 +13,7 @@ import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/history_page.dart';
 import 'package:syncmax/src/ui/home_page.dart';
 import 'package:syncmax/src/ui/theme.dart';
+import 'package:syncmax/src/ui/thumbs.dart';
 import 'package:syncmax/src/words.dart';
 
 import 'fakes.dart';
@@ -45,6 +50,12 @@ List<String> rustCalls(AppController c) => (c.app as FakeApp).calls;
 List<String> osCalls(AppController c) => (c.host as FakeHost).calls;
 
 FilesPage top(AppController c) => FilesPage(c: c, folder: c.folders.first);
+
+/// One white pixel.
+final Uint8List _png = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
+  'PchI7wAAAABJRU5ErkJggg==',
+);
 
 void main() {
   testWidgets('the top lists folders, then files with size, time and device', (
@@ -129,7 +140,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('old-plan.docx'),
       200,
-      scrollable: find.byType(Scrollable),
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
     expect(rustCalls(c), [
@@ -138,6 +149,120 @@ void main() {
       'list Documents "" 4',
     ]);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  group('order, search and tiles (D39)', () {
+    testWidgets('a chosen order lists again and is kept', (tester) async {
+      final c = await show(tester, top);
+      await tester.tap(find.byKey(const Key('files-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sort-newest')));
+      await tester.pumpAndSettle();
+      expect(rustCalls(c).last, 'list Documents "" - newest');
+      expect((c.app as FakeApp).saved.filesSort, FileSort.newest);
+      // A subfolder opens in the same order.
+      await tester.tap(find.byKey(const Key('file-Reports')));
+      await tester.pumpAndSettle();
+      expect(rustCalls(c).last, 'list Documents "Reports" - newest');
+      // Changed there, the page below follows.
+      await tester.tap(find.byKey(const Key('files-sort')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sort-type')));
+      await tester.pumpAndSettle();
+      expect(rustCalls(c), contains('list Documents "" - type'));
+    });
+
+    testWidgets('search waits for a pause, then says where files are', (
+      tester,
+    ) async {
+      final c = await show(tester, top);
+      rustCalls(c).clear();
+      final field = find.byKey(const Key('files-search'));
+      await tester.enterText(field, 'bud');
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.enterText(field, 'budget ');
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(rustCalls(c), ['list Documents "" - "budget"']);
+      expect(find.text('in Reports/2026'), findsOneWidget);
+      expect(find.text('budget-notes.md'), findsOneWidget);
+      expect(find.text('notes.txt'), findsNothing);
+
+      await tester.enterText(field, 'zzz');
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(find.text('No file here matches "zzz".'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('search-clear')));
+      await tester.pumpAndSettle(const Duration(milliseconds: 300));
+      expect(rustCalls(c).last, 'list Documents "" -');
+      expect(find.text('notes.txt'), findsOneWidget);
+    });
+
+    testWidgets('tiles show thumbnails, and are kept', (tester) async {
+      PaintingBinding.instance.imageCache.clear();
+      final c = await show(
+        tester,
+        top,
+        phone: true,
+        size: const Size(400, 900),
+        files: {
+          '': [
+            fileItem('Photos', dir: true),
+            fileItem('beach.jpg', size: 3400000),
+            fileItem('clip.mp4', size: 9000000),
+            fileItem('plan.pdf', size: 2100),
+          ],
+        },
+      );
+      final host = c.host as FakeHost;
+      host.thumbs = {'beach.jpg': _png};
+      PaintingBinding.instance.imageCache.clear();
+      host.thumbsAsked.clear();
+      await tester.tap(find.byKey(const Key('files-view')));
+      await tester.pumpAndSettle();
+      // Decoding runs outside the test's clock.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+      expect((c.app as FakeApp).saved.filesGrid, isTrue);
+      // A phone has thumbnails for pictures and videos only.
+      expect(
+        host.thumbsAsked,
+        unorderedEquals(['beach.jpg 400', 'clip.mp4 400 video']),
+      );
+      final shown = tester
+          .widgetList<RawImage>(find.byType(RawImage))
+          .where((i) => i.image != null);
+      expect(shown, hasLength(1));
+      expect(find.text('JPG'), findsNothing);
+      expect(find.text('MP4'), findsOneWidget);
+      expect(find.text('PDF'), findsOneWidget);
+    });
+
+    testWidgets('a long press on a tile opens its menu', (tester) async {
+      final c = await show(tester, top);
+      await tester.tap(find.byKey(const Key('files-view')));
+      await tester.pumpAndSettle();
+      await tester.longPress(find.byKey(const Key('file-notes.txt')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('show-notes.txt')));
+      await tester.pumpAndSettle();
+      expect(osCalls(c).last, startsWith('show '));
+      await tester.tap(
+        find.byKey(const Key('file-notes.txt')),
+        buttons: kSecondaryButton,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('History'), findsOneWidget);
+    });
+
+    test('a kind comes from the extension, in any case', () {
+      expect(kindOf('a/b.JPG'), FileKind.photo);
+      expect(kindOf('a.b/clip.mp4'), FileKind.video);
+      expect(kindOf('a.jpg/README'), FileKind.other);
+      expect(kindOf('.gitignore'), FileKind.other);
+      expect(extensionOf('x/archive.tar.gz'), 'gz');
+    });
   });
 
   group('Add files (D34)', () {

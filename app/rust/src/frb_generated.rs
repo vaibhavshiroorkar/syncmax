@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -392583562;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1892466822;
 
 // Section: executor
 
@@ -1027,6 +1027,8 @@ fn wire__crate__api__app__SyncmaxApp_list_files_impl(
             >>::sse_decode(&mut deserializer);
             let api_folder_id = <String>::sse_decode(&mut deserializer);
             let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_sort = <crate::api::app::FileSort>::sse_decode(&mut deserializer);
+            let api_search = <String>::sse_decode(&mut deserializer);
             let api_cursor = <Option<String>>::sse_decode(&mut deserializer);
             let api_limit = <u32>::sse_decode(&mut deserializer);
             deserializer.end();
@@ -1051,6 +1053,8 @@ fn wire__crate__api__app__SyncmaxApp_list_files_impl(
                             &*api_that_guard,
                             api_folder_id,
                             api_dir,
+                            api_sort,
+                            api_search,
                             api_cursor,
                             api_limit,
                         )?;
@@ -2760,6 +2764,42 @@ fn wire__crate__api__app__default_port_impl(
         },
     )
 }
+fn wire__crate__api__app__file_thumbnail_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "file_thumbnail",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            let api_px = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let output_ok = crate::api::app::file_thumbnail(api_path, api_px)?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__app__notice_clicks_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3018,6 +3058,8 @@ impl SseDecode for crate::api::app::AppSettings {
         let mut var_notifyApproval = <bool>::sse_decode(deserializer);
         let mut var_notifyFirstSync = <bool>::sse_decode(deserializer);
         let mut var_notifyAsked = <bool>::sse_decode(deserializer);
+        let mut var_filesSort = <crate::api::app::FileSort>::sse_decode(deserializer);
+        let mut var_filesGrid = <bool>::sse_decode(deserializer);
         return crate::api::app::AppSettings {
             theme: var_theme,
             close_to_tray: var_closeToTray,
@@ -3030,6 +3072,8 @@ impl SseDecode for crate::api::app::AppSettings {
             notify_approval: var_notifyApproval,
             notify_first_sync: var_notifyFirstSync,
             notify_asked: var_notifyAsked,
+            files_sort: var_filesSort,
+            files_grid: var_filesGrid,
         };
     }
 }
@@ -3143,6 +3187,20 @@ impl SseDecode for crate::api::app::FileListing {
         return crate::api::app::FileListing {
             items: var_items,
             next: var_next,
+        };
+    }
+}
+
+impl SseDecode for crate::api::app::FileSort {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::app::FileSort::Name,
+            1 => crate::api::app::FileSort::Newest,
+            2 => crate::api::app::FileSort::Largest,
+            3 => crate::api::app::FileSort::Type,
+            _ => unreachable!("Invalid variant for FileSort: {}", inner),
         };
     }
 }
@@ -3517,6 +3575,17 @@ impl SseDecode for Option<u32> {
     }
 }
 
+impl SseDecode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<Vec<u8>>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for crate::api::app::PairResult {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3790,11 +3859,12 @@ fn pde_ffi_dispatcher_primary_impl(
         ),
         45 => wire__crate__api__app__SyncmaxApp_sync_once_impl(port, ptr, rust_vec_len, data_len),
         46 => wire__crate__api__app__SyncmaxApp_undo_local_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__app__notice_clicks_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__app__set_start_with_windows_impl(port, ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__app__show_notice_impl(port, ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__app__start_with_windows_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__app__file_thumbnail_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__app__notice_clicks_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__app__set_start_with_windows_impl(port, ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__app__show_notice_impl(port, ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__app__start_with_windows_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3869,6 +3939,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::AppSettings {
             self.notify_approval.into_into_dart().into_dart(),
             self.notify_first_sync.into_into_dart().into_dart(),
             self.notify_asked.into_into_dart().into_dart(),
+            self.files_sort.into_into_dart().into_dart(),
+            self.files_grid.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3999,6 +4071,24 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::app::FileListing>
     for crate::api::app::FileListing
 {
     fn into_into_dart(self) -> crate::api::app::FileListing {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::app::FileSort {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Name => 0.into_dart(),
+            Self::Newest => 1.into_dart(),
+            Self::Largest => 2.into_dart(),
+            Self::Type => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::app::FileSort {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::app::FileSort> for crate::api::app::FileSort {
+    fn into_into_dart(self) -> crate::api::app::FileSort {
         self
     }
 }
@@ -4375,6 +4465,8 @@ impl SseEncode for crate::api::app::AppSettings {
         <bool>::sse_encode(self.notify_approval, serializer);
         <bool>::sse_encode(self.notify_first_sync, serializer);
         <bool>::sse_encode(self.notify_asked, serializer);
+        <crate::api::app::FileSort>::sse_encode(self.files_sort, serializer);
+        <bool>::sse_encode(self.files_grid, serializer);
     }
 }
 
@@ -4459,6 +4551,24 @@ impl SseEncode for crate::api::app::FileListing {
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <Vec<crate::api::app::FileInfo>>::sse_encode(self.items, serializer);
         <Option<String>>::sse_encode(self.next, serializer);
+    }
+}
+
+impl SseEncode for crate::api::app::FileSort {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::app::FileSort::Name => 0,
+                crate::api::app::FileSort::Newest => 1,
+                crate::api::app::FileSort::Largest => 2,
+                crate::api::app::FileSort::Type => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 
@@ -4750,6 +4860,16 @@ impl SseEncode for Option<u32> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<Vec<u8>> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <Vec<u8>>::sse_encode(value, serializer);
         }
     }
 }

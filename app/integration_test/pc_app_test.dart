@@ -7,6 +7,7 @@
 // a running Syncmax first.
 
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -47,6 +48,13 @@ class FakeHost implements Host {
   Future<void> open(String location, String path, {required bool dir}) async {}
   @override
   Future<void> showInFolder(String location, String path) async {}
+  @override
+  Future<Uint8List?> thumbnail(
+    String location,
+    String path, {
+    required bool video,
+    required int px,
+  }) async => null;
   @override
   Future<void> openLink(String url) async {}
   @override

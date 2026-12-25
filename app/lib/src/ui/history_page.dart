@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../rust/api/app.dart';
 import '../words.dart';
-import 'line_icon.dart';
 import 'parts.dart';
 import 'theme.dart';
 
@@ -124,7 +123,11 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
           if (all != null && all.isNotEmpty) ...[
             if (only == null) ...[
-              _Filter(onChanged: (t) => setState(() => filter = t)),
+              SearchField(
+                key: const Key('history-filter'),
+                hint: 'Filter by file name',
+                onChanged: (t) => setState(() => filter = t),
+              ),
               const SizedBox(height: Space.l),
             ],
             SectionTitle('Files', count: '${shown!.length}'),
@@ -155,43 +158,6 @@ Map<String, List<VersionInfo>> _byPath(List<VersionInfo> versions) {
     out.putIfAbsent(v.path, () => []).add(v);
   }
   return out;
-}
-
-class _Filter extends StatelessWidget {
-  const _Filter({required this.onChanged});
-
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = MaxColors.of(context);
-    return TextField(
-      key: const Key('history-filter'),
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        hintText: 'Filter by file name',
-        filled: true,
-        fillColor: c.fill,
-        prefixIcon: const Padding(
-          padding: EdgeInsets.symmetric(horizontal: Space.m),
-          child: LineIcon(LinePaths.search, size: 20),
-        ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 44),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Radii.search),
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Radii.search),
-          borderSide: BorderSide.none,
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(Radii.search),
-          borderSide: BorderSide(color: c.line),
-        ),
-      ),
-    );
-  }
 }
 
 class _FileCard extends StatelessWidget {

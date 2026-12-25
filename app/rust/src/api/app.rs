@@ -94,6 +94,40 @@ pub struct AppSettings {
     pub notify_first_sync: bool,
     /// Android was asked for the notification permission once.
     pub notify_asked: bool,
+    /// How the Files page shows a folder: its order, and tiles or rows.
+    pub files_sort: FileSort,
+    pub files_grid: bool,
+}
+
+/// The order of the files in a files list (D39).
+#[derive(Clone, Copy)]
+pub enum FileSort {
+    Name,
+    Newest,
+    Largest,
+    Type,
+}
+
+impl From<syncmax_app::FileSort> for FileSort {
+    fn from(s: syncmax_app::FileSort) -> Self {
+        match s {
+            syncmax_app::FileSort::Name => Self::Name,
+            syncmax_app::FileSort::Newest => Self::Newest,
+            syncmax_app::FileSort::Largest => Self::Largest,
+            syncmax_app::FileSort::Type => Self::Type,
+        }
+    }
+}
+
+impl From<FileSort> for syncmax_app::FileSort {
+    fn from(s: FileSort) -> Self {
+        match s {
+            FileSort::Name => Self::Name,
+            FileSort::Newest => Self::Newest,
+            FileSort::Largest => Self::Largest,
+            FileSort::Type => Self::Type,
+        }
+    }
 }
 
 /// Whether Syncmax starts when the user signs in to Windows (G4).
@@ -138,6 +172,12 @@ static CLICKS: Mutex<Option<StreamSink<String>>> = Mutex::new(None);
 /// The tags of clicked Windows notifications, while the app runs.
 pub fn notice_clicks(sink: StreamSink<String>) {
     *CLICKS.lock().expect("clicks lock") = Some(sink);
+}
+
+/// The thumbnail Windows has for a file, as an encoded image about `px`
+/// wide or high; None if it has only an icon (D39).
+pub fn file_thumbnail(path: String, px: u32) -> Result<Option<Vec<u8>>> {
+    Ok(syncmax_app::thumbnail(path.as_ref(), px)?)
 }
 
 /// Show a Windows notification.
@@ -632,18 +672,25 @@ impl SyncmaxApp {
     }
 
     /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
-    /// subdirectories first, from the index. `cursor` is the last page's
-    /// `next`, or None for the first page.
+    /// subdirectories first, from the index. With words in `search`, the
+    /// files at any depth under `dir` that have them all in their path.
+    /// `cursor` is the last page's `next`, or None for the first page.
     pub fn list_files(
         &self,
         folder_id: String,
         dir: String,
+        sort: FileSort,
+        search: String,
         cursor: Option<String>,
         limit: u32,
     ) -> Result<FileListing> {
+        let query = syncmax_app::FileQuery {
+            sort: sort.into(),
+            search,
+        };
         let p = self
             .0
-            .list_files(&folder_id, &dir, cursor.as_deref(), limit as usize)?;
+            .list_files(&folder_id, &dir, &query, cursor.as_deref(), limit as usize)?;
         Ok(FileListing {
             items: p.items.into_iter().map(file_info).collect(),
             next: p.next,
@@ -828,6 +875,8 @@ fn settings_info(s: syncmax_app::AppSettings) -> AppSettings {
         notify_approval: s.notify_approval,
         notify_first_sync: s.notify_first_sync,
         notify_asked: s.notify_asked,
+        files_sort: s.files_sort.into(),
+        files_grid: s.files_grid,
     }
 }
 
@@ -848,6 +897,8 @@ fn settings_from(s: AppSettings) -> syncmax_app::AppSettings {
         notify_approval: s.notify_approval,
         notify_first_sync: s.notify_first_sync,
         notify_asked: s.notify_asked,
+        files_sort: s.files_sort.into(),
+        files_grid: s.files_grid,
     }
 }
 

@@ -104,6 +104,12 @@ a diagnostic report with no names, paths or keys in it, to attach to a
 bug report. The log itself (`logs/syncmax.log` in the home) does hold
 names: do not post it.
 
+V, D39. The Files page shows thumbnails of photos and videos. Press the
+tiles button for a grid, or the order's name to sort by name, newest,
+largest or type. Search looks through the folder and its subfolders:
+every word you type must be somewhere in the path, in any order. On a
+tile, a long press (right click on a PC) opens the menu.
+
 V, D38. If other devices would delete or replace many files at once (over
 1,000, or over 25% of a folder and at least 50), the folder's card says
 "Waiting for approval". Review changes lists the files; Let them through

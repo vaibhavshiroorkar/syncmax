@@ -160,6 +160,12 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     changes" and the files stay. Review changes, Let them through: they
     go, and History has all 60.
 
+22. **The new Files page (D39, U), about 3 minutes on the phone and the
+    PC**: open a folder with photos from the camera, press the tiles
+    button. Photos and videos show themselves, upright, and scrolling
+    stays smooth. Search for part of a name, then sort by Largest first.
+    Close and open Syncmax: tiles and order are kept.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -229,13 +235,18 @@ and open the folder, with widget tests, Rust tests and screenshots.
 - [x] 5. Docs and `ci_local.sh`.
 
 Follow-ups (suggestions, not started):
-- Case-blind order (`a.txt` next to `B.txt`), as Explorer sorts. Needs
-  a sort-friendly index or a sort per page (D24, point 5).
+- [x] Case-blind order, other orders, thumbnails, tiles (D39, 2026-12-26).
+- [x] A search box over the whole folder (D39, 2026-12-26).
+- Next: look at a file inside the app. Photos full screen with zoom and
+  swipe, text and Markdown, with Open and Share for the rest. PDF and
+  video later, after comparing libraries (tech-decision). The same view
+  could then show old versions in History and both sides of a conflict.
+- Hold the search off the folder's own thread if it slows syncing on a
+  phone (U, not measured).
 - List files that arrive new from a peer (a need with no entry yet) as
   "on its way", not only once applied.
 - Folder sizes and item counts: a sum over every file under it, so it
   needs a stored total to stay fast at a million files.
-- A search box over the whole folder (the index has every path).
 - M6: a Download action on files whose `local` is false.
 - Check Android's Open folder and Show in Files app on a real phone:
   whether the Files app answers `ACTION_VIEW` of a directory may differ

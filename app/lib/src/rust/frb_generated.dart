@@ -67,7 +67,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -392583562;
+  int get rustContentHash => -1892466822;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -157,6 +157,8 @@ abstract class RustLibApi extends BaseApi {
     required SyncmaxApp that,
     required String folderId,
     required String dir,
+    required FileSort sort,
+    required String search,
     String? cursor,
     required int limit,
   });
@@ -316,6 +318,11 @@ abstract class RustLibApi extends BaseApi {
   DefaultParent crateApiAppDefaultParent();
 
   int crateApiAppDefaultPort();
+
+  Future<Uint8List?> crateApiAppFileThumbnail({
+    required String path,
+    required int px,
+  });
 
   Stream<String> crateApiAppNoticeClicks();
 
@@ -992,6 +999,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required SyncmaxApp that,
     required String folderId,
     required String dir,
+    required FileSort sort,
+    required String search,
     String? cursor,
     required int limit,
   }) {
@@ -1005,6 +1014,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(folderId, serializer);
           sse_encode_String(dir, serializer);
+          sse_encode_file_sort(sort, serializer);
+          sse_encode_String(search, serializer);
           sse_encode_opt_String(cursor, serializer);
           sse_encode_u_32(limit, serializer);
           pdeCallFfi(
@@ -1019,7 +1030,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiAppSyncmaxAppListFilesConstMeta,
-        argValues: [that, folderId, dir, cursor, limit],
+        argValues: [that, folderId, dir, sort, search, cursor, limit],
         apiImpl: this,
       ),
     );
@@ -1028,7 +1039,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiAppSyncmaxAppListFilesConstMeta =>
       const TaskConstMeta(
         debugName: "SyncmaxApp_list_files",
-        argNames: ["that", "folderId", "dir", "cursor", "limit"],
+        argNames: [
+          "that",
+          "folderId",
+          "dir",
+          "sort",
+          "search",
+          "cursor",
+          "limit",
+        ],
       );
 
   @override
@@ -2207,6 +2226,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "default_port", argNames: []);
 
   @override
+  Future<Uint8List?> crateApiAppFileThumbnail({
+    required String path,
+    required int px,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          sse_encode_u_32(px, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 53,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiAppFileThumbnailConstMeta,
+        argValues: [path, px],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiAppFileThumbnailConstMeta => const TaskConstMeta(
+    debugName: "file_thumbnail",
+    argNames: ["path", "px"],
+  );
+
+  @override
   Stream<String> crateApiAppNoticeClicks() {
     final sink = RustStreamSink<String>();
     unawaited(
@@ -2218,7 +2271,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 53,
+              funcId: 54,
               port: port_,
             );
           },
@@ -2248,7 +2301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 55,
             port: port_,
           );
         },
@@ -2281,7 +2334,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 56,
             port: port_,
           );
         },
@@ -2312,7 +2365,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 57,
             port: port_,
           );
         },
@@ -2339,7 +2392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 58,
             port: port_,
           );
         },
@@ -2426,8 +2479,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   AppSettings dco_decode_app_settings(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 13)
+      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
     return AppSettings(
       theme: dco_decode_app_theme(arr[0]),
       closeToTray: dco_decode_bool(arr[1]),
@@ -2440,6 +2493,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       notifyApproval: dco_decode_bool(arr[8]),
       notifyFirstSync: dco_decode_bool(arr[9]),
       notifyAsked: dco_decode_bool(arr[10]),
+      filesSort: dco_decode_file_sort(arr[11]),
+      filesGrid: dco_decode_bool(arr[12]),
     );
   }
 
@@ -2586,6 +2641,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       items: dco_decode_list_file_info(arr[0]),
       next: dco_decode_opt_String(arr[1]),
     );
+  }
+
+  @protected
+  FileSort dco_decode_file_sort(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return FileSort.values[raw as int];
   }
 
   @protected
@@ -2812,6 +2873,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
+  }
+
+  @protected
   PairResult dco_decode_pair_result(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -3028,6 +3095,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_notifyApproval = sse_decode_bool(deserializer);
     var var_notifyFirstSync = sse_decode_bool(deserializer);
     var var_notifyAsked = sse_decode_bool(deserializer);
+    var var_filesSort = sse_decode_file_sort(deserializer);
+    var var_filesGrid = sse_decode_bool(deserializer);
     return AppSettings(
       theme: var_theme,
       closeToTray: var_closeToTray,
@@ -3040,6 +3109,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       notifyApproval: var_notifyApproval,
       notifyFirstSync: var_notifyFirstSync,
       notifyAsked: var_notifyAsked,
+      filesSort: var_filesSort,
+      filesGrid: var_filesGrid,
     );
   }
 
@@ -3195,6 +3266,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_items = sse_decode_list_file_info(deserializer);
     var var_next = sse_decode_opt_String(deserializer);
     return FileListing(items: var_items, next: var_next);
+  }
+
+  @protected
+  FileSort sse_decode_file_sort(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return FileSort.values[inner];
   }
 
   @protected
@@ -3547,6 +3625,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_8_strict(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   PairResult sse_decode_pair_result(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_peerName = sse_decode_String(deserializer);
@@ -3770,6 +3859,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.notifyApproval, serializer);
     sse_encode_bool(self.notifyFirstSync, serializer);
     sse_encode_bool(self.notifyAsked, serializer);
+    sse_encode_file_sort(self.filesSort, serializer);
+    sse_encode_bool(self.filesGrid, serializer);
   }
 
   @protected
@@ -3908,6 +3999,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_file_info(self.items, serializer);
     sse_encode_opt_String(self.next, serializer);
+  }
+
+  @protected
+  void sse_encode_file_sort(FileSort self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -4213,6 +4310,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_8_strict(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_pair_result(PairResult self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.peerName, serializer);
@@ -4439,17 +4549,22 @@ class SyncmaxAppImpl extends RustOpaque implements SyncmaxApp {
       RustLib.instance.api.crateApiAppSyncmaxAppLeaveAllFolders(that: this);
 
   /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
-  /// subdirectories first, from the index. `cursor` is the last page's
-  /// `next`, or None for the first page.
+  /// subdirectories first, from the index. With words in `search`, the
+  /// files at any depth under `dir` that have them all in their path.
+  /// `cursor` is the last page's `next`, or None for the first page.
   Future<FileListing> listFiles({
     required String folderId,
     required String dir,
+    required FileSort sort,
+    required String search,
     String? cursor,
     required int limit,
   }) => RustLib.instance.api.crateApiAppSyncmaxAppListFiles(
     that: this,
     folderId: folderId,
     dir: dir,
+    sort: sort,
+    search: search,
     cursor: cursor,
     limit: limit,
   );

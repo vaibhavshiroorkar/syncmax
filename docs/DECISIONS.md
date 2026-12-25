@@ -9,6 +9,56 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-26 D39. Thumbnails, order and search in the files list
+
+The user asked for previews and a better view of files (2026-12-25).
+This is the first of two parts; looking at a file inside the app is the
+second (PENDING).
+
+**Criteria** (A). A photo is found by its look, any file by a part of
+its name. The list stays usable in a big folder. Nothing is written into
+a synced folder. No new library if the OS can do it.
+
+**Decision** (V, `crates/index/tests/list.rs`, `crates/app/tests/files.rs`,
+`crates/app/src/thumb.rs`, `app/test/files_test.dart`; 2026-12-26 on the
+Android 14 emulator and in the Windows app's page: a photo, a sideways
+photo shown upright, a video, a damaged photo that keeps its icon, and a
+search into a subfolder; on the emulator also the order and the tiles
+after a restart. U: a real phone and a camera's photos, hand check 22).
+- The OS makes the thumbnails: on Windows `StorageFile`'s, the ones
+  Explorer shows, from its own cache; on Android the storage provider's
+  small copy for a row, the photo itself scaled down for a tile, and a
+  frame of a video. Syncmax keeps none on disk. Flutter's image cache
+  holds the ones in view, keyed by path and modified time.
+- A file without one shows an icon for its kind, picked by extension,
+  and in a tile the extension below it.
+- Four orders: name, newest, largest, type. Subfolders come first, by
+  name. Names ignore case. This replaces point 5 of D24.
+- A page is found by reading every short entry of the directory (path,
+  size, time) and sorting what follows the cursor. The cursor is the last
+  item's sort key, so a file that changes between two pages does not make
+  the list repeat or skip others. V, release build, in-memory index,
+  2026-12-26: 20,000 files in one directory took 14 ms.
+- Search takes words in any order and any case, and looks in the whole
+  path below the directory shown: "2026 beach" finds
+  `Photos/2026/beach.jpg`. It reads every path below, 250 ms after the
+  last key. V, same run: in a million files, 0.17 s with one match, 2.1 s
+  when all match.
+- The order and the look are app settings of this device, the same for
+  every folder.
+- On a tile, a long press or a right click opens the menu.
+
+**Rejected**: making thumbnails in Rust (needs decoders for HEIC and
+video, and a cache of our own); an index per order (four more indexes to
+write on every change, for a list that sorts in milliseconds);
+SQLite full-text search (it finds whole words or needs a trigram table
+several times the size of the paths, A).
+
+**Would change if**: folders of millions of files make a search feel slow
+on a phone (U, not measured there).
+
+---
+
 ## 2026-12-25 D38. Letting held changes through
 
 **Criteria** (A). Rule 5 stays as strong as before there was a button. The
@@ -845,7 +895,7 @@ keeps 1.0's scope (high).
    (`a_page_of_a_million_file_folder_is_fast` in
    `crates/index/tests/list.rs`, release build, in-memory index,
    2026-12-19). A test pins every listing query to the path index.
-5. Order is the index's byte order: `B.txt` lists before `a.txt`, and
+5. (Replaced by D39.) Order is the index's byte order: `B.txt` lists before `a.txt`, and
    `docs-old` before `docs`. A case-blind order would need a second
    index or a sort per page (A: not needed for a preview; PENDING).
 6. Reading only. No upload, rename or delete; sending stays in M5 and

@@ -110,6 +110,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileListing dco_decode_file_listing(dynamic raw);
 
   @protected
+  FileSort dco_decode_file_sort(dynamic raw);
+
+  @protected
   FolderInfo dco_decode_folder_info(dynamic raw);
 
   @protected
@@ -189,6 +192,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
 
   @protected
   PairResult dco_decode_pair_result(dynamic raw);
@@ -319,6 +325,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileListing sse_decode_file_listing(SseDeserializer deserializer);
 
   @protected
+  FileSort sse_decode_file_sort(SseDeserializer deserializer);
+
+  @protected
   FolderInfo sse_decode_folder_info(SseDeserializer deserializer);
 
   @protected
@@ -402,6 +411,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
   PairResult sse_decode_pair_result(SseDeserializer deserializer);
@@ -557,6 +569,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_file_listing(FileListing self, SseSerializer serializer);
 
   @protected
+  void sse_encode_file_sort(FileSort self, SseSerializer serializer);
+
+  @protected
   void sse_encode_folder_info(FolderInfo self, SseSerializer serializer);
 
   @protected
@@ -669,6 +684,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_pair_result(PairResult self, SseSerializer serializer);

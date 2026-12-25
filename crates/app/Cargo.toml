@@ -22,8 +22,15 @@ serde_json = "1"
 # 0.101: already in the lockfile.
 windows-registry = "0.101"
 windows-result = "0.101"
-# Toasts (G5), through safe WinRT calls. 0.62: as in syncmax-daemon.
-windows = { version = "0.62.2", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+# Toasts (G5) and thumbnails (D39), through safe WinRT calls. 0.62: as in
+# syncmax-daemon.
+windows = { version = "0.62.2", features = [
+    "Data_Xml_Dom",
+    "Foundation",
+    "Storage_FileProperties",
+    "Storage_Streams",
+    "UI_Notifications",
+] }
 
 [dev-dependencies]
 tempfile = "3"

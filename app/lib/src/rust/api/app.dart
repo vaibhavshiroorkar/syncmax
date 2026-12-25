@@ -8,6 +8,7 @@ import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `open_picked`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
 int defaultPort() => RustLib.instance.api.crateApiAppDefaultPort();
@@ -44,6 +45,11 @@ Future<void> setStartWithWindows({
 
 /// The tags of clicked Windows notifications, while the app runs.
 Stream<String> noticeClicks() => RustLib.instance.api.crateApiAppNoticeClicks();
+
+/// The thumbnail Windows has for a file, as an encoded image about `px`
+/// wide or high; None if it has only an icon (D39).
+Future<Uint8List?> fileThumbnail({required String path, required int px}) =>
+    RustLib.instance.api.crateApiAppFileThumbnail(path: path, px: px);
 
 /// Show a Windows notification.
 Future<void> showNotice({required NoticeInfo notice}) =>
@@ -122,11 +128,14 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<int> leaveAllFolders();
 
   /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
-  /// subdirectories first, from the index. `cursor` is the last page's
-  /// `next`, or None for the first page.
+  /// subdirectories first, from the index. With words in `search`, the
+  /// files at any depth under `dir` that have them all in their path.
+  /// `cursor` is the last page's `next`, or None for the first page.
   Future<FileListing> listFiles({
     required String folderId,
     required String dir,
+    required FileSort sort,
+    required String search,
     String? cursor,
     required int limit,
   });
@@ -290,6 +299,10 @@ class AppSettings {
   /// Android was asked for the notification permission once.
   final bool notifyAsked;
 
+  /// How the Files page shows a folder: its order, and tiles or rows.
+  final FileSort filesSort;
+  final bool filesGrid;
+
   const AppSettings({
     required this.theme,
     required this.closeToTray,
@@ -302,6 +315,8 @@ class AppSettings {
     required this.notifyApproval,
     required this.notifyFirstSync,
     required this.notifyAsked,
+    required this.filesSort,
+    required this.filesGrid,
   });
 
   @override
@@ -316,7 +331,9 @@ class AppSettings {
       notifyStopped.hashCode ^
       notifyApproval.hashCode ^
       notifyFirstSync.hashCode ^
-      notifyAsked.hashCode;
+      notifyAsked.hashCode ^
+      filesSort.hashCode ^
+      filesGrid.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -333,7 +350,9 @@ class AppSettings {
           notifyStopped == other.notifyStopped &&
           notifyApproval == other.notifyApproval &&
           notifyFirstSync == other.notifyFirstSync &&
-          notifyAsked == other.notifyAsked;
+          notifyAsked == other.notifyAsked &&
+          filesSort == other.filesSort &&
+          filesGrid == other.filesGrid;
 }
 
 /// Light or dark, or as the system says (G3).
@@ -516,6 +535,9 @@ class FileListing {
           items == other.items &&
           next == other.next;
 }
+
+/// The order of the files in a files list (D39).
+enum FileSort { name, newest, largest, type }
 
 class FolderInfo {
   /// Network and power rules on this device (D29).
