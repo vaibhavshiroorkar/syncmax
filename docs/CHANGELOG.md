@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.11 (2026-12-26)
+
 - The Files page shows thumbnails of photos and videos, and an icon per
   kind for other files. It can show tiles instead of rows, sort by name,
   newest, largest or type, and search the folder with its subfolders. V:
