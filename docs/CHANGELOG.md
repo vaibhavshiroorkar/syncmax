@@ -4,6 +4,16 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- When many changes from other devices are held back, the folder's card
+  has Review changes: how many files would be deleted or replaced, which
+  ones, and a button to let them through. V: `crates/app/tests/approval.rs`,
+  `app/test/approval_test.dart`, and the Android 14 emulator against a
+  Windows PC (D38).
+- Such a yes covers only the changes shown. Before, one that was still
+  being applied would also have let a later mass delete through (V: a
+  simulator test that failed on 0.2.9's engine). No release had a way to
+  say yes, so nobody was affected.
+
 ## 0.2.9 (2026-12-25)
 
 - Fixed: 0.2.8 stayed on its logo on every phone. Its file held the Rust

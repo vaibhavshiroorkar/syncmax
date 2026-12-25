@@ -154,6 +154,12 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     Syncmax asks once for notifications. Settings, Help, Diagnostic
     report: read it, there are no names in it. Save it.
 
+21. **Held changes on Windows (D38, U), about 3 minutes**: use a test
+    folder with 80 small files, synced with the phone. Delete 60 of them
+    on the phone. On the PC the card says "Waiting for approval: 60
+    changes" and the files stay. Review changes, Let them through: they
+    go, and History has all 60.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -360,11 +366,9 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
         the page.
 - [x] 2. Notifications (G5) and diagnostics (G10) (D37, 2026-12-24).
       Hand check: item 20.
-- [ ] Let the user approve changes the mass-change guard holds. The
-      notice and the card say they are held back, but the app has no
-      button to let them through (the CLI has none either, see "CLI and
-      daemon follow-ups"). Rule 5 says "and asks", so this is a gap.
-      Tests first: it touches a never-lose-data rule.
+- [x] Let the user approve changes the mass-change guard holds, in the
+      app (D38, 2026-12-25). The CLI still cannot, see "CLI and daemon
+      follow-ups". Hand check: item 21.
 - [ ] Watch a folder again when it comes back (an unplugged drive).
       Until the next start, its local changes are found by the scan every
       30 s only (D37).

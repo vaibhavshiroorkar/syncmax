@@ -115,6 +115,17 @@ pub struct Status {
     pub idle: bool,
 }
 
+/// What the mass-change guard holds back (rule 5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Guarded {
+    /// Files that would be deleted here.
+    pub deletes: u64,
+    /// Files whose content would be replaced here.
+    pub edits: u64,
+    /// The first of them, deletes first, each with whether it would go.
+    pub files: Vec<(String, bool)>,
+}
+
 pub struct Engine<F: Fs> {
     cfg: Config,
     direction: Direction,
@@ -298,11 +309,32 @@ impl<F: Fs> Engine<F> {
         format!("{}; peers [{}]", self.fetch.describe(), peers.join(", "))
     }
 
-    /// Let the changes the mass-change guard holds back go ahead.
-    pub fn approve_guard(&mut self) {
-        if let Some(n) = self.guard_waiting.take() {
-            self.guard_approved = self.guard_approved.max(n);
+    /// The first `limit` changes the mass-change guard holds back, or None
+    /// if it holds back none.
+    pub fn guarded(&self, limit: u32) -> Result<Option<Guarded>> {
+        if self.guard_waiting.is_none() {
+            return Ok(None);
         }
+        let total = self.ix.needs_touching_live(self.applies_deletes())?;
+        let edits = self.ix.needs_touching_live(false)?;
+        Ok(Some(Guarded {
+            deletes: total - edits,
+            edits,
+            files: self
+                .ix
+                .list_needs_touching_live(self.applies_deletes(), limit)?,
+        }))
+    }
+
+    /// Let the changes the mass-change guard holds back go ahead: as many
+    /// as the user saw. If many more came in since, the guard asks again.
+    /// Returns false if it holds back none. Lasts until a restart.
+    pub fn approve_guard(&mut self, seen: u64) -> bool {
+        let Some(n) = self.guard_waiting.take() else {
+            return false;
+        };
+        self.guard_approved = self.guard_approved.max(seen.min(n));
+        true
     }
 
     pub fn status(&self) -> Result<Status> {

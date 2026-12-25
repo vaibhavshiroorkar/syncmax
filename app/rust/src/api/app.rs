@@ -277,6 +277,25 @@ pub struct ConflictInfo {
     pub current: Option<SideInfo>,
 }
 
+/// Changes held back until the user lets them through (rule 5).
+pub struct HeldChanges {
+    /// Files that would be deleted here.
+    pub deletes: i64,
+    /// Files whose content would be replaced here.
+    pub edits: i64,
+    /// The first of them, deletes first.
+    pub files: Vec<HeldFile>,
+}
+
+pub struct HeldFile {
+    /// Folder-relative, with `/`.
+    pub path: String,
+    pub deleted: bool,
+}
+
+/// How many held files the app lists; the counts cover them all.
+const HELD_LISTED: u32 = 500;
+
 /// A file or subdirectory in a folder's files list (D24).
 pub struct FileInfo {
     pub name: String,
@@ -588,6 +607,28 @@ impl SyncmaxApp {
             KeepSide::Both => syncmax_app::Keep::Both,
         };
         Ok(self.0.resolve(&folder_id, &copy_path, keep)?)
+    }
+
+    /// What waits for the user's yes in a folder, or None.
+    pub fn held_changes(&self, folder_id: String) -> Result<Option<HeldChanges>> {
+        Ok(self
+            .0
+            .guarded(&folder_id, HELD_LISTED)?
+            .map(|g| HeldChanges {
+                deletes: g.deletes as i64,
+                edits: g.edits as i64,
+                files: g
+                    .files
+                    .into_iter()
+                    .map(|(path, deleted)| HeldFile { path, deleted })
+                    .collect(),
+            }))
+    }
+
+    /// Let the `seen` held changes the user was shown go ahead. False if
+    /// nothing waits any more.
+    pub fn approve_held(&self, folder_id: String, seen: i64) -> Result<bool> {
+        Ok(self.0.approve(&folder_id, seen.max(0) as u64)?)
     }
 
     /// Up to `limit` items of directory `dir` ("" for the top) in a folder,

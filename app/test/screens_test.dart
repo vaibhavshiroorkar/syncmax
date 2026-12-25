@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/rust/api/app.dart';
+import 'package:syncmax/src/ui/approval_page.dart';
 import 'package:syncmax/src/ui/conflicts_page.dart';
 import 'package:syncmax/src/ui/diagnostics_page.dart';
 import 'package:syncmax/src/ui/files_page.dart';
@@ -28,6 +29,27 @@ import 'package:syncmax/src/words.dart';
 import 'fakes.dart';
 
 const shots = bool.fromEnvironment('SHOTS');
+
+AppController _withHeld(AppController c) {
+  final f = folder(
+    'Documents',
+    r'C:\Users\me\Documents\Syncmax',
+    peers: [peer('DESK-PC')],
+    needs: 63,
+    guardWaiting: 63,
+  );
+  (c.app as FakeApp).held = const HeldChanges(
+    deletes: 60,
+    edits: 3,
+    files: [
+      HeldFile(path: 'Photos/2026/beach.jpg', deleted: true),
+      HeldFile(path: 'Photos/2026/harbour at sunset.jpg', deleted: true),
+      HeldFile(path: 'notes.txt', deleted: true),
+      HeldFile(path: 'Reports/2026/budget.xlsx', deleted: false),
+    ],
+  );
+  return c..folders = [f];
+}
 
 /// The fonts the theme names, from Windows and the Flutter SDK, so the
 /// screenshots show real text instead of the test font's boxes.
@@ -80,6 +102,10 @@ final screens = <String, Screen>{
   'history': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'history-empty': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'conflicts': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
+  // Many changes held back (rule 5): the card, then the review.
+  'home-held': (c, phone) => HomePage(c: _withHeld(c)),
+  'approval': (c, phone) =>
+      ApprovalPage(c: _withHeld(c), folder: c.folders.first),
   'files': (c, phone) => FilesPage(c: c, folder: c.folders.first),
   'files-sub': (c, phone) =>
       FilesPage(c: c, folder: c.folders.first, dir: 'Reports'),

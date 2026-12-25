@@ -6,6 +6,7 @@
 //! `syncmax` command or a second app cannot change the home under it. The
 //! calls block; the bridge runs them off the UI thread.
 
+mod approval;
 mod device;
 mod files;
 mod history;
@@ -41,7 +42,7 @@ pub use startup::{
     startup_at,
 };
 pub use syncmax_daemon::engine::{
-    DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, HistorySettings, IgnoreSettings, Keep,
+    DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, Guarded, HistorySettings, IgnoreSettings, Keep,
 };
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};

@@ -182,6 +182,23 @@ impl Index {
         )
     }
 
+    /// The first `limit` of what [`Index::needs_touching_live`] counts,
+    /// deletes first: each path, and whether the file there would go.
+    pub fn list_needs_touching_live(
+        &self,
+        deletes: bool,
+        limit: u32,
+    ) -> Result<Vec<(String, bool)>> {
+        self.conn()
+            .prepare(
+                "SELECT n.path, n.deleted FROM needs n JOIN files f ON f.path = n.path
+                   WHERE f.deleted = 0 AND n.held = 0 AND (?1 OR n.deleted = 0)
+                   ORDER BY n.deleted DESC, n.path LIMIT ?2",
+            )?
+            .query_map((deletes, limit), |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect()
+    }
+
     pub fn need_chunks(&self, id: i64) -> Result<Vec<ChunkRef>> {
         self.get_chunks(ChunkTable::Need, id)
     }

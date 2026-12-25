@@ -76,6 +76,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// before setup.
   Future<AppSettings> appSettings();
 
+  /// Let the `seen` held changes the user was shown go ahead. False if
+  /// nothing waits any more.
+  Future<bool> approveHeld({
+    required String folderId,
+    required PlatformInt64 seen,
+  });
+
   /// What the background job may wait for: the rules every live,
   /// shared folder has (WorkManager constraints).
   Future<FolderRules> backgroundRules();
@@ -96,6 +103,9 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<void> eraseDevice();
 
   Future<List<FolderInfo>> folders();
+
+  /// What waits for the user's yes in a folder, or None.
+  Future<HeldChanges?> heldChanges({required String folderId});
 
   /// A folder's kept versions, newest first.
   Future<List<VersionInfo>> history({required String folderId});
@@ -697,6 +707,55 @@ class FolderRules {
           noMobileData == other.noMobileData &&
           noMetered == other.noMetered &&
           onlyCharging == other.onlyCharging;
+}
+
+/// Changes held back until the user lets them through (rule 5).
+class HeldChanges {
+  /// Files that would be deleted here.
+  final PlatformInt64 deletes;
+
+  /// Files whose content would be replaced here.
+  final PlatformInt64 edits;
+
+  /// The first of them, deletes first.
+  final List<HeldFile> files;
+
+  const HeldChanges({
+    required this.deletes,
+    required this.edits,
+    required this.files,
+  });
+
+  @override
+  int get hashCode => deletes.hashCode ^ edits.hashCode ^ files.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HeldChanges &&
+          runtimeType == other.runtimeType &&
+          deletes == other.deletes &&
+          edits == other.edits &&
+          files == other.files;
+}
+
+class HeldFile {
+  /// Folder-relative, with `/`.
+  final String path;
+  final bool deleted;
+
+  const HeldFile({required this.path, required this.deleted});
+
+  @override
+  int get hashCode => path.hashCode ^ deleted.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is HeldFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          deleted == other.deleted;
 }
 
 /// Which side of a conflict to keep.

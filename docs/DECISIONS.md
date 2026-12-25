@@ -9,6 +9,44 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-25 D38. Letting held changes through
+
+**Criteria** (A). Rule 5 stays as strong as before there was a button. The
+user can judge the changes before saying yes. A yes never covers changes
+the user did not see, apart from a number so small that the guard would
+not have asked.
+
+**Decision** (V, the four `rule_5` tests in `sim/tests/rules.rs`, 2,000
+simulator seeds in a release run on 2026-12-25 with none failed,
+`crates/app/tests/approval.rs` with two real apps,
+`app/test/approval_test.dart`; on the Android 14 emulator 2026-12-25,
+paired with `syncmax run` on Windows: 60 of 80 files deleted on the PC
+stayed on the phone until the yes, then went, and one restored from
+History came back on both. U: the button in the running Windows app).
+- A yes is a number: the changes on the page. `approve_guard(seen)` takes
+  the smaller of that and what waits.
+- It shrinks as the changes are applied. The guard measures only what is
+  on top of it, with the limits of rule 5. So a small edit during an
+  approved batch does not ask again, and another mass delete does.
+- It is a count, not a list of files. If approved changes are swapped for
+  the same number of others before they are applied, those pass (A: rare,
+  since applying starts at once, and history keeps every version).
+- It lives in memory. After a restart Syncmax asks about what is left.
+- The page lists the first 500 files, deletes first; the counts cover all.
+- Everything from other devices waits meanwhile, also new files, as
+  before. The page says so.
+
+**Found on the way** (V, a simulator test failed first): an approval
+lasted until nothing at all was waiting. One slow download kept it open,
+and a later delete of 60 files went through unasked.
+
+**Rejected**: approving by file list (the list can be 100,000 long, and a
+change to one listed file would need its own rule); remembering the yes
+over a restart (a yes that outlives its page is easy to forget); an
+"always allow" switch (it turns rule 5 off).
+
+---
+
 ## 2026-12-24 D37. Notifications and diagnostics
 
 **Criteria** (A). The user hears of trouble while Syncmax is out of

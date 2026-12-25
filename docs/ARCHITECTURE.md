@@ -179,6 +179,10 @@ These rules are the product's core promise. Each one has a simulator test.
    does not yet. The side not kept goes to history.
 5. **Mass-change guard.** If one batch would delete or overwrite more than 25%
    of a folder (or more than 1,000 files), sync pauses for that folder and asks.
+   The user sees the files and lets them through in the app. That yes covers
+   the number shown and is used up as those changes are applied; what comes on
+   top is measured by the same limits. It ends with a restart (V, D38, the
+   `rule_5` tests in `sim/tests/rules.rs`).
 6. **Missing folder is not "everything deleted".** A marker file in the folder
    root; if the root or marker vanishes (unplugged drive), the folder stops.
 7. **Names that cannot exist on a target OS** (`CON`, trailing dots, `:` on

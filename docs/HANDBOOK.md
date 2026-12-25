@@ -104,6 +104,11 @@ a diagnostic report with no names, paths or keys in it, to attach to a
 bug report. The log itself (`logs/syncmax.log` in the home) does hold
 names: do not post it.
 
+V, D38. If other devices would delete or replace many files at once (over
+1,000, or over 25% of a folder and at least 50), the folder's card says
+"Waiting for approval". Review changes lists the files; Let them through
+applies them. The versions replaced or deleted go to History.
+
 Use `syncmax folder devices --folder Docs` to list devices. With the
 daemon stopped, use `syncmax folder rename Work --folder Docs` or
 `syncmax folder remove --confirm --folder Work`. You can omit

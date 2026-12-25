@@ -218,23 +218,24 @@ impl<F: Fs> Engine<F> {
 
     /// Rule 5: hold back a batch that would replace or delete too much.
     fn guard_blocks(&mut self) -> Result<bool> {
-        let n = self.ix.needs_touching_live(!matches!(
+        let n = self.ix.needs_touching_live(self.applies_deletes())?;
+        // An approval is used up as its changes are applied. Otherwise one
+        // slow download would keep it open for a later mass delete.
+        self.guard_approved = self.guard_approved.min(n);
+        // Only what came on top is measured, so a small edit during an
+        // approved batch does not ask again.
+        let new = n - self.guard_approved;
+        let big = new > 1000 || (new >= 50 && new * 4 > self.ix.live_file_count()?);
+        self.guard_waiting = big.then_some(n);
+        Ok(big)
+    }
+
+    /// Whether files deleted elsewhere go here too (D27).
+    pub(crate) fn applies_deletes(&self) -> bool {
+        !matches!(
             self.direction,
             Direction::ReceiveOnly { keep_deleted: true }
-        ))?;
-        if n == 0 {
-            self.guard_approved = 0;
-            self.guard_waiting = None;
-            return Ok(false);
-        }
-        let live = self.ix.live_file_count()?;
-        let big = n > 1000 || (n >= 50 && n * 4 > live);
-        if big && n > self.guard_approved {
-            self.guard_waiting = Some(n);
-            return Ok(true);
-        }
-        self.guard_waiting = None;
-        Ok(false)
+        )
     }
 
     /// True when the disk still holds what the index says is at `path`.

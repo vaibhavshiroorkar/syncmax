@@ -56,6 +56,29 @@ String whenText(int ms, {DateTime? now}) {
   return '$date ${t.year} $hhmm';
 }
 
+/// `1 file`, `60 files`.
+String countText(int n, String thing) => n == 1 ? '1 $thing' : '$n ${thing}s';
+
+/// What held changes would do on this device (ARCHITECTURE rule 5).
+String heldText(HeldChanges h) {
+  final parts = [
+    if (h.deletes > 0) 'delete ${countText(h.deletes, 'file')}',
+    if (h.edits > 0) 'replace ${countText(h.edits, 'file')}',
+  ];
+  return 'Your other devices want to ${parts.join(' and ')} here.';
+}
+
+/// Where a replaced or deleted file of [f] goes, and for how long (D31).
+String keptText(FolderInfo f) {
+  final days = f.historyKeepDays;
+  final time = days == null ? '' : ' for ${countText(days, 'day')}';
+  final room = f.historyMaxBytes == null
+      ? ''
+      : ', or until History passes ${sizeText(f.historyMaxBytes!)}';
+  return 'The versions you have now stay in History$time$room, and you can '
+      'restore them there.';
+}
+
 /// Why a version was kept, as a person would say it.
 String reasonText(String reason) => switch (reason) {
   'replaced' => 'Replaced',

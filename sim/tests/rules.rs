@@ -157,9 +157,106 @@ fn rule_5_mass_change_guard_holds_big_deletes() {
     w.settle(false);
     assert_eq!(files(&w, 1).len(), 100, "guard must hold the deletes");
     assert_eq!(w.engine(1).status().unwrap().guard_waiting, Some(60));
-    w.engine_mut(1).approve_guard();
+    let held = w.engine(1).guarded(3).unwrap().unwrap();
+    assert_eq!((held.deletes, held.edits), (60, 0));
+    assert_eq!(
+        held.files,
+        [("f000", true), ("f001", true), ("f002", true)].map(|(p, d)| (p.to_string(), d))
+    );
+    assert!(w.engine_mut(1).approve_guard(60));
     settle(&mut w);
     assert_eq!(files(&w, 1).len(), 40);
+    assert!(w.engine(1).guarded(3).unwrap().is_none());
+    assert!(
+        !w.engine_mut(1).approve_guard(60),
+        "nothing left to approve"
+    );
+    // Every deleted file can come back.
+    for i in 0..60 {
+        assert!(history_holds(&w, 1, &noise(i as u8, 100 + i)));
+    }
+    assert_clean(&w);
+}
+
+#[test]
+fn rule_5_approves_only_what_the_user_saw() {
+    let mut w = world(2);
+    for i in 0..200 {
+        w.write(0, &format!("f{i:03}"), &noise(i as u8, 100 + i));
+    }
+    settle(&mut w);
+    for i in 0..60 {
+        w.devices[0].fs.user_delete(&format!("f{i:03}"));
+    }
+    w.settle(false);
+    let seen = w.engine(1).status().unwrap().guard_waiting.unwrap();
+    // More deletes arrive while the user reads the list.
+    for i in 60..130 {
+        w.devices[0].fs.user_delete(&format!("f{i:03}"));
+    }
+    w.settle(false);
+    assert!(w.engine_mut(1).approve_guard(seen));
+    w.settle(false);
+    assert_eq!(files(&w, 1).len(), 200, "70 of them were never shown");
+    assert_eq!(w.engine(1).status().unwrap().guard_waiting, Some(130));
+    assert!(w.engine_mut(1).approve_guard(130));
+    settle(&mut w);
+    assert_eq!(files(&w, 1).len(), 70);
+    assert_clean(&w);
+}
+
+/// d1 has approved 60 deletes and 30 edits, applied the deletes and still
+/// waits for the edits' data, since the link is down.
+fn half_done_approval() -> World {
+    let mut w = world(2);
+    for i in 0..200 {
+        w.write(0, &format!("f{i:03}"), &noise(i as u8, 100 + i));
+    }
+    settle(&mut w);
+    for i in 0..60 {
+        w.devices[0].fs.user_delete(&format!("f{i:03}"));
+    }
+    w.advance(1_000_000_000);
+    for i in 60..90 {
+        w.write(0, &format!("f{i:03}"), &noise(i as u8, 5000 + i));
+    }
+    w.settle(false);
+    assert_eq!(w.engine(1).status().unwrap().guard_waiting, Some(90));
+    partition(&mut w);
+    let held = w.engine(1).guarded(100).unwrap().unwrap();
+    assert_eq!((held.deletes, held.edits, held.files.len()), (60, 30, 90));
+    assert!(w.engine_mut(1).approve_guard(90));
+    for _ in 0..5 {
+        w.poll(1);
+    }
+    assert_eq!(files(&w, 1).len(), 140, "the approved deletes went ahead");
+    w
+}
+
+#[test]
+fn rule_5_an_approval_does_not_cover_later_deletes() {
+    let mut w = half_done_approval();
+    for i in 100..160 {
+        w.devices[0].fs.user_delete(&format!("f{i:03}"));
+    }
+    w.scan(0);
+    w.settle(false);
+    assert_eq!(
+        files(&w, 1).len(),
+        140,
+        "the new deletes were never approved"
+    );
+    assert!(w.engine(1).status().unwrap().guard_waiting.is_some());
+}
+
+#[test]
+fn rule_5_a_small_change_does_not_ask_again() {
+    let mut w = half_done_approval();
+    w.advance(1_000_000_000);
+    w.write(0, "f199", b"one more edit while the approved ones arrive");
+    w.scan(0);
+    settle(&mut w);
+    assert_eq!(files(&w, 0), files(&w, 1));
     assert_clean(&w);
 }
 

@@ -5,6 +5,7 @@ import '../controller.dart';
 import '../rust/api/app.dart';
 import '../updates.dart';
 import 'add_folder_sheet.dart';
+import 'approval_page.dart';
 import 'conflicts_page.dart';
 import 'files_page.dart';
 import 'folder_settings_sheet.dart';
@@ -231,6 +232,14 @@ class _FolderCard extends StatelessWidget {
         label: 'Resume',
         tooltip: 'Sync this folder live again',
         onPressed: () => _resume(context),
+      ),
+    if (f.guardWaiting != null && f.stopped == null)
+      _CardAction(
+        key: 'approve',
+        icon: LinePaths.check,
+        label: 'Review changes',
+        tooltip: 'See what is held back, and let it through',
+        onPressed: () => _open(context, ApprovalPage(c: c, folder: f)),
       ),
     _CardAction(
       key: 'files',

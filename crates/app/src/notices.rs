@@ -216,10 +216,8 @@ fn notice(kind: NoticeKind, name: &str, s: &FolderStatus) -> Notice {
         NoticeKind::Approval => (
             "approval",
             format!("Folder {name}: many changes held back"),
-            // Nothing can approve them yet (docs/PENDING.md), so this does
-            // not ask the user to.
             format!(
-                "{} changes from your other devices would replace or delete files here. Syncmax holds them back, and your files here stay as they are.",
+                "{} changes from your other devices would replace or delete files here. Your files stay as they are until you open Syncmax and let the changes through.",
                 s.guard_waiting.unwrap_or_default()
             ),
         ),

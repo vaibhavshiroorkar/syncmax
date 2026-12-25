@@ -300,7 +300,7 @@ impl World {
             self.scan(d);
             self.cloud_exchange(d);
             if approve_guard {
-                self.engine_mut(d).approve_guard();
+                self.engine_mut(d).approve_guard(u64::MAX);
             }
             let idle = self.engine(d).status().unwrap().idle
                 && !self.cloud().devs[d].peer.status().uploading;

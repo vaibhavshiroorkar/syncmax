@@ -395,6 +395,14 @@ class AppController extends ChangeNotifier {
     return gone;
   }
 
+  /// Let the [seen] held changes the user was shown go ahead (rule 5).
+  /// False if nothing waits any more.
+  Future<bool> approveHeld(FolderInfo f, int seen) async {
+    final waited = await app.approveHeld(folderId: f.id, seen: seen);
+    await refresh();
+    return waited;
+  }
+
   Future<void> removeFolder(FolderInfo f) async {
     await app.removeFolder(folderId: f.id);
     await refresh();

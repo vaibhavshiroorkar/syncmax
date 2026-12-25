@@ -73,6 +73,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderRules dco_decode_box_autoadd_folder_rules(dynamic raw);
 
   @protected
+  HeldChanges dco_decode_box_autoadd_held_changes(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_i_32(dynamic raw);
 
   @protected
@@ -115,6 +118,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderRules dco_decode_folder_rules(dynamic raw);
 
   @protected
+  HeldChanges dco_decode_held_changes(dynamic raw);
+
+  @protected
+  HeldFile dco_decode_held_file(dynamic raw);
+
+  @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
@@ -139,6 +148,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FolderInfo> dco_decode_list_folder_info(dynamic raw);
 
   @protected
+  List<HeldFile> dco_decode_list_held_file(dynamic raw);
+
+  @protected
   List<NoticeInfo> dco_decode_list_notice_info(dynamic raw);
 
   @protected
@@ -161,6 +173,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  HeldChanges? dco_decode_opt_box_autoadd_held_changes(dynamic raw);
 
   @protected
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
@@ -267,6 +282,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderRules sse_decode_box_autoadd_folder_rules(SseDeserializer deserializer);
 
   @protected
+  HeldChanges sse_decode_box_autoadd_held_changes(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
@@ -309,6 +327,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FolderRules sse_decode_folder_rules(SseDeserializer deserializer);
 
   @protected
+  HeldChanges sse_decode_held_changes(SseDeserializer deserializer);
+
+  @protected
+  HeldFile sse_decode_held_file(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
@@ -335,6 +359,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FolderInfo> sse_decode_list_folder_info(SseDeserializer deserializer);
 
   @protected
+  List<HeldFile> sse_decode_list_held_file(SseDeserializer deserializer);
+
+  @protected
   List<NoticeInfo> sse_decode_list_notice_info(SseDeserializer deserializer);
 
   @protected
@@ -357,6 +384,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  HeldChanges? sse_decode_opt_box_autoadd_held_changes(
+    SseDeserializer deserializer,
+  );
 
   @protected
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
@@ -476,6 +508,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_held_changes(
+    HeldChanges self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -527,6 +565,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_folder_rules(FolderRules self, SseSerializer serializer);
 
   @protected
+  void sse_encode_held_changes(HeldChanges self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_held_file(HeldFile self, SseSerializer serializer);
+
+  @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
@@ -558,6 +602,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<FolderInfo> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_list_held_file(List<HeldFile> self, SseSerializer serializer);
 
   @protected
   void sse_encode_list_notice_info(
@@ -597,6 +644,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_held_changes(
+    HeldChanges? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);

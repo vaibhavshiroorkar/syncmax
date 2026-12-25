@@ -392,7 +392,7 @@ impl World {
                 self.scan(d);
                 self.poll(d);
                 if approve_guard {
-                    self.engine_mut(d).approve_guard();
+                    self.engine_mut(d).approve_guard(u64::MAX);
                 }
             }
             while self.queued() > 0 {

@@ -341,6 +341,22 @@ class FakeApp implements SyncmaxApp {
     required KeepSide keep,
   }) async => calls.add('resolve $folderId ${keep.name} $copyPath');
 
+  /// What the guard holds back, and whether it still does at the yes.
+  HeldChanges? held;
+  bool stillHeld = true;
+
+  @override
+  Future<HeldChanges?> heldChanges({required String folderId}) async => held;
+
+  @override
+  Future<bool> approveHeld({
+    required String folderId,
+    required int seen,
+  }) async {
+    calls.add('approve $folderId $seen');
+    return stillHeld;
+  }
+
   @override
   Future<void> renameFolder({
     required String folderId,
@@ -704,6 +720,8 @@ FolderInfo folder(
   List<PeerInfo> peers = const [],
   int needs = 0,
   int conflicts = 0,
+  int? guardWaiting,
+  int? historyMaxBytes,
   String? lastError,
   bool paused = false,
   FolderRules rules = noRules,
@@ -721,7 +739,7 @@ FolderInfo folder(
   needs: needs,
   inFlight: 0,
   held: const [],
-  guardWaiting: null,
+  guardWaiting: guardWaiting,
   stopped: null,
   lastError: lastError,
   updatedMs: 1,
@@ -735,6 +753,7 @@ FolderInfo folder(
   ignored: 0,
   ignoredIncoming: 0,
   historyKeepDays: 30,
+  historyMaxBytes: historyMaxBytes,
   historyVersions: historyVersions,
   historyBytes: historyBytes,
   notApplied: 0,
