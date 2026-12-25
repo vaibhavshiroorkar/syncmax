@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.10 (2026-12-25)
+
 - When many changes from other devices are held back, the folder's card
   has Review changes: how many files would be deleted or replaced, which
   ones, and a button to let them through. V: `crates/app/tests/approval.rs`,
