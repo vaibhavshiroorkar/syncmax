@@ -119,7 +119,8 @@ def main() -> None:
     adb("uninstall", PKG, check=False)
     adb("shell", "mkdir", "-p", f"/sdcard/{FOLDER}")
     install(a.old)
-    drive(FOLDER, "Continue", "Add folder", "USE THIS FOLDER", "ALLOW")
+    # "Allow" is the notification question, which can cover the folder.
+    drive(FOLDER, "Allow", "Continue", "Add folder", "USE THIS FOLDER", "ALLOW")
 
     install(a.new, "-r")
     drive(FOLDER, "Allow")
