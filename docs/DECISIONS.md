@@ -9,6 +9,35 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-26 D43. Camera, Gallery, Files: a real gallery
+
+The user tried D41 on their phone (2026-12-26): Photos and Videos looked
+like the file manager, and Files opened on the Syncmax folder. They asked
+for Camera, then one Gallery for photos and videos, then Files on Recent.
+
+**Decision** (V: `app/test/files_test.dart`, and by hand on the Android 14
+emulator, 2026-12-26; replaces the sources and their order in D41).
+- Gallery is Android's photo grid (`ACTION_PICK_IMAGES`), photos and
+  videos together. Before Android 13 it is the file picker with only those.
+- The grid hands over copies with a number for a name and no location.
+  That number is the file's id in MediaStore, so Syncmax asks once to read
+  photos and videos and then opens the original (same name and SHA-256, V).
+  The id is not documented, so the sizes must match too. Without the
+  permission the copy is added, with the number as its name.
+- Files opens where the user last picked from. Choosing a folder to sync
+  sets that place as well, so the first time after it Files starts in
+  Downloads, newest first. Android has no way to ask for Recent (V: the
+  source of its file picker, `picker/ActionHandler.java`), but keeps to it
+  once the user picks something there.
+
+**Cost**: three more permissions in the manifest (photos, videos, media
+location). Syncmax reads only picked files with them.
+
+**Would change if**: a phone's grid uses other ids. Then names turn into
+numbers (U on a real phone, hand check 24).
+
+---
+
 ## 2026-12-26 D42. A Windows download with each release
 
 The user asked for a PC link in the published repo.

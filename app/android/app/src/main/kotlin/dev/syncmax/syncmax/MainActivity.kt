@@ -283,6 +283,10 @@ class MainActivity : FlutterActivity() {
             pendingAsk = null
         } else if (requestCode == CAMERA_ASK_REQUEST) {
             cameraAnswered(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        } else if (requestCode == ORIGINALS_ASK_REQUEST) {
+            pickers().edit().putBoolean(ORIGINALS_ASKED, true).apply()
+            // Null: Syncmax was closed meanwhile; nobody waits for a photo.
+            if (pendingFiles != null) pickFiles("gallery")
         } else {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
@@ -372,6 +376,7 @@ class MainActivity : FlutterActivity() {
         when (requestCode) {
             PICK_REQUEST -> finishPick(resultCode, data?.data)
             FILES_REQUEST -> finishFiles(resultCode, data)
+            GALLERY_REQUEST -> finishGallery(resultCode, data)
             CAMERA_REQUEST -> finishCamera(resultCode)
             SELFTEST_REQUEST -> runSelftest(resultCode, data?.data)
             SAVE_REQUEST -> finishSave(resultCode, data?.data)
@@ -397,6 +402,7 @@ class MainActivity : FlutterActivity() {
             )
             else -> {
                 keep(tree)
+                setFilesUsed(false)
                 result.success(tree.toString())
             }
         }
@@ -413,15 +419,15 @@ class MainActivity : FlutterActivity() {
             requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_ASK_REQUEST)
             return
         }
-        val pick = when (from) {
-            "photos" -> albums("image/*", "images_root")
-            "videos" -> albums("video/*", "videos_root")
-            "camera" -> camera()
-            else -> documentPicker("*/*")
+        if (from == "gallery" && askForOriginals()) return
+        val (pick, request) = when (from) {
+            "camera" -> camera() to CAMERA_REQUEST
+            "gallery" -> gallery() to GALLERY_REQUEST
+            else -> files() to FILES_REQUEST
         }
         try {
             @Suppress("DEPRECATION")
-            startActivityForResult(pick, if (from == "camera") CAMERA_REQUEST else FILES_REQUEST)
+            startActivityForResult(pick, request)
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "no app for ${pick.action} ($from)", e)
             photo = null
@@ -451,23 +457,89 @@ class MainActivity : FlutterActivity() {
     }
 
     /** The system file picker, several files at once. */
-    private fun documentPicker(type: String): Intent =
+    private fun documentPicker(): Intent =
         Intent(Intent.ACTION_OPEN_DOCUMENT)
             .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(type)
+            .setType("*/*")
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
 
     /**
-     * The file picker on its list of albums. Android's photo picker renames
-     * photos and cuts their location out, and Google Photos cannot hand back
-     * a single one (D41). Without a start page the picker opens the folder
-     * used last.
+     * The file picker opens where the user last picked from, its Recent page
+     * too. Choosing a folder to sync counts as well, and that folder is no
+     * place to add files from: start in Downloads then. No start page leads
+     * to Recent (D43).
      */
-    private fun albums(type: String, root: String): Intent =
-        documentPicker(type).putExtra(
-            DocumentsContract.EXTRA_INITIAL_URI,
-            DocumentsContract.buildRootUri("com.android.providers.media.documents", root),
-        )
+    private fun files(): Intent {
+        val pick = documentPicker()
+        if (!pickers().getBoolean(FILES_USED, false)) {
+            pick.putExtra(
+                DocumentsContract.EXTRA_INITIAL_URI,
+                DocumentsContract.buildRootUri("com.android.providers.downloads.documents", "downloads"),
+            )
+        }
+        return pick
+    }
+
+    private fun pickers() = getSharedPreferences("pickers", MODE_PRIVATE)
+
+    private fun setFilesUsed(used: Boolean) = pickers().edit().putBoolean(FILES_USED, used).apply()
+
+    /** Android's photo grid, photos and videos together; before Android 13
+     *  the file picker with only those. */
+    private fun gallery(): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            Intent(MediaStore.ACTION_PICK_IMAGES)
+                .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
+        } else {
+            documentPicker().putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/*"))
+        }
+
+    /**
+     * Ask once to read photos and videos; true if the question is on screen.
+     * The photo grid hands over copies without name and location, and only
+     * this lets [original] find the real file. It works without, too.
+     */
+    private fun askForOriginals(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            pickers().getBoolean(ORIGINALS_ASKED, false) ||
+            ORIGINALS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+        ) {
+            return false
+        }
+        requestPermissions(ORIGINALS, ORIGINALS_ASK_REQUEST)
+        return true
+    }
+
+    /** The real file behind a photo grid pick, with its name; null if this
+     *  is no such pick or Syncmax may not read it. */
+    private fun original(uri: Uri): Pair<Uri, String>? {
+        if (!fromPhotoGrid(uri)) return null
+        val id = uri.lastPathSegment?.toLongOrNull() ?: return null
+        val file = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL, id)
+        return try {
+            val (name, size) = nameAndSize(file) ?: return null
+            // The id is Android's own habit, not a promise: check the file.
+            if (size != nameAndSize(uri)?.second) return null
+            MediaStore.setRequireOriginal(file) to name
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "cannot read the original of $uri", e)
+            null
+        }
+    }
+
+    private fun fromPhotoGrid(uri: Uri) =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            uri.authority == MediaStore.AUTHORITY &&
+            uri.pathSegments.firstOrNull()?.startsWith("picker") == true
+
+    private fun nameAndSize(uri: Uri): Pair<String, Long>? =
+        contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+            null,
+            null,
+            null,
+        )?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getString(0) to c.getLong(1) else null }
 
     /** The camera app, writing into a file of ours. */
     private fun camera(): Intent {
@@ -481,6 +553,11 @@ class MainActivity : FlutterActivity() {
     private fun photoAuthority() = "$packageName.camera"
 
     private fun finishFiles(resultCode: Int, data: Intent?) {
+        if (resultCode == RESULT_OK) setFilesUsed(true)
+        finishGallery(resultCode, data)
+    }
+
+    private fun finishGallery(resultCode: Int, data: Intent?) {
         val uris = data?.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
             ?: listOfNotNull(data?.data)
         picked(if (resultCode == RESULT_OK) uris else emptyList())
@@ -521,7 +598,7 @@ class MainActivity : FlutterActivity() {
         val picked = mutableListOf<Map<String, Any>>()
         try {
             for (uri in uris) {
-                picked.add(mapOf("name" to displayName(uri), "fd" to openDetached(uri)))
+                picked.add(open(uri))
             }
         } catch (e: Exception) {
             // Close what was opened: Dart never sees these.
@@ -532,6 +609,17 @@ class MainActivity : FlutterActivity() {
         }
         forgetPhotos(uris)
         result.success(picked)
+    }
+
+    private fun open(uri: Uri): Map<String, Any> {
+        original(uri)?.let { (file, name) ->
+            try {
+                return mapOf("name" to name, "fd" to openDetached(file))
+            } catch (e: Exception) {
+                Log.w(TAG, "cannot open the original of $uri, taking the copy", e)
+            }
+        }
+        return mapOf("name" to displayName(uri), "fd" to openDetached(uri))
     }
 
     /** The name the sending app gives the file; the URI's last part if it
@@ -593,6 +681,15 @@ class MainActivity : FlutterActivity() {
         const val ASK_REQUEST = 7304
         const val CAMERA_REQUEST = 7305
         const val CAMERA_ASK_REQUEST = 7306
+        const val GALLERY_REQUEST = 7307
+        const val ORIGINALS_ASK_REQUEST = 7308
         const val PHOTO_STATE = "syncmax.photo"
+        const val FILES_USED = "files_used"
+        const val ORIGINALS_ASKED = "originals_asked"
+        val ORIGINALS = arrayOf(
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.READ_MEDIA_VIDEO",
+            "android.permission.ACCESS_MEDIA_LOCATION",
+        )
     }
 }

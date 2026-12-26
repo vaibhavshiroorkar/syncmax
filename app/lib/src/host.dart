@@ -21,7 +21,7 @@ class HostError implements Exception {
 
 /// Where the user picks files to add from (D41). MainActivity knows them by
 /// these names.
-enum PickFrom { photos, videos, camera, files }
+enum PickFrom { camera, gallery, files }
 
 abstract class Host {
   /// The home folder for the Rust side.

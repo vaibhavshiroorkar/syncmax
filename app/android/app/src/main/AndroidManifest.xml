@@ -3,6 +3,11 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- News about folders (G5); Android 13 and later ask the user. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Gallery hands over photos without name and location; with these
+         Syncmax takes the original file of a picked one (D43). Asked once. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
+    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION"/>
     <application
         android:label="Syncmax"
         android:name="${applicationName}"

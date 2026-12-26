@@ -1,5 +1,5 @@
-// Where files to add come from on a phone (D41): its photos, the camera
-// or its files. A PC opens its one file dialog at once instead.
+// Where files to add come from on a phone (D41, D43): the camera,
+// the gallery or the file picker. A PC opens its one file dialog at once instead.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -20,10 +20,9 @@ class AddFilesSheet extends StatelessWidget {
   const AddFilesSheet({super.key});
 
   static const _choices = [
-    (PickFrom.photos, LinePaths.image, 'Photos', 'From your albums'),
-    (PickFrom.videos, LinePaths.video, 'Videos', 'From your albums'),
-    (PickFrom.camera, LinePaths.camera, 'Take a photo', 'With the camera'),
-    (PickFrom.files, LinePaths.file, 'Files', 'Any kind, from any folder'),
+    (PickFrom.camera, LinePaths.camera, 'Camera', 'Take a photo'),
+    (PickFrom.gallery, LinePaths.image, 'Gallery', 'Photos and videos'),
+    (PickFrom.files, LinePaths.file, 'Files', 'Any kind of file'),
   ];
 
   @override

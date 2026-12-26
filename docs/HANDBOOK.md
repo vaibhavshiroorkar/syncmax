@@ -88,7 +88,7 @@ or quits.
 V, D34. A folder's Files page has Add files: pick files and Syncmax
 copies them into the directory shown. A taken name gets a number
 (`photo (2).jpg`); nothing is ever replaced. On a phone it first asks
-where from: Photos, Videos, Take a photo or Files (D41).
+where from: Camera, Gallery or Files (D43).
 
 V, D35. On Android, share files from the gallery or any app to
 Syncmax, then choose a folder: they are copied in as Add files does.

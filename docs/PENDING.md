@@ -176,11 +176,11 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     the PC, use the arrow keys, and open a HEIC photo from the phone.
     Open a text file and a Markdown note.
 
-24. **Add from the phone (D41, U), about 2 minutes**: in a folder's Files
-    page tap +. Photos should show your albums, the newest first in each:
-    pick one, then hold to pick several, and check that they arrive with
-    their own names. Take a photo asks for the camera once, then should
-    add one new photo.
+24. **Add from the phone (D43, U), about 2 minutes**: in a folder's Files
+    page tap +. Gallery asks once to read photos and videos (Allow all),
+    then shows a grid: pick two and check that they arrive with their own
+    names, not numbers. Files should not open on the Syncmax folder.
+    Camera should add one new photo.
 
 25. **The Windows download (D42, U), on another PC if you have one**: open
     the README's Windows link, unzip, and start `syncmax.exe`.

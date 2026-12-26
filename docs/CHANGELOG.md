@@ -4,6 +4,13 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.14 (2026-12-26)
+
+- On a phone, Add files now offers Camera, Gallery and Files. Gallery is
+  one grid of photos and videos. Files no longer opens on the Syncmax
+  folder, but in Downloads or where you last picked. V: tests, and by hand
+  on the Android 14 emulator (D43).
+
 ## 0.2.13 (2026-12-26)
 
 - On a phone, Add files asks where from: Photos, Videos, Take a photo or

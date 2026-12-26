@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/host.dart';
 import 'package:syncmax/src/rust/api/app.dart';
+import 'package:syncmax/src/ui/add_files_sheet.dart';
 import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/history_page.dart';
 import 'package:syncmax/src/ui/home_page.dart';
@@ -338,6 +339,19 @@ void main() {
           expect(find.text('Added 1 file.'), findsOne);
         });
       }
+
+      testWidgets('the choices go camera, gallery, files', (tester) async {
+        await phone(tester);
+        final names = tester
+            .widgetList<ListTile>(
+              find.descendant(
+                of: find.byType(AddFilesSheet),
+                matching: find.byType(ListTile),
+              ),
+            )
+            .map((t) => (t.title! as Text).data);
+        expect(names, ['Camera', 'Gallery', 'Files']);
+      });
 
       testWidgets('closing the choices adds nothing', (tester) async {
         final c = await phone(tester);
