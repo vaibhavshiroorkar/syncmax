@@ -4,6 +4,8 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.12 (2026-12-26)
+
 - Photos, text and Markdown open inside Syncmax. Photos zoom (pinch,
   double tap, mouse wheel) and swipe to the next one, or arrow keys on a
   PC. A file's menu has Open in another app, and Share on a phone. V:
