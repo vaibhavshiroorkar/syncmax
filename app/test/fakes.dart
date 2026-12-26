@@ -614,8 +614,8 @@ class FakeHost implements Host {
   List<PickedFile> pickedFiles = const [];
 
   @override
-  Future<List<PickedFile>> pickFiles() async {
-    calls.add('pick files');
+  Future<List<PickedFile>> pickFiles(PickFrom from) async {
+    calls.add('pick ${from.name}');
     return pickedFiles;
   }
 

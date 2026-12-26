@@ -241,6 +241,8 @@ sibling file):
   mouse does not swipe. Text keeps to the 720 px column. In Markdown,
   headings are 22, 18, 16 and 15 px at weight 600, and code sits on fill
   with radius 12.
+- Add files on a phone (D41) is a bottom sheet with one row per source:
+  icon, name, and where it leads as the second line.
 - A folder's settings (D25) are a bottom sheet from the card's
   Settings button (`sliders` icon), Syncmax's first tool in a sheet.
   The sheet is a list of sections, a `titleSmall` heading each; Auto

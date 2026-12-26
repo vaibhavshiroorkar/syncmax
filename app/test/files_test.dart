@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
+import 'package:syncmax/src/host.dart';
 import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/history_page.dart';
@@ -300,6 +301,61 @@ void main() {
       expect(osCalls(c), ['pick files']);
       expect(rustCalls(c), isEmpty);
       expect(find.byType(SnackBar), findsNothing);
+    });
+
+    group('on a phone (D41)', () {
+      Future<AppController> phone(
+        WidgetTester tester, {
+        SyncDirection direction = SyncDirection.twoWay,
+      }) async {
+        final c = await show(
+          tester,
+          (c) => FilesPage(
+            c: c,
+            folder: withSettings(c.folders.first, direction: direction),
+          ),
+          phone: true,
+          size: const Size(400, 800),
+        );
+        (c.host as FakeHost).pickedFiles = const [
+          PickedFile(name: 'IMG_1.jpg', fd: 7),
+        ];
+        rustCalls(c).clear();
+        osCalls(c).clear();
+        await tester.tap(find.byKey(const Key('files-add')));
+        await tester.pumpAndSettle();
+        return c;
+      }
+
+      for (final from in PickFrom.values) {
+        testWidgets('Add offers ${from.name}', (tester) async {
+          final c = await phone(tester);
+          expect(osCalls(c), isEmpty);
+          await tester.tap(find.byKey(Key('add-from-${from.name}')));
+          await tester.pumpAndSettle();
+          expect(osCalls(c).first, 'pick ${from.name}');
+          expect(rustCalls(c).first, contains('IMG_1.jpg'));
+          expect(find.text('Added 1 file.'), findsOne);
+        });
+      }
+
+      testWidgets('closing the choices adds nothing', (tester) async {
+        final c = await phone(tester);
+        await tester.tapAt(const Offset(200, 40));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('add-from-files')), findsNothing);
+        expect(osCalls(c), isEmpty);
+        expect(rustCalls(c), isEmpty);
+      });
+
+      testWidgets('a Receive only folder says so before a photo is taken', (
+        tester,
+      ) async {
+        final c = await phone(tester, direction: SyncDirection.receiveOnly);
+        expect(find.byKey(const Key('add-from-camera')), findsNothing);
+        expect(find.textContaining('Receive only on this phone'), findsOne);
+        expect(osCalls(c), isEmpty);
+      });
     });
 
     testWidgets('a refusal shows in words', (tester) async {

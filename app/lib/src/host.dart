@@ -19,6 +19,10 @@ class HostError implements Exception {
   String toString() => message;
 }
 
+/// Where the user picks files to add from (D41). MainActivity knows them by
+/// these names.
+enum PickFrom { photos, videos, camera, files }
+
 abstract class Host {
   /// The home folder for the Rust side.
   Future<String> homeDir();
@@ -95,8 +99,8 @@ abstract class Host {
 
   /// Let the user pick files to add to a folder (D34): paths on a PC, file
   /// descriptors the Rust side then owns on Android. Empty if they
-  /// cancelled.
-  Future<List<rust.PickedFile>> pickFiles();
+  /// cancelled. A PC has one dialog for every [from].
+  Future<List<rust.PickedFile>> pickFiles(PickFrom from);
 
   /// Names of files shared to Syncmax from another app and not yet saved
   /// (D35); empty on a PC.
@@ -136,7 +140,7 @@ class DesktopHost implements Host {
       fs.getDirectoryPath(confirmButtonText: 'Sync this folder');
 
   @override
-  Future<List<rust.PickedFile>> pickFiles() async {
+  Future<List<rust.PickedFile>> pickFiles(PickFrom from) async {
     final picked = await fs.openFiles(confirmButtonText: 'Add');
     return [
       for (final x in picked) rust.PickedFile(name: x.name, path: x.path),
@@ -308,13 +312,15 @@ class AndroidHost implements Host {
     }
   }
 
-  /// The system file picker; MainActivity opens each file and detaches
+  /// The system's own pickers; MainActivity opens each file and detaches
   /// its descriptor for the Rust side.
   @override
-  Future<List<rust.PickedFile>> pickFiles() async {
+  Future<List<rust.PickedFile>> pickFiles(PickFrom from) async {
     final List<Object?>? picked;
     try {
-      picked = await _channel.invokeMethod<List<Object?>>('pickFiles');
+      picked = await _channel.invokeMethod<List<Object?>>('pickFiles', {
+        'from': from.name,
+      });
     } on PlatformException catch (e) {
       throw HostError(e.message ?? e.code);
     }

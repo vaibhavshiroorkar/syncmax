@@ -60,7 +60,7 @@ class FakeHost implements Host {
   @override
   Future<void> openLink(String url) async {}
   @override
-  Future<List<PickedFile>> pickFiles() async => const [];
+  Future<List<PickedFile>> pickFiles(PickFrom from) async => const [];
   @override
   Future<List<String>> sharedNames() async => const [];
   @override

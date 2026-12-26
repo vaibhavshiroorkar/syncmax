@@ -4,6 +4,14 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.13 (2026-12-26)
+
+- On a phone, Add files asks where from: Photos, Videos, Take a photo or
+  Files. Photos keep their name and location. V: tests, and by hand on
+  the Android 14 emulator, 2026-12-26 (D41).
+- A Windows download with each release, linked in the README. It runs on
+  a PC without the Visual C++ runtime (A: tried on this PC only, D42).
+
 ## 0.2.12 (2026-12-26)
 
 - Photos, text and Markdown open inside Syncmax. Photos zoom (pinch,

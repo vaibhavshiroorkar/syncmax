@@ -124,6 +124,11 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   no bytes), and API 34's `am` has no `--eua` for several URIs.
   Compare copies with `sha256sum` on the device: `adb shell cat` of a
   binary file changes its line endings.
+- Plugins add permissions to the merged manifest: `mobile_scanner` adds
+  CAMERA. Read `app/build/app/outputs/logs/manifest-merger-*-report.txt`
+  before saying the app has or needs a permission (D41).
+- Android's file picker reopens the folder an app used last, so test a
+  start folder twice, the second time after picking somewhere else.
 - WorkManager jobs survive `adb install -r`; uninstall first when a test
   needs no job of an earlier install to fire.
 - The pre-push hook takes about 15 minutes, and GitHub drops the idle SSH

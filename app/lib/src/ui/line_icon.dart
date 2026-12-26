@@ -43,6 +43,9 @@ abstract final class LinePaths {
       'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5 20 20'; // Readmax
   static const file = 'M6 3h8l4 4v14H6zM14 3v4h4'; // Readmax
   static const video = 'M4 5h16v14H4zM10 9v6l5-3z';
+  static const camera =
+      'M4 7.5h4l1.5-2.5h5L16 7.5h4V19H4z'
+      'M12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z';
   static const music =
       'M9 17.5V6l10-2v11.5'
       'M6.5 15a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'

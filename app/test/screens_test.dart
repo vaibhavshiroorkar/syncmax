@@ -89,6 +89,9 @@ typedef Screen = Widget Function(AppController c, bool phone);
 /// opens the system picker.
 const _pcOnly = {'pair', 'add-folder'};
 
+/// A PC opens its file dialog at once.
+const _phoneOnly = {'files-add'};
+
 Widget _textPage(AppController c, String path, String text) {
   (c.app as FakeApp).contents = {path: utf8.encode(text)};
   return TextPage(
@@ -132,7 +135,14 @@ wake --at 05:30
 ''';
 
 /// Screens that need the fake to hold history, conflicts or files.
-const _withData = {'history', 'conflicts', 'files', 'files-sub', 'files-tiles'};
+const _withData = {
+  'history',
+  'conflicts',
+  'files',
+  'files-sub',
+  'files-tiles',
+  'files-add',
+};
 
 final screens = <String, Screen>{
   'setup': (c, phone) =>
@@ -151,6 +161,8 @@ final screens = <String, Screen>{
   'approval': (c, phone) =>
       ApprovalPage(c: _withHeld(c), folder: c.folders.first),
   'files': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  // Where to add files from, on a phone (D41).
+  'files-add': (c, phone) => FilesPage(c: c, folder: c.folders.first),
   // A file in the app (D40).
   'viewer-markdown': (c, phone) => _textPage(c, 'trip.md', _trip),
   'viewer-text': (c, phone) => _textPage(c, 'notes.txt', _notes),
@@ -285,6 +297,7 @@ AppController _withUpdate(AppController c) => c
 String? _tapAfter(String screen, AppController c) => switch (screen) {
   'pair' => 'show-code',
   'add-folder' => 'add-folder',
+  'files-add' => 'files-add',
   'settings' ||
   'settings-backup' ||
   'settings-send' ||
@@ -306,6 +319,7 @@ void main() {
     for (final dark in [false, true]) {
       for (final entry in screens.entries) {
         if (phone && _pcOnly.contains(entry.key)) continue;
+        if (!phone && _phoneOnly.contains(entry.key)) continue;
         final name =
             '${phone ? 'phone' : 'pc'}-${entry.key}-${dark ? 'dark' : 'light'}';
         testWidgets(name, (tester) async {

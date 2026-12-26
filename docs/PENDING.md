@@ -172,6 +172,15 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     the PC, use the arrow keys, and open a HEIC photo from the phone.
     Open a text file and a Markdown note.
 
+24. **Add from the phone (D41, U), about 2 minutes**: in a folder's Files
+    page tap +. Photos should show your albums, the newest first in each:
+    pick one, then hold to pick several, and check that they arrive with
+    their own names. Take a photo asks for the camera once, then should
+    add one new photo.
+
+25. **The Windows download (D42, U), on another PC if you have one**: open
+    the README's Windows link, unzip, and start `syncmax.exe`.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -394,8 +403,8 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - [ ] 3. Devices list (G2), then remove with key rotation (tests
       first).
 - [ ] 4. Network, phone and storage (G6, G7, G8).
-- [ ] 5. In-app update (G16): release signing, Android signing key,
-      Windows package, then the updater.
+- [ ] 5. In-app update (G16): release signing, Android signing key, a
+      Windows installer (a zip ships since D42), then the updater.
 
 ## Quick send and clipboard (0.4, planned 2026-12-19, not started)
 

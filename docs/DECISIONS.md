@@ -9,6 +9,78 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-26 D42. A Windows download with each release
+
+The user asked for a PC link in the published repo.
+
+**Criteria** (A). It starts on a PC with nothing else installed. No admin
+rights. No path of the build PC inside. The README link never goes stale.
+No new tool to maintain.
+
+**Decision** (V: the 0.2.13 zip, 2026-12-26, unzipped into an empty
+folder and started with only Windows on its PATH: it opened, and loaded
+the runtime from its own folder. Not tried on another PC).
+- `scripts/build_windows.sh` builds the app and packs it as a zip with one
+  `Syncmax` folder. It takes the same steps as `build_apk.sh` against
+  local paths and old Rust libraries, and scans the result.
+- The Visual C++ runtime files go next to the app: a fresh Windows has
+  none.
+- On a release the file is always `syncmax-windows-x64.zip`, so
+  `releases/latest/download/` in the README finds the newest one. The
+  `windows` in the name makes the update check tell PCs too (D36).
+- To update, quit Syncmax and replace the folder. Settings live in
+  `%APPDATA%\syncmax`, not in it.
+
+**Rejected** for now: an installer or MSIX. Without a signing
+certificate, which costs money, Windows warns about those as well. They
+come with G16.
+
+---
+
+## 2026-12-26 D41. Choose where to add files from on a phone
+
+The user asked for choices such as files and gallery (2026-12-26). Before,
+Add files (D34) opened Android's file picker at once.
+
+**Criteria** (A). The file that arrives is the file that was picked: same
+bytes, same name. No permission the app does not already have.
+
+**Decision** (V: 8 tests in `app/test`, and the 0.2.13 release APK on the
+Android 14 emulator, 2026-12-26: two photos, one video and a photo taken
+there arrived, the picked ones with the same SHA-256).
+- Add files on a phone opens a sheet: Photos, Videos, Take a photo, Files.
+  A PC still opens its file dialog at once.
+- Photos and Videos open Android's file picker on its list of albums
+  (Camera, Screenshots and so on), the newest first inside each. With no
+  start page the picker opens the folder used last, and the camera folder
+  itself is sorted by name, so the oldest come first (V, emulator).
+- Take a photo starts the camera app, which writes into a file in
+  Syncmax's cache through a `FileProvider`. The copy is deleted once it is
+  open for the add, so it does not pile up. Android asks for the camera
+  permission the first time: the QR scanner already puts it in the
+  manifest, and Android then starts no camera app for Syncmax without it
+  (V: a SecurityException on the emulator).
+- Android can close Syncmax while another app is in front. What the user
+  picked then goes to the "Save to Syncmax" page of a share (D35; V: with
+  Syncmax killed while the camera was open, in a debug build).
+- A Receive only folder says so before the sheet opens, so nobody takes a
+  photo that is then refused.
+
+**Rejected** (V, Android 14 emulator, 2026-12-26; one photo with a
+location in it, compared by name and SHA-256):
+- Android's photo picker (`ACTION_PICK_IMAGES`): `PXL_20261224_181500.jpg`
+  arrived as `1000000781.jpg` with different bytes, since the picker
+  removes the location.
+- The phone's gallery app (`ACTION_PICK`): two photos arrived intact, but
+  Google Photos 6.29 could not return a single one. It says "Error getting
+  selected files" and reports a cancel, so Syncmax cannot even tell. Every
+  phone maker has its own gallery app, so this would differ per phone.
+
+**Would change if**: the file picker of a real phone does not open on the
+albums (U, hand check 24).
+
+---
+
 ## 2026-12-26 D40. Photos, text and Markdown shown in the app
 
 The second part of "previews and better view of files" (D39).

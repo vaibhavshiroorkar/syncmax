@@ -312,8 +312,12 @@ class AppController extends ChangeNotifier {
   /// Let the user pick files and copy them into [dir] of [folder] (D34).
   /// Returns a line for the user, or null if they picked nothing. Throws
   /// what Rust says (a Receive only or missing folder adds nothing).
-  Future<String?> addFiles(FolderInfo folder, String dir) async {
-    final picked = await host.pickFiles();
+  Future<String?> addFiles(
+    FolderInfo folder,
+    String dir, {
+    PickFrom from = PickFrom.files,
+  }) async {
+    final picked = await host.pickFiles(from);
     if (picked.isEmpty) return null;
     final added = await app.addFiles(
       folderId: folder.id,

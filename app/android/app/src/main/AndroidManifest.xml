@@ -36,6 +36,17 @@
                 <data android:mimeType="*/*"/>
             </intent-filter>
         </activity>
+        <!-- Lets the camera app write the photo it takes for Syncmax (D41).
+             Only the cache folder in camera_paths.xml, only while asked. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.camera"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/camera_paths"/>
+        </provider>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

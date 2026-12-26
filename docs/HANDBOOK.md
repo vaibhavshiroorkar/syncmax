@@ -87,7 +87,8 @@ or quits.
 
 V, D34. A folder's Files page has Add files: pick files and Syncmax
 copies them into the directory shown. A taken name gets a number
-(`photo (2).jpg`); nothing is ever replaced.
+(`photo (2).jpg`); nothing is ever replaced. On a phone it first asks
+where from: Photos, Videos, Take a photo or Files (D41).
 
 V, D35. On Android, share files from the gallery or any app to
 Syncmax, then choose a folder: they are copied in as Add files does.
@@ -187,6 +188,7 @@ syncmax/
     ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
   scripts/ci_local.sh  every local check; the pre-push hook runs it
   scripts/build_apk.sh  the release APK, without this PC's folders in it
+  scripts/build_windows.sh  the same for the Windows zip
   scripts/check_apk.py  opens that APK on the emulator, as an update
   scripts/rust_licenses.py  the Rust crates' licenses for the app
   scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
@@ -298,9 +300,14 @@ fetch them without a token. For each version with an app build:
    (`scripts/scan_apk.py`) fails on any key, token, password, private
    address or path under this PC's home folder. Read its review list too
    (other local paths, URL hosts).
-4. Publish it on the version's tag, as a normal release marked latest
+4. Build and scan the Windows app: `bash scripts/build_windows.sh`. It
+   writes `lab/.work/syncmax-X.Y.Z-windows-x64.zip`. Unzip it, start
+   `syncmax.exe` with `SYNCMAX_HOME` set to an empty folder, and see that
+   it opens. Copy it to `syncmax-windows-x64.zip`: the README links to
+   that name (D42).
+5. Publish both on the version's tag, as a normal release marked latest
    (Obtainium skips prereleases and drafts):
-   `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
+   `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk syncmax-windows-x64.zip --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
    The notes hold the install facts (file name, size, SHA-256, package
    name, minimum Android version and ABI, the signing key, how to
    install), then the version's CHANGELOG entry and a link to the source

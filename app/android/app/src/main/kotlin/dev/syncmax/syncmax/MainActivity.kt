@@ -4,20 +4,26 @@ import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileNotFoundException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     /** The Dart call waiting for the folder picker. */
@@ -25,6 +31,9 @@ class MainActivity : FlutterActivity() {
 
     /** The Dart call waiting for the file picker (Add files, D34). */
     private var pendingFiles: MethodChannel.Result? = null
+
+    /** Where the camera app writes the photo being taken (D41). */
+    private var photo: Uri? = null
 
     /** The Dart call waiting for the notification permission (G5). */
     private var pendingAsk: MethodChannel.Result? = null
@@ -47,11 +56,17 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         Native.load(this)
         conditions = Conditions.watch(this, SyncJobs.home(this))
+        photo = savedInstanceState?.getString(PHOTO_STATE)?.let(Uri::parse)
         keepShare(intent)
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && intent?.getBooleanExtra(SELFTEST_EXTRA, false) == true) {
             pickTree(SELFTEST_REQUEST, intent.getStringExtra(SELFTEST_START))
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        photo?.let { outState.putString(PHOTO_STATE, it.toString()) }
     }
 
     /** What `AndroidHost` in `lib/src/host.dart` calls. */
@@ -77,7 +92,7 @@ class MainActivity : FlutterActivity() {
                         result.error("busy", "a file picker is already open", null)
                     } else {
                         pendingFiles = result
-                        pickFiles()
+                        pickFiles(call.argument<String>("from")!!)
                     }
                 }
                 "sharedNames" -> result.success(shared.map(::displayName))
@@ -87,6 +102,7 @@ class MainActivity : FlutterActivity() {
                     openAll(uris, result)
                 }
                 "dropShared" -> {
+                    forgetPhotos(shared)
                     shared = emptyList()
                     result.success(null)
                 }
@@ -265,6 +281,8 @@ class MainActivity : FlutterActivity() {
         if (requestCode == ASK_REQUEST) {
             pendingAsk?.success(Notices.allowed(this))
             pendingAsk = null
+        } else if (requestCode == CAMERA_ASK_REQUEST) {
+            cameraAnswered(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
         } else {
             super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         }
@@ -354,6 +372,7 @@ class MainActivity : FlutterActivity() {
         when (requestCode) {
             PICK_REQUEST -> finishPick(resultCode, data?.data)
             FILES_REQUEST -> finishFiles(resultCode, data)
+            CAMERA_REQUEST -> finishCamera(resultCode)
             SELFTEST_REQUEST -> runSelftest(resultCode, data?.data)
             SAVE_REQUEST -> finishSave(resultCode, data?.data)
             else -> {
@@ -383,26 +402,117 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** The system file picker, several files at once (D34). */
-    private fun pickFiles() {
-        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE)
-            .setType("*/*")
-            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        @Suppress("DEPRECATION")
-        startActivityForResult(pick, FILES_REQUEST)
-    }
-
-    private fun finishFiles(resultCode: Int, data: Intent?) {
-        val result = pendingFiles ?: return
-        pendingFiles = null
-        if (resultCode != RESULT_OK || data == null) {
-            result.success(emptyList<Map<String, Any>>())
+    /** Pick files to add, by the names of `PickFrom` in host.dart (D34,
+     *  D41). */
+    private fun pickFiles(from: String) {
+        // The QR scanner puts the camera permission in the manifest. Android
+        // then opens no camera app for Syncmax until the user grants it.
+        if (from == "camera" &&
+            checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), CAMERA_ASK_REQUEST)
             return
         }
-        val uris = data.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
-            ?: listOfNotNull(data.data)
-        openAll(uris, result)
+        val pick = when (from) {
+            "photos" -> albums("image/*", "images_root")
+            "videos" -> albums("video/*", "videos_root")
+            "camera" -> camera()
+            else -> documentPicker("*/*")
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(pick, if (from == "camera") CAMERA_REQUEST else FILES_REQUEST)
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "no app for ${pick.action} ($from)", e)
+            photo = null
+            failPick("none", "No app on this phone can do that.")
+        }
+    }
+
+    private fun failPick(code: String, message: String) {
+        val result = pendingFiles
+        pendingFiles = null
+        result?.error(code, message, null)
+    }
+
+    /** After the camera question. Android asks at most twice, then answers
+     *  no by itself, so the message says where to change it. */
+    private fun cameraAnswered(allowed: Boolean) {
+        when {
+            // Syncmax was closed meanwhile; nobody waits for a photo.
+            pendingFiles == null -> Unit
+            allowed -> pickFiles("camera")
+            else -> failPick(
+                "denied",
+                "Syncmax may not use the camera. You can allow it in the phone's " +
+                    "settings, under Apps, Syncmax, Permissions.",
+            )
+        }
+    }
+
+    /** The system file picker, several files at once. */
+    private fun documentPicker(type: String): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(type)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+
+    /**
+     * The file picker on its list of albums. Android's photo picker renames
+     * photos and cuts their location out, and Google Photos cannot hand back
+     * a single one (D41). Without a start page the picker opens the folder
+     * used last.
+     */
+    private fun albums(type: String, root: String): Intent =
+        documentPicker(type).putExtra(
+            DocumentsContract.EXTRA_INITIAL_URI,
+            DocumentsContract.buildRootUri("com.android.providers.media.documents", root),
+        )
+
+    /** The camera app, writing into a file of ours. */
+    private fun camera(): Intent {
+        val name = "IMG_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(Date()) + ".jpg"
+        val dir = File(cacheDir, "camera").apply { mkdirs() }
+        val uri = FileProvider.getUriForFile(this, photoAuthority(), File(dir, name))
+        photo = uri
+        return Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, uri)
+    }
+
+    private fun photoAuthority() = "$packageName.camera"
+
+    private fun finishFiles(resultCode: Int, data: Intent?) {
+        val uris = data?.clipData?.let { clip -> (0 until clip.itemCount).map { clip.getItemAt(it).uri } }
+            ?: listOfNotNull(data?.data)
+        picked(if (resultCode == RESULT_OK) uris else emptyList())
+    }
+
+    private fun finishCamera(resultCode: Int) {
+        val uri = photo ?: return
+        photo = null
+        if (resultCode != RESULT_OK) forgetPhotos(listOf(uri))
+        picked(if (resultCode == RESULT_OK) listOf(uri) else emptyList())
+    }
+
+    /** Hand picked files to the waiting Dart call. Android can close
+     *  Syncmax while a picker or the camera is open; no call waits then,
+     *  and the files take the way of a share: the user picks a folder. */
+    private fun picked(uris: List<Uri>) {
+        val result = pendingFiles
+        pendingFiles = null
+        if (result != null) {
+            openAll(uris, result)
+        } else if (uris.isNotEmpty()) {
+            shared = uris
+            channel?.invokeMethod("shared", null)
+        }
+    }
+
+    /** Delete our own copies of camera photos among `uris`. What is open
+     *  already stays readable. */
+    private fun forgetPhotos(uris: List<Uri>) {
+        for (uri in uris) {
+            if (uri.authority == photoAuthority()) contentResolver.delete(uri, null, null)
+        }
     }
 
     /** Answer Dart with each file's name and a detached read-only file
@@ -420,6 +530,7 @@ class MainActivity : FlutterActivity() {
             result.error("unreadable", "Android could not open a file: ${e.message}", null)
             return
         }
+        forgetPhotos(uris)
         result.success(picked)
     }
 
@@ -480,5 +591,8 @@ class MainActivity : FlutterActivity() {
         const val FILES_REQUEST = 7302
         const val SAVE_REQUEST = 7303
         const val ASK_REQUEST = 7304
+        const val CAMERA_REQUEST = 7305
+        const val CAMERA_ASK_REQUEST = 7306
+        const val PHOTO_STATE = "syncmax.photo"
     }
 }

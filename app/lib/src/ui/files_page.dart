@@ -4,8 +4,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
+import '../host.dart';
 import '../rust/api/app.dart';
 import '../words.dart';
+import 'add_files_sheet.dart';
 import 'history_page.dart';
 import 'line_icon.dart';
 import 'parts.dart';
@@ -165,10 +167,29 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
+  static const _receiveOnly =
+      'This folder is Receive only on this phone, so files added here would '
+      'not be sent. Change it in the folder\'s settings first.';
+
   Future<void> _add() async {
     final messenger = ScaffoldMessenger.of(context);
+    var from = PickFrom.files;
+    if (widget.c.host.isPhone) {
+      // Before a photo is taken, not after.
+      if (widget.folder.direction == SyncDirection.receiveOnly) {
+        messenger.showSnackBar(const SnackBar(content: Text(_receiveOnly)));
+        return;
+      }
+      final chosen = await showAddFiles(context);
+      if (chosen == null) return;
+      from = chosen;
+    }
     try {
-      final line = await widget.c.addFiles(widget.folder, widget.dir);
+      final line = await widget.c.addFiles(
+        widget.folder,
+        widget.dir,
+        from: from,
+      );
       if (line == null) return;
       messenger.showSnackBar(SnackBar(content: Text(line)));
       await _reload();

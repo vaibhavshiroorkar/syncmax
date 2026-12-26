@@ -5,9 +5,14 @@
 Syncmax is a peer-to-peer file sync app built with Rust, Flutter and iroh.
 Pair two devices, choose a folder and recover earlier versions when files change.
 
-The Windows tray app and Android app are in development.
-Pairing works on an Android emulator. Real phone checks are [still open](docs/PENDING.md).
-See the [latest release](https://github.com/vaibhavshiroorkar/syncmax/releases/latest) for builds and release notes.
+## Download
+
+- **Windows 10 or 11 (64-bit):** [syncmax-windows-x64.zip](https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-windows-x64.zip).
+  Unzip it anywhere and open `syncmax.exe` in the `Syncmax` folder. The app is
+  not signed yet, so Windows may warn you: choose More info, then Run anyway.
+- **Android 7 or later (64-bit phone):** the `.apk` file of the [latest release](https://github.com/vaibhavshiroorkar/syncmax/releases/latest).
+
+Both apps are in development. Pairing works on an Android emulator. Real phone checks are [still open](docs/PENDING.md).
 The [handbook](docs/HANDBOOK.md) covers direct sync and encrypted storage.
 
 ## Try two devices on one computer
