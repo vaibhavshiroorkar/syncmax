@@ -104,6 +104,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   double dco_decode_f_64(dynamic raw);
 
   @protected
+  FileBytes dco_decode_file_bytes(dynamic raw);
+
+  @protected
   FileInfo dco_decode_file_info(dynamic raw);
 
   @protected
@@ -317,6 +320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
+
+  @protected
+  FileBytes sse_decode_file_bytes(SseDeserializer deserializer);
 
   @protected
   FileInfo sse_decode_file_info(SseDeserializer deserializer);
@@ -561,6 +567,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_file_bytes(FileBytes self, SseSerializer serializer);
 
   @protected
   void sse_encode_file_info(FileInfo self, SseSerializer serializer);

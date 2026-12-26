@@ -303,6 +303,25 @@ class FakeApp implements SyncmaxApp {
     return r == null ? Completer<SyncResult>().future : Future.value(r);
   }
 
+  /// If set, the second page of a list and later ones wait for it.
+  Completer<void>? morePages;
+
+  /// What [readFile] reads, by path.
+  Map<String, Uint8List> contents = {};
+
+  @override
+  Future<FileBytes> readFile({
+    required String folderId,
+    required String path,
+    required int limit,
+  }) async {
+    calls.add('read "$path"');
+    final all = contents[path];
+    if (all == null) throw '$path is gone';
+    final cut = all.length > limit;
+    return FileBytes(bytes: cut ? all.sublist(0, limit) : all, cut: cut);
+  }
+
   @override
   Future<FileListing> listFiles({
     required String folderId,
@@ -317,6 +336,7 @@ class FakeApp implements SyncmaxApp {
       if (search.isNotEmpty) ' "$search"',
     ].join();
     calls.add('list $folderId "$dir" ${cursor ?? '-'}$how');
+    if (cursor != null) await morePages?.future;
     final all = search.isEmpty
         ? files[dir] ?? const <FileInfo>[]
         : [
@@ -663,6 +683,10 @@ class FakeHost implements Host {
     thumbsAsked.add('$path $px${video ? ' video' : ''}');
     return thumbs[path];
   }
+
+  @override
+  Future<void> share(String location, String path) async =>
+      calls.add('share $location "$path"');
 
   @override
   Future<void> openLink(String url) async => calls.add('link $url');

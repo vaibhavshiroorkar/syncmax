@@ -45,6 +45,7 @@ dependencies:
   file_selector: ^1.1.0
   path_provider: ^2.1.6
   path_parsing: ^1.1.0
+  markdown: ^7.4.0
 
 dev_dependencies:
   flutter_test:

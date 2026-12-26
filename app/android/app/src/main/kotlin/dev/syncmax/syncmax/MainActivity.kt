@@ -2,6 +2,7 @@ package dev.syncmax.syncmax
 
 import android.Manifest
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -108,6 +109,11 @@ class MainActivity : FlutterActivity() {
                     call.argument<Boolean>("dir")!!,
                     result,
                 )
+                "shareDocument" -> shareDocument(
+                    call.argument<String>("tree")!!,
+                    call.argument<String>("path")!!,
+                    result,
+                )
                 "thumbnail" -> {
                     val uri = SafBridge.uriOf(call.argument<String>("tree")!!, call.argument<String>("path")!!)
                     val video = call.argument<Boolean>("video")!!
@@ -207,6 +213,24 @@ class MainActivity : FlutterActivity() {
         } catch (e: SecurityException) {
             result.error("denied", "Android refused to open it: ${e.message}", null)
         }
+    }
+
+    /** Android's share sheet for one file (D40). */
+    private fun shareDocument(tree: String, path: String, result: MethodChannel.Result) {
+        val uri = SafBridge.uriOf(tree, path)
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(contentResolver.getType(uri) ?: "application/octet-stream")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // The sheet and the chosen app get their read access from this.
+        send.clipData = ClipData.newRawUri(null, uri)
+        val sheet = Intent.createChooser(send, null)
+        // Syncmax takes shares too (D35), but this file is already here.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            sheet.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
+        }
+        startActivity(sheet)
+        result.success(null)
     }
 
     private fun openLink(url: String, result: MethodChannel.Result) {

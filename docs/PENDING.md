@@ -166,6 +166,12 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     stays smooth. Search for part of a name, then sort by Largest first.
     Close and open Syncmax: tiles and order are kept.
 
+23. **Looking at files (D40, U), about 3 minutes on the phone and the
+    PC**: tap a camera photo. Pinch and double tap zoom in, a swipe goes
+    to the next photo, a tap hides the bar. Share it to another app. On
+    the PC, use the arrow keys, and open a HEIC photo from the phone.
+    Open a text file and a Markdown note.
+
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
 Plan: [plans/history-and-conflicts.md](plans/history-and-conflicts.md).
@@ -237,10 +243,12 @@ and open the folder, with widget tests, Rust tests and screenshots.
 Follow-ups (suggestions, not started):
 - [x] Case-blind order, other orders, thumbnails, tiles (D39, 2026-12-26).
 - [x] A search box over the whole folder (D39, 2026-12-26).
-- Next: look at a file inside the app. Photos full screen with zoom and
-  swipe, text and Markdown, with Open and Share for the rest. PDF and
-  video later, after comparing libraries (tech-decision). The same view
-  could then show old versions in History and both sides of a conflict.
+- [x] Photos, text and Markdown inside the app (D40, 2026-12-26).
+- PDF and video inside the app, after comparing libraries
+  (tech-decision).
+- The same view for old versions in History and both sides of a conflict.
+- Links from one note to another, and a note's own pictures from the
+  folder (D40 shows their description).
 - Hold the search off the folder's own thread if it slows syncing on a
   phone (U, not measured).
 - List files that arrive new from a peer (a need with no entry yet) as

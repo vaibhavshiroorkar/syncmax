@@ -110,6 +110,11 @@ largest or type. Search looks through the folder and its subfolders:
 every word you type must be somewhere in the path, in any order. On a
 tile, a long press (right click on a PC) opens the menu.
 
+V, D40. Photos, text and Markdown open inside Syncmax. Pinch, double tap
+or turn the mouse wheel to zoom; swipe or use the arrow keys for the next
+photo; tap to hide the bar. Other files open in their own app. For a
+photo or text too, use Open in another app; on a phone there is Share.
+
 V, D38. If other devices would delete or replace many files at once (over
 1,000, or over 25% of a folder and at least 50), the folder's card says
 "Waiting for approval". Review changes lists the files; Let them through

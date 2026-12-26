@@ -9,6 +9,50 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-26 D40. Photos, text and Markdown shown in the app
+
+The second part of "previews and better view of files" (D39).
+
+**Criteria** (A). A look at a photo or a note needs no other app. The UI
+still reads no disk itself (D24). A file from another device cannot run
+anything or call home by being looked at. No library that is hard to
+take out again.
+
+**Decision** (V, tests, and by eye on the emulator and Windows,
+2026-12-26: photos lying on their side, GIF, AVIF, a damaged photo, a
+log of 527 KB, Markdown. U: a real phone, HEIC).
+- `App::read_file(folder, path, limit)` reads the start of a file on the
+  folder's own thread. It takes only a path the index has, so not a file
+  outside the folder nor one of Syncmax's own.
+- Photos: Flutter's own decoders and `InteractiveViewer`. The longer side
+  is kept to 3072 pixels on a phone and 4096 on a PC, since three photos
+  are in memory at once. What Flutter cannot decode (HEIC on Windows),
+  or is over 100 MB, comes from the OS as a 2048 pixel thumbnail. An
+  AVIF did on Windows (V, 2026-12-26).
+- Swiping goes through the photos of the list in its order, and loads
+  more of the list on the way.
+- Text: the first 256 KB, in UTF-8, UTF-16 or else Latin-1. A file with a
+  zero byte is not text.
+- Markdown: the Dart team's `markdown` package parses it (BSD license, V, its
+  LICENSE file); `app/lib/src/ui/markdown_view.dart` draws it in
+  the app's own styles. Pictures show as their description, since loading
+  one from the web tells its server that the note was opened. Only `http`
+  and `https` links open: a `file:` link could start a program.
+- Every other kind opens in its own app, as before; so do SVG, HTML and
+  CSV. "Open in another app" is in each file's menu and in the viewer, and
+  Share on a phone.
+- On a PC, a click on a script such as a `.bat` handed it to Windows,
+  which runs it. Now it shows the text.
+
+**Rejected**: a Markdown widget package (A: they take their look from
+`flutter/material`, and the app uses `material_ui`); editing text (Syncmax
+is not an editor; the file's own app is one tap away).
+
+**Would change if**: PDF and video come in, which need a library each
+(tech-decision first, PENDING).
+
+---
+
 ## 2026-12-26 D39. Thumbnails, order and search in the files list
 
 The user asked for previews and a better view of files (2026-12-25).

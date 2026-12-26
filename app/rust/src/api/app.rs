@@ -99,6 +99,12 @@ pub struct AppSettings {
     pub files_grid: bool,
 }
 
+/// What `read_file` read; `cut` if the file is longer.
+pub struct FileBytes {
+    pub bytes: Vec<u8>,
+    pub cut: bool,
+}
+
 /// The order of the files in a files list (D39).
 #[derive(Clone, Copy)]
 pub enum FileSort {
@@ -694,6 +700,15 @@ impl SyncmaxApp {
         Ok(FileListing {
             items: p.items.into_iter().map(file_info).collect(),
             next: p.next,
+        })
+    }
+
+    /// The first `limit` bytes of a file, to show it in the app (D40).
+    pub fn read_file(&self, folder_id: String, path: String, limit: u32) -> Result<FileBytes> {
+        let f = self.0.read_file(&folder_id, &path, limit.into())?;
+        Ok(FileBytes {
+            bytes: f.bytes,
+            cut: f.cut,
         })
     }
 

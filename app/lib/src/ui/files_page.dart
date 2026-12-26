@@ -11,16 +11,18 @@ import 'line_icon.dart';
 import 'parts.dart';
 import 'theme.dart';
 import 'thumbs.dart';
+import 'viewer.dart';
 
 /// How many items one call asks Rust for. A folder may hold a million
 /// files, so the list loads a page at a time as it scrolls (D24).
 const filesPageSize = 200;
 
 /// One directory of a synced folder as the index knows it: subfolders
-/// first, then files. A file opens in its default app; its menu shows it
-/// in Explorer (or the Files app) or opens its history. A subfolder opens
-/// as a new page, so Back goes up a level. A search lists the matching
-/// files at any depth below, in the same order and look (D39).
+/// first, then files. Photos and text open here (D40), the rest in their
+/// default app; a file's menu shows it in Explorer (or the Files app) or
+/// opens its history. A subfolder opens as a new page, so Back goes up a
+/// level. A search lists the matching files at any depth below, in the
+/// same order and look (D39).
 ///
 /// Add files copies picked files into the directory shown (D34). Still
 /// not a file manager: no rename, move or delete here (D24). Download on
@@ -52,6 +54,9 @@ class _FilesPageState extends State<FilesPage> {
   bool started = false;
   bool loading = false;
   String? error;
+
+  /// The page being fetched.
+  Future<void>? _fetching;
 
   /// What the search field holds, and what the list was asked for.
   String typed = '';
@@ -88,8 +93,13 @@ class _FilesPageState extends State<FilesPage> {
     _reload();
   }
 
+  /// The next page. Asked again meanwhile, it is still the same one.
   Future<void> _more() async {
-    if (loading || done) return;
+    if (loading) return _fetching;
+    if (!done) await (_fetching = _fetch());
+  }
+
+  Future<void> _fetch() async {
     final list = _list;
     final first = !started;
     setState(() => loading = true);
@@ -177,9 +187,50 @@ class _FilesPageState extends State<FilesPage> {
         ),
       );
     } else {
-      _os(() => widget.c.host.open(widget.folder.location, f.path, dir: false));
+      final view = f.local ? viewOf(f.path) : null;
+      if (view == null) {
+        _os(
+          () => widget.c.host.open(widget.folder.location, f.path, dir: false),
+        );
+        return;
+      }
+      final photos = _photos(items);
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => view == FileView.photo
+              ? PhotoPage(
+                  c: widget.c,
+                  folder: widget.folder,
+                  photos: photos,
+                  start: photos.indexOf(f),
+                  more: _photosAfter(items.length),
+                )
+              : TextPage(c: widget.c, folder: widget.folder, file: f),
+        ),
+      );
     }
   }
+
+  static List<FileInfo> _photos(Iterable<FileInfo> from) => [
+    for (final f in from)
+      if (!f.isDir && f.local && viewOf(f.path) == FileView.photo) f,
+  ];
+
+  /// For swiping on past the first [seen] items: each call answers the
+  /// photos listed since the last one, and loads a page if there is
+  /// nothing new. Null after the last page, or if it cannot be read now.
+  Future<List<FileInfo>?> Function() _photosAfter(int seen) => () async {
+    if (!mounted) return null;
+    if (seen == items.length) {
+      if (done || error != null) return null;
+      await _more();
+      if (error != null) return null;
+    }
+    final got = _photos(items.skip(seen));
+    seen = items.length;
+    return got;
+  };
 
   void _act(FileInfo f, _Act act) {
     final host = widget.c.host;
@@ -187,6 +238,10 @@ class _FilesPageState extends State<FilesPage> {
     switch (act) {
       case _Act.open:
         _openItem(f);
+      case _Act.elsewhere:
+        _os(() => host.open(at, f.path, dir: false));
+      case _Act.share:
+        _os(() => host.share(at, f.path));
       case _Act.show:
         _os(() => host.showInFolder(at, f.path));
       case _Act.history:
@@ -448,7 +503,7 @@ class _FilesPageState extends State<FilesPage> {
   }
 }
 
-enum _Act { open, show, history }
+enum _Act { open, elsewhere, share, show, history }
 
 /// What a file's row or tile says when something is not as elsewhere.
 String? _notice(FileInfo f) =>
@@ -614,6 +669,18 @@ List<PopupMenuEntry<_Act>> _menuItems(FileInfo f, String manager) => [
     value: _Act.open,
     child: const Text('Open'),
   ),
+  if (f.local && viewOf(f.path) != null)
+    PopupMenuItem(
+      key: Key('elsewhere-${f.path}'),
+      value: _Act.elsewhere,
+      child: const Text('Open in another app'),
+    ),
+  if (manager != 'Explorer')
+    PopupMenuItem(
+      key: Key('share-${f.path}'),
+      value: _Act.share,
+      child: const Text('Share'),
+    ),
   PopupMenuItem(
     key: Key('show-${f.path}'),
     value: _Act.show,

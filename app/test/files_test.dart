@@ -99,9 +99,9 @@ void main() {
   ) async {
     final c = await show(tester, top);
     const loc = r'C:\Users\me\Documents';
-    await tester.tap(find.byKey(const Key('file-notes.txt')));
+    await tester.tap(find.byKey(const Key('file-old-plan.docx')));
     await tester.pump();
-    expect(osCalls(c), ['open $loc "notes.txt"']);
+    expect(osCalls(c), ['open $loc "old-plan.docx"']);
 
     await tester.tap(find.byKey(const Key('menu-notes.txt')));
     await tester.pumpAndSettle();

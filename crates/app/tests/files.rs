@@ -203,3 +203,27 @@ fn search_finds_words_in_any_case_order_and_depth() {
     assert_eq!(find("zoo", "jpg", FileSort::Name), ["zoo/Beach 2.JPG"]);
     assert_eq!(find("", "100%_", FileSort::Name), [""; 0]);
 }
+
+#[test]
+fn a_file_is_read_up_to_a_limit_and_only_if_the_folder_has_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (app, folder) = sorted_folder(tmp.path());
+    let all = app.read_file(&folder, "a.pdf", 20).unwrap();
+    assert_eq!((all.bytes, all.cut), (vec![b'x'; 20], false));
+    let some = app.read_file(&folder, "a.pdf", 19).unwrap();
+    assert_eq!((some.bytes, some.cut), (vec![b'x'; 19], true));
+    let deep = app
+        .read_file(&folder, "caf\u{e9}/BEACH \u{c9}T\u{c9}.jpg", u64::MAX)
+        .unwrap();
+    assert_eq!((deep.bytes.len(), deep.cut), (7, false));
+
+    std::fs::write(tmp.path().join("outside.txt"), "secret").unwrap();
+    std::fs::write(tmp.path().join("docs/.syncmax/own.txt"), "own").unwrap();
+    for bad in ["../outside.txt", ".syncmax/own.txt", "nope.txt", "zoo", ""] {
+        let e = app.read_file(&folder, bad, 100).unwrap_err();
+        assert!(e.to_string().contains("no longer"), "{bad}: {e}");
+    }
+    // Gone from the disk, not yet from the index.
+    std::fs::remove_file(tmp.path().join("docs/a.pdf")).unwrap();
+    assert!(app.read_file(&folder, "a.pdf", 20).is_err());
+}

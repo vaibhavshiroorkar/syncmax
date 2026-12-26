@@ -32,7 +32,7 @@ use syncmax_daemon::daemon::{FolderCalls, FolderGates, PairInbox};
 use syncmax_daemon::rules::Conditions;
 
 pub use device::{AppSettings, Theme};
-pub use files::{FileItem, FilePage, FileQuery, FileSort, MAX_PAGE};
+pub use files::{FileBytes, FileItem, FilePage, FileQuery, FileSort, MAX_PAGE};
 pub use history::{ConflictView, SideView, VersionView};
 pub use logfile::log_to_file;
 pub use notices::{Notice, NoticeKind};

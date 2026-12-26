@@ -173,6 +173,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<void> pushMine({required String folderId});
 
+  /// The first `limit` bytes of a file, to show it in the app (D40).
+  Future<FileBytes> readFile({
+    required String folderId,
+    required String path,
+    required int limit,
+  });
+
   Future<void> removeFolder({required String folderId});
 
   /// Change this device's name (G1). Paired devices keep the name they
@@ -439,6 +446,25 @@ class DeviceInfo {
           name == other.name &&
           listens == other.listens &&
           port == other.port;
+}
+
+/// What `read_file` read; `cut` if the file is longer.
+class FileBytes {
+  final Uint8List bytes;
+  final bool cut;
+
+  const FileBytes({required this.bytes, required this.cut});
+
+  @override
+  int get hashCode => bytes.hashCode ^ cut.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FileBytes &&
+          runtimeType == other.runtimeType &&
+          bytes == other.bytes &&
+          cut == other.cut;
 }
 
 /// A file or subdirectory in a folder's files list (D24).

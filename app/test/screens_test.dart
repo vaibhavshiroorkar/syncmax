@@ -5,6 +5,7 @@
 // dev machine only; writes app/build/screens/*.png):
 //   flutter test --update-goldens --dart-define=SHOTS=true test/screens_test.dart
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -16,6 +17,7 @@ import 'package:syncmax/src/ui/approval_page.dart';
 import 'package:syncmax/src/ui/conflicts_page.dart';
 import 'package:syncmax/src/ui/diagnostics_page.dart';
 import 'package:syncmax/src/ui/files_page.dart';
+import 'package:syncmax/src/ui/viewer.dart';
 import 'package:syncmax/src/ui/history_page.dart';
 import 'package:syncmax/src/ui/home_page.dart';
 import 'package:syncmax/src/ui/pair_join_page.dart';
@@ -87,6 +89,48 @@ typedef Screen = Widget Function(AppController c, bool phone);
 /// opens the system picker.
 const _pcOnly = {'pair', 'add-folder'};
 
+Widget _textPage(AppController c, String path, String text) {
+  (c.app as FakeApp).contents = {path: utf8.encode(text)};
+  return TextPage(
+    c: c,
+    folder: c.folders.first,
+    file: fileItem(path, size: text.length),
+  );
+}
+
+const _notes =
+    'Call the bank on Monday.\n\nMilk, bread, two lemons and a very long '
+    'line that has to wrap on a phone.\n';
+
+const _trip = '''
+# Trip to the coast
+
+Leave **early**, take the _slow_ road. See [the map](https://example.org).
+
+## Packing
+
+- Towels
+  - the big ones
+- [x] Sunscreen
+- [ ] Book
+
+1. Pick up Sam
+2. Fuel
+
+| Day | Plan |
+|---|---|
+| Friday | Drive |
+| Saturday | Swim |
+
+> Bring the tent, says Ann.
+
+```
+wake --at 05:30
+```
+
+![the beach](beach.jpg)
+''';
+
 /// Screens that need the fake to hold history, conflicts or files.
 const _withData = {'history', 'conflicts', 'files', 'files-sub', 'files-tiles'};
 
@@ -107,6 +151,9 @@ final screens = <String, Screen>{
   'approval': (c, phone) =>
       ApprovalPage(c: _withHeld(c), folder: c.folders.first),
   'files': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  // A file in the app (D40).
+  'viewer-markdown': (c, phone) => _textPage(c, 'trip.md', _trip),
+  'viewer-text': (c, phone) => _textPage(c, 'notes.txt', _notes),
   // As tiles (D39).
   'files-tiles': (c, phone) => FilesPage(
     c: c..settings = c.settings.copyWith(filesGrid: true),

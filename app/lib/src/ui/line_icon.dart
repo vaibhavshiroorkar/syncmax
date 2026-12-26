@@ -18,6 +18,8 @@ abstract final class LinePaths {
   static const phone =
       'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10.5 18h3'; // Readmax "screen"
   static const plus = 'M12 5v14M5 12h14'; // Readmax
+  static const box = 'M5 5h14v14H5z';
+  static const boxChecked = 'M5 5h14v14H5zM8 12l3 3 5-6';
   static const chevronDown = 'M6 9.5l6 6 6-6';
   static const folderPlus = 'M3 6.5h6l2 2h10v10.5H3zM12 11v6M9 14h6';
   static const done =
@@ -57,6 +59,9 @@ abstract final class LinePaths {
       'M13.5 13.5H20V20h-6.5z';
   static const rows =
       'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01';
+
+  /// A box with an arrow going up out of it.
+  static const share = 'M12 15V4M8 8l4-4 4 4M7 11H5v9h14v-9h-2';
   static const close = 'M6 6l12 12M18 6 6 18'; // Readmax
   /// [refresh] turned back, with clock hands: past versions.
   static const history =

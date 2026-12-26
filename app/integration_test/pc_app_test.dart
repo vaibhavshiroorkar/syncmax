@@ -47,6 +47,8 @@ class FakeHost implements Host {
   @override
   Future<void> open(String location, String path, {required bool dir}) async {}
   @override
+  Future<void> share(String location, String path) async {}
+  @override
   Future<void> showInFolder(String location, String path) async {}
   @override
   Future<Uint8List?> thumbnail(

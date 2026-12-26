@@ -2,6 +2,8 @@
 //! that match a search, a page at a time, for the app's files list (D24,
 //! D39). Reading only: nothing here changes a file.
 
+use std::io::Read;
+
 use serde::{Deserialize, Serialize};
 use syncmax_daemon::engine::Engine;
 use syncmax_daemon::folder::FolderFs;
@@ -151,6 +153,40 @@ impl App {
             folder,
             Box::new(move |e| page(e, &dir, sort, &words, cursor, limit)),
         )
+    }
+}
+
+/// What [`App::read_file`] read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileBytes {
+    pub bytes: Vec<u8>,
+    /// There is more of the file than `bytes`.
+    pub cut: bool,
+}
+
+impl App {
+    /// The first `limit` bytes of a file in folder `folder`, as it is on
+    /// disk now, to show it in the app (D40). Only a file the index knows,
+    /// so never one of Syncmax's own.
+    pub fn read_file(&self, folder: &str, path: &str, limit: u64) -> Result<FileBytes> {
+        let path = path.to_string();
+        let found = self.with_engine(
+            folder,
+            Box::new(move |e| {
+                if e.index().get_file(&path)?.is_none_or(|r| r.entry.deleted) {
+                    return Ok(None);
+                }
+                let mut bytes = Vec::new();
+                let file = e.fs().open_read(&path)?;
+                file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+                let cut = bytes.len() as u64 > limit;
+                if cut {
+                    bytes.pop();
+                }
+                Ok(Some(FileBytes { bytes, cut }))
+            }),
+        )?;
+        found.ok_or_else(|| Error::State("this file is no longer in the folder".into()))
     }
 }
 

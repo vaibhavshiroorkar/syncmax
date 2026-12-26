@@ -233,6 +233,14 @@ sibling file):
   kind at 32 px over the extension. New icons for this, drawn in
   Readmax's style: `video`, `music`, `document`, `archive`, `sort`,
   `grid`, `rows`.
+- A file shown in the app (D40) keeps the page color and the app bar with
+  its name and details; Share (`share` icon) and Open in another app
+  (`external`) are at the right. A photo fills the rest of the window, and all of
+  it once a tap hides the bar.
+  On a PC, round previous and next buttons sit at its sides, since a
+  mouse does not swipe. Text keeps to the 720 px column. In Markdown,
+  headings are 22, 18, 16 and 15 px at weight 600, and code sits on fill
+  with radius 12.
 - A folder's settings (D25) are a bottom sheet from the card's
   Settings button (`sliders` icon), Syncmax's first tool in a sheet.
   The sheet is a list of sections, a `titleSmall` heading each; Auto
