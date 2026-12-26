@@ -19,6 +19,10 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
    tester, a real Android phone and your OK to install a debug build on
    it. Also the first check of the camera QR scan and of a real phone's
    SAF provider.
+   Partly done 2026-12-26: the user's Android phone paired with the
+   installed 0.2.13 Windows app on Wi-Fi (V: the PC's status showed 0
+   waiting files and 0 conflicts after contact). Still U: the camera QR
+   scan (not noted how the code went over), the tester, the time taken.
 5. **M3 real-provider check**: test-only logins in a `.env` in the repo
    root (gitignored; never in chat). Copy
    `scripts/cloud-real.env.example` and fill in what you have, dropping
