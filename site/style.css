@@ -1,0 +1,702 @@
+/* The family look from docs/DESIGN.md: ink on paper, no hue in the page
+   itself. Only a user's own content has color, here the photo that travels
+   between the devices. */
+:root {
+  color-scheme: light dark;
+  --page: #ffffff;
+  --raised: #ffffff;
+  --fill: #f1f1ef;
+  --ink: #121212;
+  --ink-soft: #5f6166;
+  --line: #e3e3e0;
+  --edge: #c9c9c4;
+  --on-ink: #ffffff;
+  --hover: rgb(18 18 18 / 6%);
+  --text: "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0f1012;
+    --raised: #1c1d21;
+    --fill: #202226;
+    --ink: #ececea;
+    --ink-soft: #9b9ea4;
+    --line: #2b2d32;
+    --edge: #45484f;
+    --on-ink: #121212;
+    --hover: rgb(236 236 234 / 8%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 1.5rem;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 1.0625rem/1.6 var(--text);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+h1,
+h2,
+h3,
+p,
+li,
+dd {
+  overflow-wrap: break-word;
+}
+
+a {
+  color: inherit;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.wrap {
+  width: min(70rem, 100% - 2.5rem);
+  margin-inline: auto;
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: -5rem;
+  z-index: 1;
+  padding: 0.6rem 1rem;
+  background: var(--ink);
+  color: var(--on-ink);
+}
+
+.skip:focus {
+  top: 1rem;
+}
+
+/* Header and footer, the same on both pages */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 1rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.brand img {
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px var(--edge);
+}
+
+.bar nav {
+  display: flex;
+  margin-right: -0.9rem;
+}
+
+.bar nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.9rem;
+  border-radius: 1.4rem;
+  text-decoration: none;
+}
+
+.bar nav a:hover {
+  background: var(--hover);
+}
+
+.bar nav a[aria-current] {
+  font-weight: 600;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.75rem;
+  margin-top: 5rem;
+  padding-block: 1.5rem 2.5rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.foot a {
+  padding-block: 0.4rem;
+}
+
+.foot span {
+  padding-block: 0.4rem;
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.6rem 1.4rem;
+  border: 1px solid var(--ink);
+  border-radius: 1.5rem;
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.button:active {
+  transform: scale(0.97);
+}
+
+.button:hover {
+  text-decoration: underline;
+}
+
+.button:focus-visible {
+  border-radius: 1.5rem;
+}
+
+/* Home: the opening */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+  gap: 1.5rem 4rem;
+  align-items: start;
+  padding-top: clamp(1.5rem, 4vw, 3rem);
+}
+
+.hero h1 {
+  font-size: clamp(2.4rem, 5.6vw, 4.25rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.lede {
+  max-width: 34em;
+  font-size: 1.125rem;
+}
+
+.get {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.4rem;
+}
+
+.stand {
+  margin-top: 1rem;
+  max-width: 36em;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.stand strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Home: the picture. The line is the S of the app icon, drawn wide. */
+
+.link {
+  margin: clamp(2rem, 4vw, 3rem) 0 0;
+}
+
+.link svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.parts {
+  position: absolute;
+}
+
+.link .narrow {
+  display: none;
+}
+
+.link figcaption {
+  max-width: 40em;
+  margin: 1.5rem auto 0;
+  color: var(--ink-soft);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.d-body {
+  fill: var(--raised);
+  stroke: var(--edge);
+  stroke-width: 2;
+}
+
+.d-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+}
+
+.d-rule {
+  stroke: var(--line);
+  stroke-width: 1.5;
+}
+
+.d-icon {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.d-tile {
+  fill: var(--fill);
+}
+
+.d-title {
+  fill: var(--ink);
+  font: 600 17px var(--text);
+}
+
+.d-name {
+  fill: var(--ink);
+  font: 400 15px var(--text);
+}
+
+.d-soft {
+  fill: var(--ink-soft);
+  font: 400 13px var(--text);
+}
+
+.d-ring {
+  fill: var(--page);
+}
+
+.sky {
+  fill: #8ecbe8;
+}
+
+.sun {
+  fill: #ffd25e;
+}
+
+.sea {
+  fill: #1f7a94;
+}
+
+.sand {
+  fill: #eec48b;
+}
+
+/* Hidden unless it moves: at rest both sides already hold the photo. */
+.fly {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fly {
+    offset-rotate: 0deg;
+    animation: fly 2.4s 0.7s cubic-bezier(0.5, 0, 0.3, 1) both;
+  }
+
+  .wide .fly {
+    offset-path: path("M930 70H620A65 65 0 0 0 620 200H740A65 65 0 0 1 740 330H430");
+  }
+
+  .narrow .fly {
+    offset-path: path("M206 50H84A36 36 0 0 0 84 122H128A36 36 0 0 1 128 194H72Q44 194 44 222V252");
+  }
+
+  .land {
+    animation: land 0.4s 2.9s both;
+  }
+}
+
+@keyframes fly {
+  0% {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  10%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Home: what it does. Each row shows the words and the matching bit of the app. */
+
+.why {
+  margin-top: clamp(4rem, 9vw, 6.5rem);
+}
+
+.why > h2,
+.state h2 {
+  font-size: clamp(1.7rem, 3.4vw, 2.35rem);
+  line-height: 1.15;
+}
+
+.why article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.25rem 4rem;
+  align-items: center;
+  padding-block: 2.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.why article:last-child {
+  border-bottom: 0;
+}
+
+.why h3 {
+  font-size: 1.3rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.why article p {
+  margin-top: 0.5rem;
+  max-width: 32em;
+}
+
+/* Bits of the app, copied from its real screens and wording */
+
+.app {
+  padding: 1rem 1.1rem;
+  border-radius: 18px;
+  background: var(--fill);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.app b {
+  display: block;
+  font-weight: 600;
+}
+
+.app small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+}
+
+.app-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.app-row > div {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.app-row + .app-row {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.app-pill {
+  flex: none;
+  padding: 0.4rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.25rem;
+  background: var(--raised);
+  font-weight: 500;
+}
+
+/* Home: how far along it is, and what to download */
+
+.state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2rem 4rem;
+  margin-top: clamp(2.5rem, 6vw, 4rem);
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border-radius: 28px;
+  background: var(--fill);
+}
+
+.state > * {
+  min-width: 0;
+}
+
+.state h2 + p {
+  margin-top: 0.9rem;
+}
+
+.state h3 {
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+}
+
+.state ul {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
+  padding-left: 1.2rem;
+}
+
+.state h3:not(:first-child) {
+  margin-top: 1.75rem;
+}
+
+.files {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1.75rem 4rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--edge);
+}
+
+.files p {
+  margin-block: 0.4rem 1rem;
+}
+
+/* Help */
+
+.help {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 42rem);
+  gap: 2.5rem 5rem;
+  padding-top: clamp(1.5rem, 4vw, 3rem);
+}
+
+.help > header {
+  grid-column: 2;
+}
+
+.help h1 {
+  font-size: clamp(2.1rem, 4.6vw, 3rem);
+  line-height: 1.1;
+}
+
+.help > header p {
+  margin-top: 0.75rem;
+}
+
+.toc {
+  grid-row: 1 / span 2;
+  align-self: start;
+  position: sticky;
+  top: 1.5rem;
+  max-height: calc(100vh - 3rem);
+  overflow-y: auto;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.toc h2 {
+  font: 600 1rem/1.4 var(--text);
+  letter-spacing: 0;
+}
+
+.toc ul {
+  margin-top: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.toc a {
+  display: block;
+  padding-block: 0.36rem;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+.toc a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.answers {
+  grid-column: 2;
+}
+
+.answers section + section {
+  margin-top: 3.25rem;
+}
+
+.answers h2 {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.answers h3 {
+  margin-top: 1.5rem;
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+}
+
+.answers p,
+.answers ul,
+.answers ol {
+  margin-top: 0.7rem;
+}
+
+.answers h3 + * {
+  margin-top: 0.3rem;
+}
+
+.answers ul,
+.answers ol {
+  padding-left: 1.4rem;
+}
+
+.answers li + li {
+  margin-top: 0.4rem;
+}
+
+.answers dl {
+  margin: 0.9rem 0 0;
+}
+
+.answers dt {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+
+.answers dd {
+  margin: 0.2rem 0 0.9rem;
+}
+
+.answers b {
+  font-weight: 600;
+}
+
+.answers code {
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--fill);
+  font: 0.9em/1.4 ui-monospace, Consolas, "Roboto Mono", monospace;
+  overflow-wrap: anywhere;
+}
+
+.mind {
+  padding: 0.9rem 1.1rem;
+  border-radius: 12px;
+  background: var(--fill);
+}
+
+@media (max-width: 56rem) {
+  .hero,
+  .why article,
+  .state,
+  .files {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .link .wide {
+    display: none;
+  }
+
+  .link .narrow {
+    display: block;
+    max-width: 27rem;
+    margin-inline: auto;
+  }
+
+  .link figcaption {
+    text-align: left;
+    margin-inline: 0;
+  }
+
+  .help {
+    grid-template-columns: minmax(0, 42rem);
+    gap: 2rem;
+  }
+
+  .help > header,
+  .answers {
+    grid-column: 1;
+  }
+
+  .toc {
+    grid-row: auto;
+    position: static;
+    max-height: none;
+    padding: 1rem 1.2rem;
+    border-radius: 18px;
+    background: var(--fill);
+  }
+
+  .toc a {
+    padding-block: 0.55rem;
+    color: var(--ink);
+  }
+}
+
+@media (max-width: 30rem) {
+  .get .button,
+  .files .button {
+    width: 100%;
+  }
+
+  .state {
+    margin-inline: -0.5rem;
+    border-radius: 22px;
+  }
+}

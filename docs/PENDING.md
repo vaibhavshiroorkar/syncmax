@@ -515,6 +515,19 @@ Follow-ups found in M4 (suggestions, not started):
   is open; a SAF content observer could cut that (U: whether
   externalstorage notifies on tree changes).
 
+## Website (built 2026-12-28, not online)
+
+Plan and the steps to publish: [plans/website.md](plans/website.md).
+
+- [x] 1. Home page and help guide in `site/`.
+- [ ] 2. The user looks at the pictures and says yes.
+- [ ] 3. The user does the hosting steps in the plan.
+- [ ] 4. Then: link the site from README and the repo's About box.
+
+Follow-up (suggestion): attach the APK to each release under a fixed name
+too, as the Windows zip has (D42). The Android button could then download
+it at once. Today it opens the latest release's page.
+
 ## Releases (suggestions, not started)
 
 - A real Android signing key. v0.2.0 is signed with this PC's debug key,

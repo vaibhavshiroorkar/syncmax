@@ -1,0 +1,101 @@
+# Website
+
+The home page and help guide for `https://syncmax.shiroorkar.com/`. The
+files are in [site/](../../site/). Nothing is online yet.
+
+Labels: V = verified, A = assumed, U = unknown.
+
+## What is there
+
+| File | What it is |
+|---|---|
+| `site/index.html` | Home page: what Syncmax does, downloads, how far along it is |
+| `site/help/index.html` | Help guide, one page |
+| `site/style.css` | Both pages, light and dark, from [DESIGN.md](../DESIGN.md) |
+| `site/icon.svg` | A copy of `app/icon/icon.svg` |
+
+There is no script and no build step. A content security policy in each page
+blocks outside requests.
+
+See it on this PC, then open `http://127.0.0.1:48217/`:
+
+```powershell
+python -m http.server 48217 --bind 127.0.0.1 --directory site
+```
+
+## Keep these true
+
+The pages make claims that code changes can break. Change the page in the
+same commit as the code.
+
+| Claim on the page | Where it comes from (V, read 2026-12-28 at 0.2.14) |
+|---|---|
+| No relay; devices must be on the same network | `RelayMode::Disabled` in `crates/net/src/lib.rs` |
+| Devices keep the PC's address from pairing | `addr` of `PeerConf` in `crates/daemon/src/config.rs`; `dial_loop` in `crates/daemon/src/daemon.rs` |
+| A phone does not take connections | `pair_show` in `crates/app/src/pair.rs` |
+| A code works once, for five minutes | `answer` in `crates/daemon/src/pairing.rs`; `pairWaitSecs` in `app/lib/src/ui/pair_show_page.dart` |
+| Old versions are kept only where a change came in | `add_history` is called in `apply.rs`, `resolve.rs` and `direction.rs` of `crates/engine/src/`, never in `scan.rs` |
+| When a big change is held back | `guard_blocks` in `crates/engine/src/apply.rs` |
+| Keys are ordinary files | [SECURITY.md](../SECURITY.md), rows 7 and 17 |
+| No way to cut off a lost device from another one | D30: removal does not revoke a device |
+| What was tested on real phones | [PENDING.md](../PENDING.md), "Waiting on the user" |
+
+Not tried by hand (A, from the code): the "You lost the device" steps, and
+that Windows Firewall asks on the first start.
+
+## Where to host it
+
+**Recommendation: GitHub Pages from this repo.**
+
+| Option | For | Against |
+|---|---|---|
+| GitHub Pages | Free for public repos (V, GitHub's docs, 2026-12-28); same as Readmax; no new account or token | Soft limit of 100 GB a month |
+| Cloudflare Pages | Same as Notemax; the domain is there already | Needs a project, and a token or access to the repo |
+| Netlify | Simple uploads | A new account |
+
+The limit is far away: the whole site is about 40 KB, and downloads come
+from GitHub releases, not from Pages. Past the limit GitHub may write an
+email or slow the site down. It does not charge.
+
+## Does a push publish anything?
+
+No (V, 2026-12-28). Pages is off for this repo (the API answers 404).
+`site.yml` and `ios-spike.yml` start only by hand (`workflow_dispatch`).
+
+## Steps for the user
+
+Do these after the pages are on `main`. Button names are from GitHub's docs
+and Readmax's setup; Cloudflare's are assumed.
+
+1. **Turn Pages on.** Open
+   `https://github.com/vaibhavshiroorkar/syncmax/settings/pages`. Under
+   "Build and deployment", set Source to **GitHub Actions**.
+2. **Name the domain.** On the same page, under "Custom domain", type
+   `syncmax.shiroorkar.com` and choose Save. Do this before step 3, so
+   nobody else can claim the name. A DNS warning is normal for now.
+3. **Add one DNS record.** In Cloudflare: `shiroorkar.com`, DNS, Records,
+   Add record.
+   - Type: `CNAME`
+   - Name: `syncmax`
+   - Target: `vaibhavshiroorkar.github.io`
+   - Proxy status: **DNS only** (gray cloud), so GitHub can make the
+     certificate.
+4. **Publish.** Open
+   `https://github.com/vaibhavshiroorkar/syncmax/actions/workflows/site.yml`,
+   choose **Run workflow**, then the green button.
+5. **Turn on HTTPS.** Back on the Pages settings, tick **Enforce HTTPS**
+   once GitHub allows it. The certificate can take up to a day (A).
+
+Later changes to `site/` go online only when step 4 is repeated.
+
+To take the site down: Pages settings, Unpublish site, then delete the DNS
+record.
+
+### The wildcard record
+
+`shiroorkar.com` has a wildcard record: every unused name, such as
+`zzqq-none.shiroorkar.com`, goes to `pixie.porkbun.com`, a Porkbun page (V,
+nslookup, 2026-12-28). So `syncmax.shiroorkar.com` opens that page today.
+Step 3 wins over the wildcard, so it is not in the way. GitHub's docs still
+advise against wildcard records. If nothing needs it, delete the record
+named `*` in Cloudflare.

@@ -199,6 +199,7 @@ syncmax/
     storage/         spike (c): OpenDAL packs and logs on WebDAV, S3 and more
     frb_hello/       spike (d): Flutter app calling Rust on Windows and Android
     ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
+  site/              the website: home page and help guide (plans/website.md)
   scripts/ci_local.sh  every local check; the pre-push hook runs it
   scripts/build_apk.sh  the release APK, without this PC's folders in it
   scripts/build_windows.sh  the same for the Windows zip
@@ -207,6 +208,7 @@ syncmax/
   scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
   .githooks/         git hooks (enable once per clone, see "Run and test")
   .github/workflows/ ios-spike.yml, manual, on a macOS runner
+                     site.yml, manual, publishes site/
 ```
 
 Each spike's README says how to run and test it.
@@ -277,7 +279,7 @@ script once enabled with `git config core.hooksPath .githooks`:
 bash scripts/ci_local.sh
 ```
 
-The one GitHub workflow, `ios-spike`, is manual because macOS minutes
+The `ios-spike` workflow is manual because macOS minutes
 counted 10x against the free allowance while the repo was private. The repo
 is public since 2026-12-17, and GitHub's standard runners are free for
 public repos (A: GitHub's billing docs; check the job's billing before

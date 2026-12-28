@@ -4,6 +4,10 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+- A website in `site/`: a home page and a help guide, plain HTML and CSS
+  with no scripts and no outside requests. Not online yet: see
+  [plans/website.md](plans/website.md).
+
 ## 0.2.17 (2026-12-28)
 
 - Delete everywhere, in a file's or folder's menu on the Files page. It

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+    <title>Syncmax: the same folder on your phone and your PC</title>
+    <meta name="description" content="Syncmax keeps a folder the same on your Windows PC and your Android phone. Files go straight between your devices, with no account and no company server.">
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0f1012" media="(prefers-color-scheme: dark)">
+    <link rel="canonical" href="https://syncmax.shiroorkar.com/">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the main text</a>
+
+    <header class="bar wrap">
+      <a class="brand" href="./" aria-current="page"><img src="icon.svg" alt="" width="32" height="32">Syncmax</a>
+      <nav aria-label="Site">
+        <a href="help/">Help</a>
+        <a href="https://github.com/vaibhavshiroorkar/syncmax">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main" class="wrap">
+      <div class="hero">
+        <h1>The same folder on your phone and your PC.</h1>
+        <div>
+          <p class="lede">Change a file on one, and Syncmax changes it on the other. Files go straight between your devices over your own network. There is no account, and no company server holds your files.</p>
+          <div class="get">
+            <a class="button" href="https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-windows-x64.zip">Download for Windows</a>
+            <a class="button" href="https://github.com/vaibhavshiroorkar/syncmax/releases/latest">Download for Android</a>
+          </div>
+          <p class="stand"><strong>Still in development.</strong> Keep a backup somewhere else: do not let Syncmax hold your only copy. <a href="#state">What is tested so far</a></p>
+        </div>
+      </div>
+
+      <!-- Shared by both pictures below: a wide one, and one for phones. -->
+      <svg class="parts" width="0" height="0" aria-hidden="true">
+        <defs>
+          <symbol id="photo" viewBox="0 0 40 40">
+            <rect class="sky" width="40" height="40" rx="9"/>
+            <circle class="sun" cx="28" cy="12" r="5"/>
+            <path class="sea" d="M0 21H40V31H0z"/>
+            <path class="sand" d="M0 30Q12 24 24 29T40 28V31A9 9 0 0 1 31 40H9A9 9 0 0 1 0 31z"/>
+          </symbol>
+          <symbol id="page" viewBox="0 0 40 40">
+            <rect class="d-tile" width="40" height="40" rx="9"/>
+            <path class="d-icon" d="M14 10H22L27 15V30H14zM22 10V15H27"/>
+          </symbol>
+          <symbol id="done" viewBox="0 0 24 24">
+            <circle class="d-icon" cx="12" cy="12" r="9"/>
+            <path class="d-icon" d="M8 12.2L10.8 15L16 9.6"/>
+          </symbol>
+        </defs>
+      </svg>
+
+      <figure class="link">
+        <svg class="wide" viewBox="0 0 1120 400" role="img" aria-label="A PC and a phone show the same folder, Holiday, with the same three files. One line joins them directly, with nothing in between.">
+          <path class="d-line" stroke-width="20" d="M930 70H620A65 65 0 0 0 620 200H740A65 65 0 0 1 740 330H430"/>
+
+          <!-- The PC -->
+          <rect class="d-body" x="1" y="70" width="440" height="318" rx="18"/>
+          <text class="d-title" x="28" y="106">Holiday</text>
+          <text class="d-soft" x="28" y="126">On your PC</text>
+          <path class="d-rule" d="M2 146H440"/>
+          <g class="land">
+            <use href="#photo" x="28" y="162" width="40" height="40"/>
+            <text class="d-name" x="84" y="187">beach.jpg</text>
+          </g>
+          <use href="#page" x="28" y="216" width="40" height="40"/>
+          <text class="d-name" x="84" y="241">tickets.pdf</text>
+          <use href="#page" x="28" y="270" width="40" height="40"/>
+          <text class="d-name" x="84" y="295">packing list.txt</text>
+          <path class="d-rule" d="M2 330H440"/>
+          <g class="land">
+            <use href="#done" x="28" y="347" width="24" height="24"/>
+            <text class="d-name" x="62" y="364">Up to date</text>
+          </g>
+
+          <!-- The phone -->
+          <rect class="d-body" x="908" y="1" width="211" height="398" rx="32"/>
+          <text class="d-title" x="932" y="58">Holiday</text>
+          <text class="d-soft" x="932" y="78">On your phone</text>
+          <path class="d-rule" d="M909 98H1118"/>
+          <use href="#photo" x="932" y="114" width="40" height="40"/>
+          <text class="d-name" x="984" y="139">beach.jpg</text>
+          <use href="#page" x="932" y="168" width="40" height="40"/>
+          <text class="d-name" x="984" y="193">tickets.pdf</text>
+          <use href="#page" x="932" y="222" width="40" height="40"/>
+          <text class="d-name" x="984" y="247">packing list.txt</text>
+          <path class="d-rule" d="M909 330H1118"/>
+          <use href="#done" x="932" y="347" width="24" height="24"/>
+          <text class="d-name" x="966" y="364">Up to date</text>
+
+          <g class="fly">
+            <rect class="d-ring" x="-27" y="-27" width="54" height="54" rx="14"/>
+            <use href="#photo" x="-22" y="-22" width="44" height="44"/>
+          </g>
+        </svg>
+
+        <svg class="narrow" viewBox="0 0 350 500" role="img" aria-label="A phone and a PC show the same folder, Holiday, with the same three files. One line joins them directly, with nothing in between.">
+          <path class="d-line" stroke-width="15" d="M206 50H84A36 36 0 0 0 84 122H128A36 36 0 0 1 128 194H72Q44 194 44 222V252"/>
+
+          <!-- The phone -->
+          <rect class="d-body" x="188" y="1" width="161" height="232" rx="26"/>
+          <text class="d-title" x="204" y="38">Holiday</text>
+          <text class="d-soft" x="204" y="56">On your phone</text>
+          <path class="d-rule" d="M189 70H348"/>
+          <use href="#photo" x="204" y="82" width="28" height="28"/>
+          <text class="d-soft" x="241" y="101">beach.jpg</text>
+          <use href="#page" x="204" y="118" width="28" height="28"/>
+          <text class="d-soft" x="241" y="137">tickets.pdf</text>
+          <use href="#page" x="204" y="154" width="28" height="28"/>
+          <text class="d-soft" x="241" y="173">packing list.txt</text>
+          <path class="d-rule" d="M189 193H348"/>
+          <use href="#done" x="204" y="202" width="20" height="20"/>
+          <text class="d-soft" x="233" y="217">Up to date</text>
+
+          <!-- The PC -->
+          <rect class="d-body" x="1" y="256" width="348" height="243" rx="18"/>
+          <text class="d-title" x="20" y="290">Holiday</text>
+          <text class="d-soft" x="20" y="309">On your PC</text>
+          <path class="d-rule" d="M2 324H348"/>
+          <g class="land">
+            <use href="#photo" x="20" y="336" width="28" height="28"/>
+            <text class="d-name" x="60" y="355">beach.jpg</text>
+          </g>
+          <use href="#page" x="20" y="372" width="28" height="28"/>
+          <text class="d-name" x="60" y="391">tickets.pdf</text>
+          <use href="#page" x="20" y="408" width="28" height="28"/>
+          <text class="d-name" x="60" y="427">packing list.txt</text>
+          <path class="d-rule" d="M2 449H348"/>
+          <g class="land">
+            <use href="#done" x="20" y="462" width="20" height="20"/>
+            <text class="d-name" x="49" y="478">Up to date</text>
+          </g>
+
+          <g class="fly">
+            <rect class="d-ring" x="-20" y="-20" width="40" height="40" rx="11"/>
+            <use href="#photo" x="-16" y="-16" width="32" height="32"/>
+          </g>
+        </svg>
+        <figcaption>The line is your own network. When both devices are on it, files cross. When one is away, changes wait until it is back.</figcaption>
+      </figure>
+
+      <section class="why" aria-labelledby="why">
+        <h2 id="why">What you get</h2>
+
+        <article>
+          <div>
+            <h3>Nobody in the middle</h3>
+            <p>Your devices connect to each other over an encrypted link. This version uses no relay, so your files never pass through someone else's computer. The price is that both devices must be on the same network to sync.</p>
+          </div>
+          <div class="app" aria-hidden="true">
+            <small>Shared with</small>
+            <b>My phone</b>
+            Connected, up to date
+          </div>
+        </article>
+
+        <article>
+          <div>
+            <h3>An older version to go back to</h3>
+            <p>When a change from another device replaces or deletes a file, this device keeps the old version for 30 days. You can pick a longer or shorter time.</p>
+          </div>
+          <div class="app" aria-hidden="true">
+            <div class="app-row">
+              <div>Replaced yesterday 10:30<small>12 KB, from My phone</small></div>
+              <span class="app-pill">Restore</span>
+            </div>
+            <div class="app-row">
+              <div>Deleted 10 Dec 10:30<small>3.2 MB, from My phone</small></div>
+              <span class="app-pill">Restore</span>
+            </div>
+          </div>
+        </article>
+
+        <article>
+          <div>
+            <h3>Two edits, both kept</h3>
+            <p>If you change the same file on both devices before they sync, Syncmax keeps both versions and asks which one you want.</p>
+          </div>
+          <div class="app" aria-hidden="true">
+            <div class="app-row">
+              <div><b>From My PC</b><small>Changed today 09:30</small></div>
+              <span class="app-pill">Keep this</span>
+            </div>
+            <div class="app-row">
+              <div><b>From My phone</b><small>Changed today 09:42</small></div>
+              <span class="app-pill">Keep this</span>
+            </div>
+          </div>
+        </article>
+
+        <article>
+          <div>
+            <h3>It asks before a big change</h3>
+            <p>If another device would delete or replace a large part of a folder at once, Syncmax holds it back and shows you the files first.</p>
+          </div>
+          <div class="app" aria-hidden="true">
+            <div class="app-row">
+              <div><b>Holiday</b>Waiting for approval: 60 changes</div>
+              <span class="app-pill">Review changes</span>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="state" id="state" aria-labelledby="state-title">
+        <div>
+          <h2 id="state-title">How far along it is</h2>
+          <p>Syncmax is free, open source and still being built. Try it on a folder you have a copy of.</p>
+          <h3>Tested so far</h3>
+          <ul>
+            <li>Syncing, conflicts, old versions and held-back changes, by automated tests.</li>
+            <li>The Android app, mostly on an emulator.</li>
+            <li>One real Android phone paired with a Windows PC in December 2026. Many checks on real phones are <a href="https://github.com/vaibhavshiroorkar/syncmax/blob/main/docs/PENDING.md">still open</a>.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Do not rely on it for</h3>
+          <ul>
+            <li><strong>Your only backup.</strong> A file you delete on one device goes from the others too, and old versions are removed after a time.</li>
+            <li><strong>Syncing away from home.</strong> It does not work over the internet yet.</li>
+            <li><strong>Hiding files from someone who can use your PC.</strong> Files in the folder are ordinary files, and Syncmax's keys are not locked away yet.</li>
+          </ul>
+        </div>
+        <div class="files">
+          <div>
+            <h3>Windows</h3>
+            <p>64-bit Windows 10 or 11. Unzip it, then open <strong>syncmax.exe</strong>. Windows may warn you, because the app is not signed yet. <a href="help/#windows">What to do then</a></p>
+            <a class="button" href="https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-windows-x64.zip">Download for Windows</a>
+          </div>
+          <div>
+            <h3>Android</h3>
+            <p>Android 7 or later on a 64-bit phone. The button opens the latest release on GitHub: tap the file that ends in <strong>.apk</strong>. <a href="help/#android">How to install it</a></p>
+            <a class="button" href="https://github.com/vaibhavshiroorkar/syncmax/releases/latest">Download for Android</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot wrap">
+      <a href="help/">Help</a>
+      <a href="https://github.com/vaibhavshiroorkar/syncmax">Source code</a>
+      <a href="https://github.com/vaibhavshiroorkar/syncmax/issues">Report a problem</a>
+      <span>Free, MIT license. This page has no trackers.</span>
+    </footer>
+  </body>
+</html>
