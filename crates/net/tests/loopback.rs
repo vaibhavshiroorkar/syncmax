@@ -200,3 +200,26 @@ async fn frames_cross_both_ways_and_oversize_is_refused() {
     a.close().await;
     b.close().await;
 }
+
+/// A stopped node's socket closes a little after `close()` returns, so a
+/// restart on the same port found it taken and syncing stayed off.
+#[tokio::test]
+async fn a_port_that_is_just_being_freed_can_be_bound() {
+    let old = std::net::UdpSocket::bind(LOOPBACK).unwrap();
+    let at = old.local_addr().unwrap();
+    let freed = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        drop(old);
+    });
+    let node = Node::bind(&DeviceKey::generate(), at).await.unwrap();
+    assert_eq!(addr(&node), at);
+    freed.join().unwrap();
+}
+
+#[tokio::test]
+async fn a_port_another_program_keeps_is_an_error() {
+    let other = std::net::UdpSocket::bind(LOOPBACK).unwrap();
+    let at = other.local_addr().unwrap();
+    let r = tokio::time::timeout(LIMIT, Node::bind(&DeviceKey::generate(), at)).await;
+    assert!(matches!(r.expect("gives up"), Err(Error::Bind(_))));
+}

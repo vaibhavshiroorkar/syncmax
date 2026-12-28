@@ -13,7 +13,7 @@ pub mod pair;
 
 use std::net::SocketAddr;
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use iroh::endpoint::{Connection, QuicTransportConfig, presets};
 use iroh::{Endpoint, EndpointAddr, NetReportConfig, PublicKey, RelayMode};
@@ -28,6 +28,13 @@ const MAX_OPENING: usize = 256;
 /// after this long. iroh sends a heartbeat every 5 s, so a live idle link
 /// never reaches it; iroh's own default is 30 s.
 const IDLE: Duration = Duration::from_secs(10);
+
+/// How long a taken port is tried again. A closed node's socket goes away
+/// a little after `close()` returns (iroh: once every clone is dropped),
+/// so a restart can find its own port taken: up to 75 ms on a busy PC
+/// (measured 2026-12-28).
+const REBIND_FOR: Duration = Duration::from_secs(2);
+const REBIND_EVERY: Duration = Duration::from_millis(20);
 
 /// Index exchange and chunk transfer.
 pub const SYNC_ALPN: &[u8] = b"syncmax/sync/1";
@@ -65,8 +72,32 @@ pub struct Node {
 impl Node {
     /// Bind at `addr` (port 0 picks a free port). No relays, no address
     /// lookup, no port mapping: nothing leaves the machine unless this
-    /// device dials out.
+    /// device dials out. A taken port is tried again for [`REBIND_FOR`].
     pub async fn bind(key: &DeviceKey, addr: SocketAddr) -> Result<Self> {
+        let started = Instant::now();
+        let mut waited = false;
+        loop {
+            match Self::bind_once(key, addr).await {
+                Err(Error::Bind(_)) if addr.port() != 0 && started.elapsed() < REBIND_FOR => {
+                    waited = true;
+                    tokio::time::sleep(REBIND_EVERY).await;
+                }
+                Ok(node) => {
+                    if waited {
+                        syncmax_types::log!(
+                            "the port was still in use; it is free now",
+                            "{addr} after {:?}",
+                            started.elapsed()
+                        );
+                    }
+                    return Ok(node);
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    async fn bind_once(key: &DeviceKey, addr: SocketAddr) -> Result<Self> {
         let ep = Endpoint::builder(presets::Minimal)
             .secret_key(key.secret().clone())
             .relay_mode(RelayMode::Disabled)

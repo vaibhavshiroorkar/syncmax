@@ -13,6 +13,9 @@ Finished work, grouped by version, newest first.
   keeps the file on your other devices. It stays listed with a cloud; tap
   it to download it again. Another device must first confirm that it has
   the file, so both need this version. V: simulator and app tests (D47).
+- Fixed: pairing could end with "Failed to bind sockets" on a busy device,
+  and syncing then stayed off until the next start. V: a test that failed
+  before the fix; 97 of 720 quick restarts hit it before.
 
 ## 0.2.16 (2026-12-28)
 
