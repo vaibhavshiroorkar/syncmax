@@ -152,7 +152,7 @@ impl App {
             .split_whitespace()
             .map(String::from)
             .collect();
-        self.with_engine(
+        self.look_engine(
             folder,
             Box::new(move |e| page(e, &dir, sort, &words, cursor, limit)),
         )

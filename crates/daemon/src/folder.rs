@@ -63,6 +63,10 @@ pub enum Ev {
     /// Run this on the folder's engine between polls: the app's history and
     /// conflict calls ([`crate::daemon::FolderCalls`]).
     Call(EngineCall),
+    /// The same for a call that only reads, such as the open files list,
+    /// which asks every second while files come in (D45): it does not
+    /// recount conflicts or write the status again.
+    Look(EngineLook),
     Stop,
 }
 
@@ -141,6 +145,9 @@ pub type FolderFs = Box<dyn Fs + Send>;
 
 /// Work for a folder's thread, run on its engine ([`Ev::Call`]).
 pub type EngineCall = Box<dyn FnOnce(&mut Engine<FolderFs>) + Send>;
+
+/// Work that only reads ([`Ev::Look`]).
+pub type EngineLook = Box<dyn FnOnce(&Engine<FolderFs>) + Send>;
 
 pub struct Spec {
     pub device: DeviceId,
@@ -331,6 +338,7 @@ impl Worker {
                 self.conflicts = None;
                 self.last_status = Instant::now() - STATUS_EVERY;
             }
+            Ev::Look(f) => f(&self.engine),
             Ev::Stop => return Ok(true),
         }
         Ok(false)

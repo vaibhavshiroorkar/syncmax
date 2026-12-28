@@ -195,6 +195,47 @@ void main() {
     expect(tester.getTopLeft(seen), place);
   });
 
+  testWidgets('a new date keeps the picture until the next one is ready', (
+    tester,
+  ) async {
+    // A phone cannot set the date of a file it received, so the next scan
+    // finds another one and the thumbnail is read again.
+    FileInfo photo(int hours) =>
+        fileItem('photo.jpg', changedAgo: Duration(hours: hours));
+    final c = await show(tester, [photo(1)], grid: true);
+    final host = c.host as FakeHost;
+    host.thumbs = {'photo.jpg': pixel};
+    Future<void> load() async {
+      for (var i = 0; i < 4; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+    }
+
+    await look(c, files: [photo(2)], state: '2');
+    await tester.pump();
+    await load();
+    await tester.pumpAndSettle();
+    final icon = find.descendant(
+      of: item('photo.jpg'),
+      matching: find.byKey(const ValueKey('waiting')),
+    );
+    expect(icon, findsNothing);
+    final asked = host.thumbsAsked.length;
+
+    await look(c, files: [photo(3)], state: '3');
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(icon, findsNothing);
+    }
+    await load();
+    await tester.pumpAndSettle();
+    expect(host.thumbsAsked.length, greaterThan(asked));
+    expect(icon, findsNothing);
+  });
+
   testWidgets('under another page it waits, then catches up', (tester) async {
     final c = await show(tester, [a]);
     final nav = tester.state<NavigatorState>(find.byType(Navigator));

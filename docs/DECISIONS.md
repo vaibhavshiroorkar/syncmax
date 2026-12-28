@@ -15,7 +15,8 @@ The user asked (2026-12-28) for no manual refresh, for a placeholder with
 a download circle for files on their way, and for it all to look smooth.
 
 **Decision** (V: `app/test/files_live_test.dart`, `crates/index/tests/list.rs`,
-`crates/app/tests/pause.rs`, and frames drawn from the real page).
+`crates/app/tests/pause.rs`, frames drawn from the real page, and a 400 MB
+file from a PC to the release APK on the emulator, 2026-12-28).
 - The app already reads each folder's status once a second. That status
   has a hash over every file, so the page lists again only when the hash
   or a count changes, or while files come in. The Reload button is gone.
@@ -28,11 +29,17 @@ a download circle for files on their way, and for it all to look smooth.
   New items ease in, removed ones ease out, tiles glide to new places.
   Lengths are those of docs/DESIGN.md; none move when the OS turns
   animations off.
+- A thumbnail stays until its newer one is ready. Android cannot set the
+  date of a received file, so the next scan finds another date and the
+  thumbnail is read again; every photo blinked once on the emulator.
 - While a page shows above the list (a photo, a menu) the list waits.
 
 **Cost**: one listing a second while files come in, on the folder's
-thread. The status there reads every file's row four times a second
-already.
+thread. It goes there as `Ev::Look`, which reads only; `Ev::Call` also
+recounts the conflicts. Speed on the emulator (V, 2026-12-28, 8 s each,
+two rounds): 489 and 533 KB/s with the page closed, 427 to 600 KB/s with
+it open. The turning ring took about 60% of a core there, where the CPU
+draws; on a phone the GPU does (A, not measured).
 
 **Would change if**: a big first sync is slower with the page open (U).
 Then list less often while many files come in.

@@ -108,6 +108,12 @@ FileInfo fileItem(
   incomingDeleted: incomingDeleted,
 );
 
+/// A picture of one pixel, as an OS thumbnail.
+final Uint8List pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
+  'PchI7wAAAABJRU5ErkJggg==',
+);
+
 /// A folder's tree as the index would list it: directory -> items,
 /// subdirectories first.
 final sampleFiles = <String, List<FileInfo>>{

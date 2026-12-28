@@ -49,6 +49,10 @@ Start at [docs/HANDBOOK.md](docs/HANDBOOK.md). Open work: [docs/PENDING.md](docs
   one, so `build_apk.sh` empties `app/build/syncmax_bridge/jniLibs/release`
   first. Keep the last line of `run_build_tool.cmd` when updating
   cargokit: without it a failed Rust build passes (0.2.8, 2026-12-25).
+- To install a release APK on the AVD by hand, add `--abi arm64-v8a`:
+  without it Android picks x86_64, which has no `libflutter.so`, and the
+  app dies on start. Flutter turns animations off with
+  `transition_animation_scale` 0, not `animator_duration_scale`.
 - `flutter build apk --debug` takes about 10 minutes from cold here
   (cargokit builds the Rust core per ABI); run it in the background.
 - `emulator-5554` (AVD Medium_Phone_API_37.0) is not ours; leave it alone.

@@ -197,11 +197,17 @@ class _FilePreviewState extends State<FilePreview> {
   /// thumbnail is ready.
   bool _arrived = false;
 
+  /// A picture of this file showed. It stays while a newer one loads: a
+  /// phone cannot set the date of a file it received, so the next scan
+  /// finds another date and the thumbnail is read again.
+  bool _pictured = false;
+
   @override
   void didUpdateWidget(FilePreview old) {
     super.didUpdateWidget(old);
     if (old.file.path != widget.file.path) {
       _arrived = false;
+      _pictured = false;
     } else if (!old.file.local && widget.file.local) {
       _arrived = true;
     }
@@ -253,8 +259,10 @@ class _FilePreviewState extends State<FilePreview> {
                   if (large && kind == FileKind.video) const _VideoMark(),
                 ],
               );
+              if (ready || frame != null) _pictured = true;
               if (ready) return picture;
-              return CrossFade(child: frame == null ? waiting : picture);
+              // `image` is the last picture until the first frame.
+              return CrossFade(child: _pictured ? picture : waiting);
             },
           );
     return ClipRRect(

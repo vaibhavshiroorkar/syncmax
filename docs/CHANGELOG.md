@@ -11,7 +11,7 @@ Finished work, grouped by version, newest first.
   tests (D45).
 - A file on its way shows as a placeholder with a ring that fills, then
   fades into the file. New, removed and moved files are animated. V:
-  tests, a real transfer between two linked apps, and drawn frames (D45).
+  tests, and a 400 MB file from a PC to the app on the emulator (D45).
 - Sharing files to Syncmax on a phone saves them at once when you have one
   folder. With more folders it still asks which one. V: tests (D44).
 - Fixed: pressing Back while shared files were being saved could close the

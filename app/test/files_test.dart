@@ -1,9 +1,6 @@
 // The files list (D24): what it shows, what it asks Rust for, and what it
 // hands to the OS, over the fake Rust side and host.
 
-import 'dart:convert';
-import 'dart:typed_data';
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,12 +49,6 @@ List<String> rustCalls(AppController c) => (c.app as FakeApp).calls;
 List<String> osCalls(AppController c) => (c.host as FakeHost).calls;
 
 FilesPage top(AppController c) => FilesPage(c: c, folder: c.folders.first);
-
-/// One white pixel.
-final Uint8List _png = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
-  'PchI7wAAAABJRU5ErkJggg==',
-);
 
 void main() {
   testWidgets('the top lists folders, then files with size, time and device', (
@@ -216,7 +207,7 @@ void main() {
         },
       );
       final host = c.host as FakeHost;
-      host.thumbs = {'beach.jpg': _png};
+      host.thumbs = {'beach.jpg': pixel};
       PaintingBinding.instance.imageCache.clear();
       host.thumbsAsked.clear();
       await tester.tap(find.byKey(const Key('files-view')));

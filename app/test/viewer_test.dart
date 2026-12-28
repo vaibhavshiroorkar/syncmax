@@ -17,11 +17,6 @@ import 'package:syncmax/src/ui/viewer.dart';
 
 import 'fakes.dart';
 
-final Uint8List _png = base64Decode(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/'
-  'PchI7wAAAABJRU5ErkJggg==',
-);
-
 Uint8List _bytes(String s) => utf8.encode(s);
 
 Future<AppController> show(
@@ -93,7 +88,7 @@ void main() {
       fileItem('d.txt'),
       fileItem('e.jpg'),
     ];
-    final pictures = {'a.jpg': _png, 'c.jpg': _png, 'e.jpg': _png};
+    final pictures = {'a.jpg': pixel, 'c.jpg': pixel, 'e.jpg': pixel};
 
     testWidgets('swiping goes through the photos only', (tester) async {
       final c = await show(tester, four, contents: pictures, phone: true);
@@ -140,7 +135,7 @@ void main() {
           for (var i = 0; i < 40; i++) fileItem('b$i.mp4'),
           fileItem('z.jpg'),
         ],
-        contents: {'a.jpg': _png, 'z.jpg': _png},
+        contents: {'a.jpg': pixel, 'z.jpg': pixel},
         pageSize: 20,
       );
       await open(tester, 'a.jpg');
@@ -165,7 +160,7 @@ void main() {
       final c = await show(
         tester,
         [for (final n in names) fileItem(n)],
-        contents: {for (final n in names) n: _png},
+        contents: {for (final n in names) n: pixel},
         pageSize: 4,
         gate: gate,
       );
@@ -283,7 +278,7 @@ void main() {
         contents: {'a.heic': _bytes('heic'), 'b.heic': _bytes('heic')},
       );
       final host = c.host as FakeHost;
-      host.thumbs = {'a.heic': _png};
+      host.thumbs = {'a.heic': pixel};
       await open(tester, 'a.heic');
       expect(host.thumbsAsked, contains('a.heic 2048'));
       expect(find.byKey(const Key('photo-error')), findsNothing);

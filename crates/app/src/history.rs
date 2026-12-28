@@ -47,7 +47,9 @@ pub struct ConflictView {
     pub current: Option<SideView>,
 }
 
-type Call<T> = Box<dyn FnOnce(&mut Engine<FolderFs>) -> syncmax_daemon::engine::Result<T> + Send>;
+type Answer<T> = syncmax_daemon::engine::Result<T>;
+type Call<T> = Box<dyn FnOnce(&mut Engine<FolderFs>) -> Answer<T> + Send>;
+type Look<T> = Box<dyn FnOnce(&Engine<FolderFs>) -> Answer<T> + Send>;
 
 impl App {
     /// The folder's kept versions, newest first.
@@ -134,10 +136,46 @@ impl App {
     /// the engine is opened here, with the daemon slot held so the daemon
     /// cannot start and open the same folder meanwhile.
     pub(crate) fn with_engine<T: Send + 'static>(&self, folder: &str, f: Call<T>) -> Result<T> {
+        self.on_folder(
+            folder,
+            f,
+            |f, e| f(e),
+            |f, reply| {
+                Ev::Call(Box::new(move |e| {
+                    let _ = reply.send(f(e));
+                }))
+            },
+        )
+    }
+
+    /// As [`App::with_engine`], for an `f` that only reads: cheap enough to
+    /// ask again every second ([`Ev::Look`]).
+    pub(crate) fn look_engine<T: Send + 'static>(&self, folder: &str, f: Look<T>) -> Result<T> {
+        self.on_folder(
+            folder,
+            f,
+            |f, e| f(e),
+            |f, reply| {
+                Ev::Look(Box::new(move |e| {
+                    let _ = reply.send(f(e));
+                }))
+            },
+        )
+    }
+
+    /// Run `f` with `here` on an engine opened here, or with `there` on the
+    /// folder's thread.
+    fn on_folder<T, F>(
+        &self,
+        folder: &str,
+        f: F,
+        here: impl FnOnce(F, &mut Engine<FolderFs>) -> Answer<T>,
+        there: impl FnOnce(F, mpsc::Sender<Answer<T>>) -> Ev,
+    ) -> Result<T> {
         let slot = self.daemon.lock().expect("daemon lock");
         if slot.is_none() {
             let mut e = syncmax_daemon::open_folder(&self.home, folder, self.opener.clone())?;
-            return Ok(f(&mut e)?);
+            return Ok(here(f, &mut e)?);
         }
         let tx = self
             .calls
@@ -149,10 +187,8 @@ impl App {
         // Not held while waiting: the UI thread reads the slot (is_running).
         drop(slot);
         let (reply, answer) = mpsc::channel();
-        tx.send(Ev::Call(Box::new(move |e| {
-            let _ = reply.send(f(e));
-        })))
-        .map_err(|_| Error::State("the folder stopped; try again".into()))?;
+        tx.send(there(f, reply))
+            .map_err(|_| Error::State("the folder stopped; try again".into()))?;
         let out = answer
             .recv()
             .map_err(|_| Error::State("the folder stopped before answering; try again".into()))?;
