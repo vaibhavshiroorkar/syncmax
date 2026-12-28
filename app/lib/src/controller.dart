@@ -328,6 +328,23 @@ class AppController extends ChangeNotifier {
     return addedText(added);
   }
 
+  /// Copy files and folders dropped on the window into [dir] of [folder]
+  /// (D46). Returns a line for the user. Throws what Rust says.
+  Future<String> addDropped(
+    FolderInfo folder,
+    String dir,
+    List<String> paths,
+  ) async {
+    final added = await app.addPaths(
+      folderId: folder.id,
+      dir: dir,
+      paths: paths,
+    );
+    await refresh();
+    if (added.isEmpty) return 'There were no files to add.';
+    return addedText(added, into: dir.isEmpty ? folder.name : baseName(dir));
+  }
+
   /// Save the files shared to Syncmax into the top of [folder] (D35).
   /// Returns a line for the user. Throws what Rust says.
   Future<String> saveShared(FolderInfo folder) async {

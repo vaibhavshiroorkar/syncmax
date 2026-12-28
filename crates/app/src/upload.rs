@@ -5,6 +5,7 @@
 
 use std::fs::File;
 use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use syncmax_daemon::engine::{Engine, Error as EngineError, Result as EngineResult};
@@ -32,6 +33,21 @@ pub struct Added {
     pub ignored: bool,
 }
 
+/// A file about to be copied in.
+struct Incoming {
+    /// Folder-relative directory, "" for the top.
+    dir: String,
+    name: String,
+    from: Origin,
+}
+
+enum Origin {
+    Open(File),
+    /// Opened when its turn comes: a dropped folder may hold more files
+    /// than a process can have open.
+    At(PathBuf),
+}
+
 /// Names tried after the picked one: `photo (2).jpg` up to this number.
 const MAX_COPY_NUMBER: u32 = 999;
 const CHUNK: usize = 1 << 20;
@@ -42,23 +58,98 @@ impl App {
     /// file is ever replaced. Refused, with nothing written, for a Receive
     /// only folder and a missing one (rule 6).
     pub fn add_files(&self, folder: &str, dir: &str, files: Vec<Source>) -> Result<Vec<Added>> {
-        let dir = dir.trim_matches('/').to_string();
-        if !dir.is_empty() {
-            check_safe(&dir).map_err(|p| Error::State(format!("{dir}: {p}")))?;
-        }
-        let mut named = Vec::with_capacity(files.len());
+        let dir = checked_dir(dir)?;
+        let mut incoming = Vec::with_capacity(files.len());
         for s in files {
-            named.push((portable_name(&s.name)?, s.file));
+            incoming.push(Incoming {
+                dir: dir.clone(),
+                name: portable_name(&s.name)?,
+                from: Origin::Open(s.file),
+            });
         }
-        self.with_engine(folder, Box::new(move |e| add(e, &dir, named)))
+        self.with_engine(folder, Box::new(move |e| add(e, incoming)))
+    }
+
+    /// [`App::add_files`] for paths on this device, as dropped on the app
+    /// (D46). A directory is copied with everything in it, except links and
+    /// what another Syncmax folder keeps in `.syncmax`.
+    pub fn add_paths(&self, folder: &str, dir: &str, paths: &[PathBuf]) -> Result<Vec<Added>> {
+        let dir = checked_dir(dir)?;
+        let root = self
+            .home
+            .load()?
+            .folders
+            .into_iter()
+            .find(|f| f.id == folder)
+            .ok_or_else(|| Error::State("this folder no longer syncs here".into()))?
+            .path;
+        let mut incoming = Vec::new();
+        for path in paths {
+            if path.is_dir() && holds(path, &root) {
+                return Err(Error::State(format!(
+                    "{} holds this synced folder, so it cannot go into it.",
+                    path.display()
+                )));
+            }
+            gather(path, &dir, &mut incoming)
+                .map_err(|(at, e)| Error::State(format!("Could not read {}: {e}", at.display())))?;
+        }
+        self.with_engine(folder, Box::new(move |e| add(e, incoming)))
     }
 }
 
-fn add(
-    e: &mut Engine<FolderFs>,
+fn checked_dir(dir: &str) -> Result<String> {
+    let dir = dir.trim_matches('/').to_string();
+    if !dir.is_empty() {
+        check_safe(&dir).map_err(|p| Error::State(format!("{dir}: {p}")))?;
+    }
+    Ok(dir)
+}
+
+/// Whether `root` is `dir` or somewhere inside it.
+fn holds(dir: &Path, root: &Path) -> bool {
+    matches!((dir.canonicalize(), root.canonicalize()), (Ok(d), Ok(r)) if r.starts_with(&d))
+}
+
+/// List `path`, and all files in it if it is a directory, to go into `dir`.
+fn gather(
+    path: &Path,
     dir: &str,
-    files: Vec<(String, File)>,
-) -> EngineResult<Vec<Added>> {
+    out: &mut Vec<Incoming>,
+) -> std::result::Result<(), (PathBuf, String)> {
+    let fail = |e: String| (path.to_path_buf(), e);
+    let raw = path
+        .file_name()
+        .ok_or_else(|| fail("a whole drive cannot be added".into()))?
+        .to_string_lossy();
+    let name = portable_name(&raw).map_err(|e| fail(e.to_string()))?;
+    if !path.metadata().map_err(|e| fail(e.to_string()))?.is_dir() {
+        out.push(Incoming {
+            dir: dir.to_string(),
+            name,
+            from: Origin::At(path.to_path_buf()),
+        });
+        return Ok(());
+    }
+    let into = join(dir, &name);
+    let mut inside = std::fs::read_dir(path)
+        .and_then(|entries| entries.collect::<io::Result<Vec<_>>>())
+        .map_err(|e| fail(e.to_string()))?;
+    inside.sort_by_key(|e| e.file_name());
+    for entry in inside {
+        // A link could lead back up, and sync does not follow links either.
+        let link = entry
+            .file_type()
+            .map_err(|e| fail(e.to_string()))?
+            .is_symlink();
+        if !link && !entry.file_name().eq_ignore_ascii_case(".syncmax") {
+            gather(&entry.path(), &into, out)?;
+        }
+    }
+    Ok(())
+}
+
+fn add(e: &mut Engine<FolderFs>, files: Vec<Incoming>) -> EngineResult<Vec<Added>> {
     if matches!(e.direction(), Direction::ReceiveOnly { .. }) {
         return Err(EngineError::Refused(
             "This folder is Receive only on this device, so files added here would not \
@@ -79,8 +170,13 @@ fn add(
     }
     let mut added = Vec::new();
     let mut failed = None;
-    for (name, file) in files {
-        match copy_in(e.fs(), dir, &name, file) {
+    for Incoming { dir, name, from } in files {
+        let file = match from {
+            Origin::Open(file) => Ok(file),
+            Origin::At(path) => File::open(&path)
+                .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
+        };
+        match file.and_then(|file| copy_in(e.fs(), &dir, &name, file)) {
             Ok(path) => {
                 let ignored = e.ignores().is_ignored(&path);
                 added.push(Added { path, ignored });

@@ -220,6 +220,21 @@ class FakeApp implements SyncmaxApp {
     ];
   }
 
+  @override
+  Future<List<AddedFile>> addPaths({
+    required String folderId,
+    required String dir,
+    required List<String> paths,
+  }) async {
+    calls.add('drop $folderId "$dir" ${paths.join('|')}');
+    await addHold;
+    if (addRefusal != null) throw addRefusal!;
+    return [
+      for (final p in paths)
+        AddedFile(path: p.split(r'\').last, ignored: false),
+    ];
+  }
+
   /// What setIgnores refuses, as Rust would an invalid pattern.
   String? badPattern;
 
@@ -631,6 +646,12 @@ class FakeHost implements Host {
     calls.add('pick ${from.name}');
     return pickedFiles;
   }
+
+  /// What the window tells of dragged files.
+  final dragging = StreamController<DragEvent>.broadcast(sync: true);
+
+  @override
+  Stream<DragEvent> get drags => dragging.stream;
 
   /// Files shared to Syncmax and not yet taken or dropped (D35).
   List<PickedFile> shared = const [];

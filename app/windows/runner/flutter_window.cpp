@@ -27,6 +27,8 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  drop_target_ = new DropTarget(flutter_controller_->view()->GetNativeWindow(),
+                                flutter_controller_->engine()->messenger());
 
   // Started at sign-in in the tray (Start with Windows, D33): no window
   // until the user opens it from the tray icon.
@@ -45,6 +47,11 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (drop_target_) {
+    drop_target_->Stop();
+    drop_target_->Release();
+    drop_target_ = nullptr;
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

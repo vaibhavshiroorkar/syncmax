@@ -420,11 +420,21 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - History and Conflicts still read their list once, when they open.
 - A file another app puts in the folder on a phone shows after the next
   scan, up to 30 s: Android tells Syncmax nothing about such files.
-- A phone can hold the same folder twice (V: seen on the emulator after
-  `check_apk.py`, 2026-12-28): "Syncmax" and "Syncmax (2)", both
-  Documents/Syncmax, and the first says its folder-id marker is missing.
-  Likely the second add wrote its own marker over the first (A). Refuse a
-  folder that is already added.
+- A folder inside a synced one, or around one, can still be added (V:
+  `Config::check_free` compares whole places only). Both then sync the
+  inner files. Decide whether to refuse it: the default for new folders,
+  `Documents/Syncmax/<name>`, is inside a synced `Documents/Syncmax`.
+- "Open in another app" and "Show in Explorer" for a path of 260
+  characters or more were not tried (U).
+- A file dragged out of a zip or a mail is not taken: only real files on
+  the disk are (D46).
+
+## Delete from the app (asked 2026-12-28, not decided)
+
+The Files page has no delete (D24). Proposed: "Delete everywhere", with a
+copy kept in History, first. Then "Remove from this device", which needs
+the engine to know that a missing file is not a delete, so a simulator
+test comes first.
 
 ## Quick send and clipboard (0.4, planned 2026-12-19, not started)
 

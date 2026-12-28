@@ -47,6 +47,16 @@ impl Offer {
         }
     }
 
+    /// Refuse a place that syncs another folder already. Checked before a
+    /// code is shown or used: later, the other device has recorded this one.
+    pub fn check(&self, cfg: &Config) -> Result<()> {
+        match self {
+            Offer::Take(path) => cfg.check_free(path),
+            // `TakeInto` only takes a new or empty folder.
+            Offer::Give(_) | Offer::TakeInto(_) => Ok(()),
+        }
+    }
+
     fn mode(&self) -> Mode {
         match self {
             Offer::Give(_) => Mode::Gives,
@@ -182,6 +192,7 @@ pub async fn answer(
     opener: Arc<dyn Opener>,
 ) -> Result<Outcome> {
     let cfg = home.load()?;
+    offer.check(&cfg)?;
     let key = home.key()?;
     let me = key.id();
     let give: Option<pair::MakeGrant> = match offer {
@@ -209,6 +220,7 @@ pub async fn listen(
     show: impl FnOnce(&PairCode),
 ) -> Result<Outcome> {
     let cfg = home.load()?;
+    offer.check(&cfg)?;
     let key = home.key()?;
     if let Offer::Give(name) = &offer {
         find_folder(&cfg, name.as_deref())?;
@@ -268,6 +280,7 @@ pub async fn dial(
         }));
     }
     let cfg = home.load()?;
+    offer.check(&cfg)?;
     let key = home.key()?;
     let fc = match offer {
         Offer::Give(name) => Some(find_folder(&cfg, name.as_deref())?.clone()),

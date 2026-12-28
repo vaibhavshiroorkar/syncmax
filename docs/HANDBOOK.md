@@ -90,6 +90,9 @@ copies them into the directory shown. A taken name gets a number
 (`photo (2).jpg`); nothing is ever replaced. On a phone it first asks
 where from: Camera, Gallery or Files (D43).
 
+On a PC you can also drag files and folders from Explorer onto the Files
+page or a folder card (V, D46). They are copied; the originals stay.
+
 V, D35. On Android, share files from the gallery or any app to
 Syncmax, then choose a folder: they are copied in as Add files does.
 

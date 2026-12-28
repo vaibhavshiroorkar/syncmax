@@ -4,6 +4,18 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.16 (2026-12-28)
+
+- On a PC, drag files and whole folders from Explorer onto the Files page
+  or a folder card to copy them in. Nothing is replaced: a taken name
+  gets a number. V: tests (D46).
+- Fixed: a photo whose full path is 260 characters or longer showed only
+  an icon on Windows. V: a test that failed before the fix.
+- Fixed: a place that syncs already could be added again, or chosen for a
+  folder another device shares. The first folder then stopped syncing.
+  Both are now refused, with the folder's name. V: tests that failed
+  before the fix.
+
 ## 0.2.15 (2026-12-28)
 
 - The Files page updates by itself: new, changed and deleted files show

@@ -28,6 +28,7 @@ windows = { version = "0.62.2", features = [
     "Data_Xml_Dom",
     "Foundation",
     "Storage_FileProperties",
+    "Storage_Search",
     "Storage_Streams",
     "UI_Notifications",
 ] }

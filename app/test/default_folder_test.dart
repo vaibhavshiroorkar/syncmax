@@ -1,6 +1,7 @@
 // The default folder (D26): a PC adds `Documents/Syncmax/<name>` and keeps a
 // shared folder there; a phone opens the picker. Over the fake Rust side.
 
+import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
@@ -51,6 +52,17 @@ String textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(Key(key))).data!;
 
 void main() {
+  testWidgets('a folder the phone cannot add says why in plain words', (
+    tester,
+  ) async {
+    final c = await pump(tester, (c) => HomePage(c: c), phone: true);
+    host(c).picked = 'content://documents/tree/primary%3ANotes';
+    const why = 'This folder already syncs here, as "Notes".';
+    rust(c).addFails = AnyhowException(why);
+    await tapKey(tester, 'add-folder');
+    expect(find.text(why), findsOneWidget);
+  });
+
   group('Add folder on a PC', () {
     testWidgets('names the folder and adds it under Documents/Syncmax', (
       tester,

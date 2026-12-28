@@ -5,6 +5,7 @@ import '../controller.dart';
 import '../rust/api/app.dart';
 import '../updates.dart';
 import 'add_folder_sheet.dart';
+import 'drop_area.dart';
 import 'approval_page.dart';
 import 'conflicts_page.dart';
 import 'files_page.dart';
@@ -74,7 +75,13 @@ class HomePage extends StatelessWidget {
                 'that another device shares.',
               ),
             for (final f in c.folders) ...[
-              _FolderCard(c: c, f: f),
+              DropArea(
+                key: ValueKey('drop-${f.id}'),
+                c: c,
+                folder: f,
+                radius: Radii.card,
+                child: _FolderCard(c: c, f: f),
+              ),
               const SizedBox(height: Space.m),
             ],
           ],
@@ -436,7 +443,7 @@ class _Actions extends StatelessWidget {
                 _say(context, 'Syncing $name');
               }
             } catch (e) {
-              if (context.mounted) _say(context, '$e');
+              if (context.mounted) _say(context, errorText(e));
             }
           },
         ),

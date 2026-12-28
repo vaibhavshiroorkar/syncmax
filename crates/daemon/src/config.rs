@@ -22,7 +22,7 @@ use syncmax_crypto::{DeviceKey, FolderKey};
 use syncmax_types::{DeviceId, FolderId};
 
 use crate::rules::Rules;
-use crate::{Error, Result};
+use crate::{Error, Result, places};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -90,6 +90,24 @@ pub struct CloudConf {
     /// Run GC on this device (D18). Any number of devices may.
     #[serde(default)]
     pub gc: bool,
+}
+
+impl Config {
+    /// Refuse a new folder at `location` if one syncs there already: its
+    /// marker would go over the other's, and that one would stop syncing.
+    pub fn check_free(&self, location: &Path) -> Result<()> {
+        match self
+            .folders
+            .iter()
+            .find(|f| places::same_place(&f.path, location))
+        {
+            None => Ok(()),
+            Some(f) => Err(Error::Config(format!(
+                "This folder already syncs here, as \"{}\". Choose another folder.",
+                f.name
+            ))),
+        }
+    }
 }
 
 impl CloudConf {

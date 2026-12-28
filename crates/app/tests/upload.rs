@@ -214,3 +214,56 @@ fn a_path_outside_the_folder_is_refused() {
         assert!(r.is_err(), "{dir} was accepted");
     }
 }
+
+#[test]
+fn a_dropped_folder_keeps_its_shape_and_replaces_nothing() {
+    let s = setup();
+    let photos = s.src.join("Photos");
+    std::fs::create_dir_all(photos.join("2026/May")).unwrap();
+    std::fs::create_dir_all(photos.join("empty")).unwrap();
+    std::fs::write(photos.join("beach.jpg"), "new beach").unwrap();
+    std::fs::write(photos.join("2026/May/a.jpg"), "a").unwrap();
+    // It was a synced folder itself: its own files stay out.
+    std::fs::create_dir_all(photos.join(".syncmax")).unwrap();
+    std::fs::write(photos.join(".syncmax/folder-id"), "other").unwrap();
+    let note = s.src.join("note.txt");
+    std::fs::write(&note, "n").unwrap();
+
+    let added = s
+        .app
+        .add_paths(&s.folder, "", &[photos.clone(), note.clone()])
+        .unwrap();
+    let paths: Vec<&str> = added.iter().map(|a| a.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        ["Photos/2026/May/a.jpg", "Photos/beach (2).jpg", "note.txt"]
+    );
+    assert_eq!(read(s.dir.join("Photos/beach.jpg")), "old beach");
+    assert_eq!(read(s.dir.join("Photos/beach (2).jpg")), "new beach");
+    assert_eq!(read(s.dir.join("Photos/2026/May/a.jpg")), "a");
+    // Copied, not moved.
+    assert!(photos.join("beach.jpg").exists() && note.exists());
+    assert_eq!(temps_left(&s.dir), 0);
+}
+
+#[test]
+fn a_drop_that_cannot_work_writes_nothing() {
+    let s = setup();
+    let before = std::fs::read_dir(&s.dir).unwrap().count();
+    let note = s.src.join("note.txt");
+    std::fs::write(&note, "n").unwrap();
+    let above = s.dir.parent().unwrap().to_path_buf();
+    for (bad, why) in [
+        (s.dir.clone(), "holds this synced folder"),
+        (above, "holds this synced folder"),
+        (s.src.join("gone.txt"), "gone.txt"),
+    ] {
+        let err = s
+            .app
+            .add_paths(&s.folder, "", &[note.clone(), bad])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains(why), "{err}");
+    }
+    assert_eq!(std::fs::read_dir(&s.dir).unwrap().count(), before);
+}

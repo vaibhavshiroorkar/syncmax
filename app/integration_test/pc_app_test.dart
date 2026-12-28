@@ -36,6 +36,8 @@ class FakeHost implements Host {
   @override
   Future<String?> pickFolder() async => folder;
   @override
+  Stream<DragEvent> get drags => const Stream.empty();
+  @override
   Future<DefaultParent?> defaultParent() async =>
       parent == null ? null : DefaultParent(path: parent!, note: null);
   @override

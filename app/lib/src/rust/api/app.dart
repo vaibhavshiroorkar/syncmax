@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `device`, `file_info`, `folder`, `open_picked`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
+// These functions are ignored because they are not marked as `pub`: `added`, `device`, `file_info`, `folder`, `open_picked`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
@@ -76,6 +76,14 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<FolderInfo> addFolderIn({
     required String parent,
     required String name,
+  });
+
+  /// Copy files and whole directories dropped on the app into `dir` (""
+  /// for the top) of a folder (D46), by the rules of `add_files`.
+  Future<List<AddedFile>> addPaths({
+    required String folderId,
+    required String dir,
+    required List<String> paths,
   });
 
   /// The app's settings; the defaults if none were saved. Readable

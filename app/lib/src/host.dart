@@ -2,6 +2,7 @@
 // folder is picked, and how background sync is scheduled. Disk and network
 // work stays in Rust; this file only asks the OS (pickers, WorkManager).
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart' as fs;
@@ -22,6 +23,17 @@ class HostError implements Exception {
 /// Where the user picks files to add from (D41). MainActivity knows them by
 /// these names.
 enum PickFrom { camera, gallery, files }
+
+/// Files dragged over the window from another app (D46).
+class DragEvent {
+  const DragEvent(this.at, {this.dropped});
+
+  /// Where, in physical pixels of the window; null once they left it.
+  final Offset? at;
+
+  /// The paths let go of there; null while they are only held.
+  final List<String>? dropped;
+}
 
 abstract class Host {
   /// The home folder for the Rust side.
@@ -116,6 +128,10 @@ abstract class Host {
   /// Call [onShare] when files are shared while Syncmax is open.
   void listenForShares(void Function() onShare);
 
+  /// Files dragged over the window on a PC; nothing on a phone. For any
+  /// number of listeners.
+  Stream<DragEvent> get drags;
+
   /// Whether Syncmax starts at sign-in (G4, D33); null where the OS
   /// decides that itself (Android).
   Future<rust.StartupInfo?> startup();
@@ -158,6 +174,25 @@ class DesktopHost implements Host {
 
   @override
   void listenForShares(void Function() onShare) {}
+
+  @override
+  late final Stream<DragEvent> drags = _listenForDrags();
+
+  /// What `drop_target.cpp` in the Windows runner sends.
+  static Stream<DragEvent> _listenForDrags() {
+    final events = StreamController<DragEvent>.broadcast(sync: true);
+    const MethodChannel('dev.syncmax/drop').setMethodCallHandler((call) async {
+      final a = call.arguments as Map;
+      final at = Offset(a['x'] as double, a['y'] as double);
+      events.add(switch (call.method) {
+        'over' => DragEvent(at),
+        'leave' => const DragEvent(null),
+        'drop' => DragEvent(at, dropped: (a['paths'] as List).cast<String>()),
+        final other => throw MissingPluginException(other),
+      });
+    });
+    return events.stream;
+  }
 
   @override
   Future<rust.DefaultParent?> defaultParent() async => rust.defaultParent();
@@ -297,6 +332,9 @@ class AndroidHost implements Host {
 
   @override
   bool get isPhone => true;
+
+  @override
+  Stream<DragEvent> get drags => const Stream.empty();
 
   @override
   Future<String> homeDir() async =>

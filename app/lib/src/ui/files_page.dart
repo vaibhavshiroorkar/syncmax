@@ -9,6 +9,7 @@ import '../host.dart';
 import '../rust/api/app.dart';
 import '../words.dart';
 import 'add_files_sheet.dart';
+import 'drop_area.dart';
 import 'history_page.dart';
 import 'line_icon.dart';
 import 'motion.dart';
@@ -28,7 +29,8 @@ const filesPageSize = 200;
 /// level. A search lists the matching files at any depth below, in the
 /// same order and look (D39).
 ///
-/// Add files copies picked files into the directory shown (D34). Still
+/// Add files copies picked files into the directory shown (D34), and so
+/// does dropping them on the page (D46). Still
 /// not a file manager: no rename, move or delete here (D24).
 ///
 /// The list follows the folder by itself, and shows new files on their way
@@ -378,7 +380,7 @@ class _FilesPageState extends State<FilesPage> {
         ? 'Files'
         : '${widget.folder.name}/${widget.dir}';
     final manager = widget.c.host.isPhone ? 'Files app' : 'Explorer';
-    return Scaffold(
+    final page = Scaffold(
       appBar: ColumnAppBar(
         title: PageTitle(title, subtitle: where),
         actions: [
@@ -457,6 +459,12 @@ class _FilesPageState extends State<FilesPage> {
           },
         ),
       ),
+    );
+    return DropArea(
+      c: widget.c,
+      folder: widget.folder,
+      dir: widget.dir,
+      child: page,
     );
   }
 

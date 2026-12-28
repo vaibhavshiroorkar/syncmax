@@ -54,7 +54,7 @@ class _PairShowPageState extends State<PairShowPage> {
     } catch (e) {
       setState(() {
         code = null;
-        error = '$e';
+        error = errorText(e);
       });
     }
   }

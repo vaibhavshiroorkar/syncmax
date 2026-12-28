@@ -40,6 +40,81 @@ fn add_folder_in_makes_the_folder_under_the_parent() {
     assert_eq!(app.folders().unwrap().len(), 1);
 }
 
+fn marker(dir: &std::path::Path) -> String {
+    std::fs::read_to_string(dir.join(".syncmax").join("folder-id")).unwrap()
+}
+
+/// A second folder in the same place would write its marker over the
+/// first one's, and the first would stop syncing.
+#[test]
+fn a_place_that_syncs_already_is_refused() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("Photos");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    let app = App::open(tmp.path().join("home"), Arc::new(StdOpener)).unwrap();
+    app.set_up("pc", None).unwrap();
+    let first = app.add_folder(dir.to_str().unwrap(), None).unwrap();
+    let before = marker(&dir);
+
+    let other_spelling = dir.join("sub").join("..");
+    for place in [&dir, &other_spelling] {
+        let err = app
+            .add_folder(place.to_str().unwrap(), Some("Again"))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("already syncs here, as \"Photos\""), "{err}");
+    }
+    assert_eq!(marker(&dir), before);
+    assert_eq!(app.folders().unwrap().len(), 1);
+
+    // Once removed, the place is free again.
+    app.remove_folder(&first.id).unwrap();
+    app.add_folder(dir.to_str().unwrap(), None).unwrap();
+}
+
+/// Refused before the code is used, so the other device records nothing
+/// and the same code still works for another place.
+#[test]
+fn a_shared_folder_is_not_taken_into_one_that_syncs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (dir_pc, mine) = (tmp.path().join("pc-docs"), tmp.path().join("mine"));
+    std::fs::create_dir_all(&dir_pc).unwrap();
+    std::fs::create_dir_all(&mine).unwrap();
+    let pc = Arc::new(App::open(tmp.path().join("home-pc"), Arc::new(StdOpener)).unwrap());
+    let phone = App::open(tmp.path().join("home-phone"), Arc::new(StdOpener)).unwrap();
+    let listen = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    pc.set_up("pc", Some(listen)).unwrap();
+    phone.set_up("phone", None).unwrap();
+    pc.add_folder(dir_pc.to_str().unwrap(), Some("Shared"))
+        .unwrap();
+    phone.add_folder(mine.to_str().unwrap(), None).unwrap();
+    let before = marker(&mine);
+
+    let code = pc.pair_show(Offer::Give(None), Some(LOOPBACK)).unwrap();
+    let waiter = {
+        let pc = pc.clone();
+        std::thread::spawn(move || pc.pair_wait(LIMIT))
+    };
+    let err = phone
+        .pair_join(&code, Offer::Take(mine.clone()))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("already syncs here, as \"mine\""), "{err}");
+    assert_eq!(marker(&mine), before);
+
+    let free = tmp.path().join("free");
+    phone.pair_join(&code, Offer::Take(free)).unwrap();
+    waiter.join().unwrap().unwrap();
+    assert_eq!(phone.folders().unwrap().len(), 2);
+
+    // The device that shows the code is told before it shows one.
+    let err = pc
+        .pair_show(Offer::Take(dir_pc.clone()), Some(LOOPBACK))
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("already syncs here, as \"Shared\""), "{err}");
+}
+
 #[test]
 fn a_taken_folder_goes_under_the_parent_by_its_name() {
     let tmp = tempfile::tempdir().unwrap();

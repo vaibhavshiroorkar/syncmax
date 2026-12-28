@@ -41,6 +41,7 @@ impl App {
                 "this device does not listen; show the code on the other device".into(),
             ));
         }
+        offer.check(&self.home.load()?)?;
         self.start()?;
         let port = self
             .listen_addrs()

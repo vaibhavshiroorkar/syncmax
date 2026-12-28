@@ -394,6 +394,16 @@ pub struct AddedFile {
     pub ignored: bool,
 }
 
+fn added(files: Vec<syncmax_app::Added>) -> Vec<AddedFile> {
+    files
+        .into_iter()
+        .map(|a| AddedFile {
+            path: a.path,
+            ignored: a.ignored,
+        })
+        .collect()
+}
+
 /// Turn a picked file into an open file. Every fd is taken over before
 /// anything can fail, so an error still closes them all.
 fn open_picked(p: PickedFile) -> Result<syncmax_app::Source> {
@@ -730,14 +740,19 @@ impl SyncmaxApp {
         // every fd is owned before the first error returns.
         let opened: Vec<Result<syncmax_app::Source>> = files.into_iter().map(open_picked).collect();
         let sources = opened.into_iter().collect::<Result<Vec<_>>>()?;
-        let added = self.0.add_files(&folder_id, &dir, sources)?;
-        Ok(added
-            .into_iter()
-            .map(|a| AddedFile {
-                path: a.path,
-                ignored: a.ignored,
-            })
-            .collect())
+        Ok(added(self.0.add_files(&folder_id, &dir, sources)?))
+    }
+
+    /// Copy files and whole directories dropped on the app into `dir` (""
+    /// for the top) of a folder (D46), by the rules of `add_files`.
+    pub fn add_paths(
+        &self,
+        folder_id: String,
+        dir: String,
+        paths: Vec<String>,
+    ) -> Result<Vec<AddedFile>> {
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        Ok(added(self.0.add_paths(&folder_id, &dir, &paths)?))
     }
 
     pub fn sync_once(&self, budget_secs: u32, connect_secs: u32) -> Result<SyncResult> {

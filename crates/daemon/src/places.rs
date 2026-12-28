@@ -231,6 +231,25 @@ pub fn default_name(location: &Path, taken: impl Fn(&str) -> bool) -> String {
         .expect("an unbounded range always finds a free name")
 }
 
+/// Whether two folder locations are one place, however each is written.
+pub fn same_place(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    let (tree_a, tree_b) = (a.to_string_lossy(), b.to_string_lossy());
+    match (saf_tree_id(&tree_a), saf_tree_id(&tree_b)) {
+        (Some(x), Some(y)) => {
+            let provider = |s: &str| s.split("/tree/").next().map(str::to_string);
+            x == y && provider(&tree_a) == provider(&tree_b)
+        }
+        (None, None) => {
+            // A place that is not there holds no other folder.
+            matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+        }
+        _ => false,
+    }
+}
+
 /// The decoded document id of an Android SAF tree URI:
 /// `content://.../tree/primary%3ADocuments%2FSyncmax` gives
 /// `primary:Documents/Syncmax` (volume, colon, path in that volume).
@@ -279,6 +298,31 @@ mod tests {
         assert_eq!(name, "Syncmax (3)");
         let dotted = default_name(Path::new("My.Photos"), |n| n == "My.Photos");
         assert_eq!(dotted, "My.Photos (2)");
+    }
+
+    #[test]
+    fn one_place_is_known_however_it_is_written() {
+        let same = |a: &str, b: &str| same_place(Path::new(a), Path::new(b));
+        let docs = format!("{TREE}primary%3ADocuments%2FSyncmax");
+        assert!(same(&docs, &docs));
+        assert!(same(&docs, &format!("{TREE}primary:Documents%2fSyncmax")));
+        assert!(!same(&docs, &format!("{TREE}primary%3ADocuments")));
+        assert!(!same(
+            &docs,
+            &format!("{TREE}1A2B-3C4D%3ADocuments%2FSyncmax")
+        ));
+        let other = docs.replace("externalstorage", "other");
+        assert!(!same(&docs, &other));
+
+        let t = tempfile::tempdir().unwrap();
+        let (a, b) = (t.path().join("Photos"), t.path().join("Notes"));
+        std::fs::create_dir(&a).unwrap();
+        std::fs::create_dir(&b).unwrap();
+        assert!(same_place(&a, &b.join("..").join("Photos")));
+        assert!(!same_place(&a, &b));
+        assert!(!same_place(&a, &t.path().join("gone")));
+        #[cfg(windows)]
+        assert!(same_place(&a, &t.path().join("PHOTOS")));
     }
 
     #[cfg(windows)]

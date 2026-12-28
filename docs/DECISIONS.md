@@ -9,6 +9,35 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-28 D46. Dropped files are copied, by our own Windows code
+
+The user asked for drag and drop (2026-12-28).
+
+**Decision** (V: `app/test/drop_test.dart`, `crates/app/tests/upload.rs`).
+Files and folders dropped on the Files page go into the directory it
+shows; dropped on a folder card, into the folder's top. They follow the
+rules of Add files (D34). A dropped folder keeps its shape, without links
+and without `.syncmax`. One that holds the synced folder is refused.
+Rust lists the drop first, so a refusal writes nothing, and opens each
+file when its turn comes.
+
+The Windows side is `app/windows/runner/drop_target.cpp`. It offers a copy
+only, never a move, so the source keeps its files.
+
+**Why not a package** (V: source read, 2026-12-28): `desktop_drop` 0.8.4,
+the newest that resolves with our `file_selector`, reads each path into a
+260-character buffer while it gives Windows a limit of 520, so a longer
+path writes past the end. It also leaves the allowed effects as they
+came, a move among them. 0.9 is a rewrite but needs `cross_file` 0.4.
+
+**Cost**: about 200 lines of C++ to keep, and a macOS or Linux app will
+need its own part.
+
+**Would change if**: `file_selector` moves to `cross_file` 0.4. Then look
+at `desktop_drop` 0.9 or later again.
+
+---
+
 ## 2026-12-28 D45. The files list follows its folder, with rings
 
 The user asked (2026-12-28) for no manual refresh, for a placeholder with

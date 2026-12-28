@@ -79,6 +79,7 @@ pub fn folder_add(
     opener: Arc<dyn Opener>,
 ) -> Result<FolderConf> {
     let mut cfg = home.load()?;
+    cfg.check_free(location)?;
     let me = home.key()?.id();
     let name = name.map(str::to_string).unwrap_or_else(|| {
         places::default_name(location, |n| cfg.folders.iter().any(|f| f.name == n))
