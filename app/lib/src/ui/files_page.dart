@@ -824,7 +824,7 @@ class _FileRow extends StatelessWidget {
                         Text('in $where', style: text.bodySmall),
                       if (!f.isDir && (f.local || f.removed))
                         Text(fileMeta(f), style: text.bodySmall),
-                      if (removing || f.removed)
+                      if (removing || (f.isDir && f.removed))
                         Text(
                           _notice(f, removing: removing)!,
                           style: text.bodySmall,

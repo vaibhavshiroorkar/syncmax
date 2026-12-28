@@ -106,7 +106,7 @@ void main() {
     hold.complete();
     await tester.pumpAndSettle();
     expect(find.text('Removing...'), findsNothing);
-    expect(find.text('Not on this device'), findsOne);
+    expect(find.text('${sizeText(3400000)}, not on this device'), findsOne);
     expect(find.text('Removed a.jpg from this device.'), findsOne);
     expect(cloud, findsOne);
 
@@ -155,7 +155,7 @@ void main() {
       ),
       findsOne,
     );
-    expect(find.text('Not on this device'), findsNothing);
+    expect(find.textContaining('not on this device'), findsNothing);
   });
 
   testWidgets('a refusal from Rust shows as it is', (tester) async {

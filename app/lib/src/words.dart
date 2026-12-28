@@ -154,6 +154,8 @@ String dirName(String path) {
 /// `12 KB, changed today 09:30 on Pixel 8`. A directory has none.
 String fileMeta(FileInfo f) {
   if (f.isDir) return 'Folder';
+  // Where it was changed would read as where it is.
+  if (f.removed) return '${sizeText(f.size)}, not on this device';
   final where = f.madeHere
       ? ' on this device'
       : (f.madeOn == null ? '' : ' on ${f.madeOn}');

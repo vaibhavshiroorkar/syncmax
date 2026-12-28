@@ -49,6 +49,13 @@ question, so an older one is never asked. A Syncmax older than 0.2.17
 that opens this index stops with an error rather than send deletes (V: a
 test in `crates/index`).
 
+**By hand** (V, 2026-12-28: the Windows release build with the release
+APK on the emulator). Removing on either side, downloading again (same
+SHA-256), deleting a folder and restoring from History all worked. So
+did the refusal to remove the last copy. With a 0.2.16 device as the
+only other one, Remove was refused, Delete everywhere reached it, and
+edits still synced. Not tried on a real phone (U).
+
 **Would change if**: a cloud-only device needs it. Then the cloud peer has
 to answer from its committed log.
 

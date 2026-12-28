@@ -44,7 +44,9 @@ export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$CARGO=/cargo${sep}--remap-p
 # after C:). An old library must not hide a failed Rust build either.
 # Flutter deletes files that only its last build lists. Under C: names those
 # are the files this build writes under S:, and the other way round after.
-rm -rf app/build/windows app/build/.last_build_id
+# flutter_assets may hold the last debug build's kernel_blob.bin, which
+# Flutter copies into a release too: 90 MB, with paths of this PC in it.
+rm -rf app/build/windows app/build/.last_build_id app/build/flutter_assets
 (cd "$DRIVE/app" && flutter build windows --release)
 
 BUILT=app/build/windows/x64/runner/Release
