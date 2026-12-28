@@ -91,13 +91,16 @@ FileInfo fileItem(
   String? madeOn = 'Pixel 8',
   String? incomingFrom,
   bool incomingDeleted = false,
+  bool local = true,
+  int? percent,
 }) => FileInfo(
   name: path.substring(path.lastIndexOf('/') + 1),
   path: path,
   isDir: dir,
   size: dir ? 0 : size,
   modifiedMs: dir ? 0 : ago(changedAgo),
-  local: true,
+  local: local,
+  percent: percent,
   madeOn: dir ? null : madeOn,
   notSent: false,
   madeHere: !dir && madeOn == null,
@@ -190,6 +193,9 @@ class FakeApp implements SyncmaxApp {
   /// What addFiles refuses with, as Rust would a Receive only folder.
   String? addRefusal;
 
+  /// Holds addFiles until it completes, as a long copy would.
+  Future<void>? addHold;
+
   @override
   Future<List<AddedFile>> addFiles({
     required String folderId,
@@ -197,6 +203,7 @@ class FakeApp implements SyncmaxApp {
     required List<PickedFile> files,
   }) async {
     calls.add('add $folderId "$dir" ${files.map((f) => f.name).join('|')}');
+    await addHold;
     if (addRefusal != null) throw addRefusal!;
     return [
       for (final f in files)
@@ -780,6 +787,7 @@ FolderInfo folder(
   int historyVersions = 0,
   int historyBytes = 0,
 }) => FolderInfo(
+  state: '1',
   rules: rules,
   waiting: waiting,
   id: name,
@@ -834,7 +842,10 @@ FolderInfo withSettings(
   int? Function()? historyMaxBytes,
   int? historyVersions,
   int? historyBytes,
+  String? state,
+  int? inFlight,
 }) => FolderInfo(
+  state: state ?? f.state,
   historyKeepDays: historyKeepDays == null
       ? f.historyKeepDays
       : historyKeepDays(),
@@ -859,7 +870,7 @@ FolderInfo withSettings(
   hasStatus: f.hasStatus,
   idle: f.idle,
   needs: f.needs,
-  inFlight: f.inFlight,
+  inFlight: inFlight ?? f.inFlight,
   held: f.held,
   guardWaiting: f.guardWaiting,
   stopped: f.stopped,

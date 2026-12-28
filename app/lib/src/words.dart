@@ -172,6 +172,11 @@ String sortText(FileSort sort) => switch (sort) {
 String? incomingText(FileInfo f) {
   final from = f.incomingFrom;
   if (from == null) return null;
+  if (!f.local) {
+    return f.percent == null
+        ? '${sizeText(f.size)}, on its way from $from'
+        : '${f.percent}% of ${sizeText(f.size)} from $from';
+  }
   return f.incomingDeleted
       ? '$from deleted it; that change is on its way'
       : 'A newer version from $from is on its way';

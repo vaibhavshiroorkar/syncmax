@@ -270,6 +270,9 @@ pub struct FolderInfo {
     pub id: String,
     pub name: String,
     pub location: String,
+    /// Changes whenever a file here comes, goes or changes (D45); only
+    /// good for comparing.
+    pub state: String,
     pub has_status: bool,
     pub idle: bool,
     pub needs: i64,
@@ -352,9 +355,12 @@ pub struct FileInfo {
     pub size: i64,
     /// When it was last changed, milliseconds since 1970; 0 for a directory.
     pub modified_ms: i64,
-    /// The bytes are on this device. Always true until download on demand
-    /// (M6) lists files kept elsewhere.
+    /// The bytes are on this device. False for a new file on its way here
+    /// (D45).
     pub local: bool,
+    /// How much of the version on its way is here, in percent; None while
+    /// it is not being fetched.
+    pub percent: Option<u8>,
     /// The device that made this version; None for a directory.
     pub made_on: Option<String>,
     pub made_here: bool,
@@ -932,6 +938,7 @@ fn file_info(f: syncmax_app::FileItem) -> FileInfo {
         size: f.size as i64,
         modified_ms: f.mtime / 1_000_000,
         local: f.local,
+        percent: f.percent,
         made_on: f.made_on,
         made_here: f.made_here,
         not_sent: f.not_sent,
@@ -982,6 +989,7 @@ fn folder(f: syncmax_app::FolderView) -> FolderInfo {
         id: f.id,
         name: f.name,
         location: f.location,
+        state: f.state,
         has_status: f.has_status,
         idle: f.idle,
         needs: f.needs as i64,

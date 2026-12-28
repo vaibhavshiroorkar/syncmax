@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../host.dart';
 import '../rust/api/app.dart';
 import 'line_icon.dart';
+import 'motion.dart';
 import 'theme.dart';
 
 enum FileKind { photo, video, audio, document, archive, other }
@@ -166,14 +167,17 @@ class FileThumb extends ImageProvider<FileThumb> {
 }
 
 /// A square with a file's thumbnail, or the icon of its kind until there
-/// is one. [large] is a tile of the grid; else the start of a row.
-class FilePreview extends StatelessWidget {
+/// is one. A new file on its way shows a ring, which fades into the
+/// thumbnail once the file is here (D45). [large] is a tile of the grid;
+/// else the start of a row.
+class FilePreview extends StatefulWidget {
   const FilePreview({
     super.key,
     required this.host,
     required this.location,
     required this.file,
     required this.large,
+    this.moving = false,
   });
 
   final Host host;
@@ -181,14 +185,54 @@ class FilePreview extends StatelessWidget {
   final FileInfo file;
   final bool large;
 
+  /// Files come in now, so a ring turns.
+  final bool moving;
+
+  @override
+  State<FilePreview> createState() => _FilePreviewState();
+}
+
+class _FilePreviewState extends State<FilePreview> {
+  /// The file came in while this showed: the ring stays, full, until the
+  /// thumbnail is ready.
+  bool _arrived = false;
+
+  @override
+  void didUpdateWidget(FilePreview old) {
+    super.didUpdateWidget(old);
+    if (old.file.path != widget.file.path) {
+      _arrived = false;
+    } else if (!old.file.local && widget.file.local) {
+      _arrived = true;
+    }
+  }
+
+  Widget _ring(int? percent) => ArrivingRing(
+    percent: percent,
+    moving: widget.moving,
+    size: widget.large ? 44 : 28,
+  );
+
   @override
   Widget build(BuildContext context) {
+    final FilePreview(:host, :location, :file, :large) = widget;
     final c = MaxColors.of(context);
     final kind = kindOf(file.name);
     final icon = _icon(context, kind);
-    final thumb =
-        !file.isDir && file.local && mayHaveThumbnail(kind, phone: host.isPhone)
-        ? Image(
+    final waiting = KeyedSubtree(
+      key: const ValueKey('waiting'),
+      child: !file.local || _arrived
+          ? _ring(file.local ? 100 : file.percent)
+          : icon,
+    );
+    final pictured = !file.isDir && mayHaveThumbnail(kind, phone: host.isPhone);
+    final thumb = !file.local
+        ? CrossFade(child: waiting)
+        : !pictured
+        ? CrossFade(
+            child: KeyedSubtree(key: const ValueKey('icon'), child: icon),
+          )
+        : Image(
             image: FileThumb(
               host: host,
               location: location,
@@ -200,17 +244,19 @@ class FilePreview extends StatelessWidget {
             excludeFromSemantics: true,
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => icon,
-            frameBuilder: (_, image, frame, _) => frame == null
-                ? icon
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      image,
-                      if (large && kind == FileKind.video) const _VideoMark(),
-                    ],
-                  ),
-          )
-        : icon;
+            frameBuilder: (_, image, frame, ready) {
+              final picture = Stack(
+                key: const ValueKey('picture'),
+                fit: StackFit.expand,
+                children: [
+                  image,
+                  if (large && kind == FileKind.video) const _VideoMark(),
+                ],
+              );
+              if (ready) return picture;
+              return CrossFade(child: frame == null ? waiting : picture);
+            },
+          );
     return ClipRRect(
       borderRadius: BorderRadius.circular(large ? Radii.field : Space.s),
       child: ColoredBox(
@@ -221,6 +267,7 @@ class FilePreview extends StatelessWidget {
   }
 
   Widget _icon(BuildContext context, FileKind kind) {
+    final FilePreview(:file, :large) = widget;
     final extension = extensionOf(file.name);
     final icon = LineIcon(
       file.isDir ? LinePaths.folder : kindIcon(kind),

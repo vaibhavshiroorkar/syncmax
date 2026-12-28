@@ -4,6 +4,19 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.15 (2026-12-28)
+
+- The Files page updates by itself: new, changed and deleted files show
+  within about a second of syncing, and the Reload button is gone. V:
+  tests (D45).
+- A file on its way shows as a placeholder with a ring that fills, then
+  fades into the file. New, removed and moved files are animated. V:
+  tests, a real transfer between two linked apps, and drawn frames (D45).
+- Sharing files to Syncmax on a phone saves them at once when you have one
+  folder. With more folders it still asks which one. V: tests (D44).
+- Fixed: pressing Back while shared files were being saved could close the
+  app's main page too. V: a test that failed before the fix.
+
 ## 0.2.14 (2026-12-26)
 
 - On a phone, Add files now offers Camera, Gallery and Files. Gallery is

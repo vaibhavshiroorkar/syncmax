@@ -188,6 +188,11 @@ lines 61-66). All motion stops under the OS reduce-motion setting (V,
 both files). Syncmax keeps Flutter's default page transitions (A: close
 enough in length; not measured).
 
+The lengths live in [motion.dart](../app/lib/src/ui/motion.dart) (D45). In a
+list an item eases its height, in the grid the others glide. The ring of a
+file on its way turns once in 1.6 s and fills over the second until the next
+reading.
+
 ## How Syncmax maps this to Flutter
 
 One file, [app/lib/src/ui/theme.dart](../app/lib/src/ui/theme.dart),

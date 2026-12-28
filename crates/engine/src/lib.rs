@@ -181,6 +181,12 @@ impl<F: Fs> Engine<F> {
         &self.cfg
     }
 
+    /// How much of an incoming file is here, in percent; None while it is
+    /// not being fetched.
+    pub fn fetched_percent(&self, path: &str) -> Option<u8> {
+        self.fetch.percent(path)
+    }
+
     pub fn index(&self) -> &Index {
         &self.ix
     }

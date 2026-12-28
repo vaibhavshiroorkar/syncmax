@@ -9,6 +9,52 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-28 D45. The files list follows its folder, with rings
+
+The user asked (2026-12-28) for no manual refresh, for a placeholder with
+a download circle for files on their way, and for it all to look smooth.
+
+**Decision** (V: `app/test/files_live_test.dart`, `crates/index/tests/list.rs`,
+`crates/app/tests/pause.rs`, and frames drawn from the real page).
+- The app already reads each folder's status once a second. That status
+  has a hash over every file, so the page lists again only when the hash
+  or a count changes, or while files come in. The Reload button is gone.
+- `list_files` also lists new files the engine will apply but does not
+  have yet (`local` false), where they will stand once here. Not deletes,
+  changes held back, or anything in a Send only folder.
+- `percent` is the share of a file's chunks that are here, read from the
+  running download. Nothing in how files are fetched or applied changed.
+- A ring fills with it, then fades into the thumbnail in the same place.
+  New items ease in, removed ones ease out, tiles glide to new places.
+  Lengths are those of docs/DESIGN.md; none move when the OS turns
+  animations off.
+- While a page shows above the list (a photo, a menu) the list waits.
+
+**Cost**: one listing a second while files come in, on the folder's
+thread. The status there reads every file's row four times a second
+already.
+
+**Would change if**: a big first sync is slower with the page open (U).
+Then list less often while many files come in.
+
+---
+
+## 2026-12-28 D44. A share saves at once when there is one folder
+
+**Decision** (the user's choice, 2026-12-28; V: `app/test/share_test.dart`).
+With exactly one folder, a share (D35) is copied into it without opening
+Save to Syncmax. A message says what was added; a copy longer than 0.4 s
+says so meanwhile. With several folders, or one that is Receive only, the
+page asks as before. If the copy fails, the page opens and says why.
+
+**Cost**: an accidental share cannot be backed out of; delete the files
+instead.
+
+**Would change if**: people share by accident often. Then add an Undo to
+the "Added" message.
+
+---
+
 ## 2026-12-26 D43. Camera, Gallery, Files: a real gallery
 
 The user tried D41 on their phone (2026-12-26): Photos and Videos looked

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -94,14 +95,61 @@ class _SyncmaxUiState extends State<SyncmaxUi> {
     final nav = widget.navigator?.currentState;
     if (_sharing || nav == null) return;
     final names = await widget.c.host.sharedNames();
-    if (names.isEmpty) return;
+    if (names.isEmpty || !nav.mounted) return;
     _sharing = true;
-    await nav.push(
-      MaterialPageRoute<void>(
-        builder: (_) => SharePage(c: widget.c, names: names),
-      ),
-    );
-    _sharing = false;
+    final only = onlyFolder(widget.c);
+    final failed = only == null
+        ? null
+        : await _saveShare(
+            ScaffoldMessenger.of(nav.context),
+            only,
+            names.length,
+          );
+    if (only == null || failed != null) {
+      await nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SharePage(c: widget.c, names: names, error: failed),
+        ),
+      );
+      _sharing = false;
+    } else {
+      _sharing = false;
+      // Another share may have come in during the copy.
+      await _showShare();
+    }
+  }
+
+  /// Save a share into [folder] without asking (D44). Answers why that
+  /// failed, or null.
+  Future<String?> _saveShare(
+    ScaffoldMessengerState messenger,
+    FolderInfo folder,
+    int count,
+  ) async {
+    // Most copies end sooner; then only the result shows.
+    final slow = Timer(const Duration(milliseconds: 400), () {
+      messenger.showSnackBar(
+        SnackBar(
+          duration: const Duration(days: 1),
+          content: Text(
+            'Saving ${count == 1 ? '1 file' : '$count files'} to '
+            '${folder.name} ...',
+          ),
+        ),
+      );
+    });
+    try {
+      final line = await widget.c.saveShared(folder);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(line)));
+      return null;
+    } catch (e) {
+      messenger.hideCurrentSnackBar();
+      return errorText(e);
+    } finally {
+      slow.cancel();
+    }
   }
 
   @override

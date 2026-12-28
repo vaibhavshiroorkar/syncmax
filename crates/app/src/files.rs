@@ -2,12 +2,13 @@
 //! that match a search, a page at a time, for the app's files list (D24,
 //! D39). Reading only: nothing here changes a file.
 
+use std::collections::HashSet;
 use std::io::Read;
 
 use serde::{Deserialize, Serialize};
 use syncmax_daemon::engine::Engine;
 use syncmax_daemon::folder::FolderFs;
-use syncmax_index::{FileBrief, FileRow};
+use syncmax_index::{FileBrief, FileRow, NeedRow};
 
 use crate::{App, Error, Result};
 
@@ -25,10 +26,12 @@ pub struct FileItem {
     pub size: u64,
     /// When it was last changed, nanoseconds since 1970; 0 for a directory.
     pub mtime: i64,
-    /// The bytes are on this device. Always true for a file until download
-    /// on demand (M6) lists files kept elsewhere; then the UI offers to
-    /// fetch the ones that are not.
+    /// The bytes are on this device. False for a new file on its way here
+    /// (D45); download on demand (M6) will add files kept elsewhere.
     pub local: bool,
+    /// How much of the version on its way is here, in percent; None while
+    /// it is not being fetched.
+    pub percent: Option<u8>,
     /// The device that made this version; None for a directory.
     pub made_on: Option<String>,
     /// That device is this one.
@@ -199,10 +202,17 @@ fn page(
     limit: usize,
 ) -> syncmax_daemon::engine::Result<FilePage> {
     let ix = e.index();
+    // A send-only folder takes no changes, so nothing is on its way.
+    let takes = e.direction() != crate::Direction::SendOnly;
     let mut items = Vec::new();
     let after = match cursor {
         Cursor::Dirs(after) if words.is_empty() => {
-            let dirs = ix.list_dirs(dir, None, usize::MAX)?;
+            let mut dirs = ix.list_dirs(dir, None, usize::MAX)?;
+            if takes {
+                let here: HashSet<String> = dirs.iter().cloned().collect();
+                let new = ix.arriving_dirs(dir)?;
+                dirs.extend(new.into_iter().filter(|d| !here.contains(d)));
+            }
             let (names, more) = cut(dirs, |n| dir_key(n), after.map(|a| dir_key(&a)), limit);
             let next = more.then(|| format!("d:{}", names[names.len() - 1]));
             items.extend(names.into_iter().map(|name| dir_item(dir, name)));
@@ -217,17 +227,28 @@ fn page(
     let room = limit - items.len();
     if room == 0 {
         // The last directory filled the page.
-        let next = (!ix.list_files(dir)?.is_empty()).then(|| "f:".to_string());
+        let any = !ix.list_files(dir)?.is_empty() || (takes && !ix.arriving_files(dir)?.is_empty());
+        let next = any.then(|| "f:".to_string());
         return Ok(FilePage { items, next });
     }
-    let found = if words.is_empty() {
+    let matches = |path: &str| {
+        let path = path.to_lowercase();
+        words.iter().all(|w| path.contains(w))
+    };
+    let mut found = if words.is_empty() {
         ix.list_files(dir)?
     } else {
-        ix.search_files(dir, |path| {
-            let path = path.to_lowercase();
-            words.iter().all(|w| path.contains(w))
-        })?
+        ix.search_files(dir, matches)?
     };
+    if takes {
+        // Where they will stand once they are here.
+        let new = if words.is_empty() {
+            ix.arriving_files(dir)?
+        } else {
+            ix.search_arriving(dir, matches)?
+        };
+        found.extend(new.into_iter().filter(|f| !e.ignores().is_ignored(&f.path)));
+    }
     let (files, more) = cut(
         found,
         |f| file_key(sort, number(sort, f), &f.path),
@@ -240,8 +261,9 @@ fn page(
     });
     for f in files {
         // Read on the same thread as the list, so it is still there.
-        if let Some(row) = ix.get_file(&f.path)? {
-            items.push(file_item(e, row)?);
+        match ix.get_file(&f.path)? {
+            Some(row) if !row.entry.deleted => items.push(file_item(e, row)?),
+            _ => items.extend(ix.get_need(&f.path)?.map(|n| arriving_item(e, n))),
         }
     }
     Ok(FilePage { items, next })
@@ -280,6 +302,7 @@ fn dir_item(dir: &str, name: String) -> FileItem {
         size: 0,
         mtime: 0,
         local: true,
+        percent: None,
         made_on: None,
         made_here: false,
         not_sent: false,
@@ -308,6 +331,7 @@ fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Resu
         size: en.size,
         mtime: en.mtime,
         local: true,
+        percent: need.as_ref().and_then(|_| e.fetched_percent(&en.path)),
         made_on: Some(e.device_name(&en.origin)),
         made_here: en.origin == me,
         not_sent: row.private,
@@ -316,4 +340,23 @@ fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Resu
         is_dir: false,
         path: en.path,
     })
+}
+
+/// A new file this device does not have yet (D45).
+fn arriving_item(e: &Engine<FolderFs>, need: NeedRow) -> FileItem {
+    let en = need.entry;
+    FileItem {
+        name: base(&en.path).to_string(),
+        size: en.size,
+        mtime: en.mtime,
+        local: false,
+        percent: e.fetched_percent(&en.path),
+        made_on: Some(e.device_name(&en.origin)),
+        made_here: false,
+        not_sent: false,
+        incoming_from: Some(e.device_name(&need.peer)),
+        incoming_deleted: false,
+        is_dir: false,
+        path: en.path,
+    }
 }

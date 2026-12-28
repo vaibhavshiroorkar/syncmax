@@ -9,16 +9,34 @@ import 'theme.dart';
 /// How many shared file names the page lists before "and N more".
 const shownShares = 5;
 
+/// The folder a share goes into without asking (D44): the only one there
+/// is, if it sends what is added here. Null means ask.
+FolderInfo? onlyFolder(AppController c) {
+  final folders = c.isSetUp ? c.folders : const <FolderInfo>[];
+  return folders.length == 1 && _sends(folders.single) ? folders.single : null;
+}
+
+/// Files added to a Receive only folder would never be sent.
+bool _sends(FolderInfo f) => f.direction != SyncDirection.receiveOnly;
+
 /// Files shared to Syncmax from the gallery or another app (D35): pick
 /// the folder they go in. They are copied into the folder's top, as Add
 /// files does (D34). Leaving without a choice drops the share.
 class SharePage extends StatefulWidget {
-  const SharePage({super.key, required this.c, required this.names});
+  const SharePage({
+    super.key,
+    required this.c,
+    required this.names,
+    this.error,
+  });
 
   final AppController c;
 
   /// The shared files' names, as the sending app gives them.
   final List<String> names;
+
+  /// Why saving them without asking failed.
+  final String? error;
 
   @override
   State<SharePage> createState() => _SharePageState();
@@ -27,7 +45,7 @@ class SharePage extends StatefulWidget {
 class _SharePageState extends State<SharePage> {
   bool saving = false;
   bool saved = false;
-  String? error;
+  late String? error = widget.error;
 
   @override
   void dispose() {
@@ -46,7 +64,9 @@ class _SharePageState extends State<SharePage> {
     try {
       final line = await widget.c.saveShared(f);
       saved = true;
-      nav.pop();
+      // Back during a long copy closed this page already; a pop now would
+      // close the one below it.
+      if (mounted) nav.pop();
       messenger.showSnackBar(SnackBar(content: Text(line)));
     } catch (e) {
       if (mounted) setState(() => error = errorText(e));
@@ -122,8 +142,7 @@ class _FolderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Files added to a Receive only folder would never be sent.
-    final receiving = f.direction == SyncDirection.receiveOnly;
+    final receiving = !_sends(f);
     return ListTile(
       key: Key('share-to-${f.id}'),
       leading: const LineIcon(LinePaths.folder, size: 20),

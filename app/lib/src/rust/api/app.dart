@@ -481,9 +481,13 @@ class FileInfo {
   /// When it was last changed, milliseconds since 1970; 0 for a directory.
   final PlatformInt64 modifiedMs;
 
-  /// The bytes are on this device. Always true until download on demand
-  /// (M6) lists files kept elsewhere.
+  /// The bytes are on this device. False for a new file on its way here
+  /// (D45).
   final bool local;
+
+  /// How much of the version on its way is here, in percent; None while
+  /// it is not being fetched.
+  final int? percent;
 
   /// The device that made this version; None for a directory.
   final String? madeOn;
@@ -503,6 +507,7 @@ class FileInfo {
     required this.size,
     required this.modifiedMs,
     required this.local,
+    this.percent,
     this.madeOn,
     required this.madeHere,
     required this.notSent,
@@ -518,6 +523,7 @@ class FileInfo {
       size.hashCode ^
       modifiedMs.hashCode ^
       local.hashCode ^
+      percent.hashCode ^
       madeOn.hashCode ^
       madeHere.hashCode ^
       notSent.hashCode ^
@@ -535,6 +541,7 @@ class FileInfo {
           size == other.size &&
           modifiedMs == other.modifiedMs &&
           local == other.local &&
+          percent == other.percent &&
           madeOn == other.madeOn &&
           madeHere == other.madeHere &&
           notSent == other.notSent &&
@@ -601,6 +608,10 @@ class FolderInfo {
   final String id;
   final String name;
   final String location;
+
+  /// Changes whenever a file here comes, goes or changes (D45); only
+  /// good for comparing.
+  final String state;
   final bool hasStatus;
   final bool idle;
   final PlatformInt64 needs;
@@ -641,6 +652,7 @@ class FolderInfo {
     required this.id,
     required this.name,
     required this.location,
+    required this.state,
     required this.hasStatus,
     required this.idle,
     required this.needs,
@@ -675,6 +687,7 @@ class FolderInfo {
       id.hashCode ^
       name.hashCode ^
       location.hashCode ^
+      state.hashCode ^
       hasStatus.hashCode ^
       idle.hashCode ^
       needs.hashCode ^
@@ -711,6 +724,7 @@ class FolderInfo {
           id == other.id &&
           name == other.name &&
           location == other.location &&
+          state == other.state &&
           hasStatus == other.hasStatus &&
           idle == other.idle &&
           needs == other.needs &&

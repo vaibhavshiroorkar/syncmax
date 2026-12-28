@@ -17,6 +17,7 @@ abstract final class LinePaths {
   static const warning = 'M12 3.5 21 19.5H3zM12 10v4.5M12 17h.01'; // Readmax
   static const phone =
       'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM10.5 18h3'; // Readmax "screen"
+  static const arrowDown = 'M12 5v14M6 13l6 6 6-6';
   static const plus = 'M12 5v14M5 12h14'; // Readmax
   static const box = 'M5 5h14v14H5z';
   static const boxChecked = 'M5 5h14v14H5zM8 12l3 3 5-6';

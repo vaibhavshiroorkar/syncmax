@@ -2614,6 +2614,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   ConflictInfo dco_decode_conflict_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2675,8 +2681,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FileInfo dco_decode_file_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 11)
-      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
+    if (arr.length != 12)
+      throw Exception('unexpected arr length: expect 12 but see ${arr.length}');
     return FileInfo(
       name: dco_decode_String(arr[0]),
       path: dco_decode_String(arr[1]),
@@ -2684,11 +2690,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       size: dco_decode_i_64(arr[3]),
       modifiedMs: dco_decode_i_64(arr[4]),
       local: dco_decode_bool(arr[5]),
-      madeOn: dco_decode_opt_String(arr[6]),
-      madeHere: dco_decode_bool(arr[7]),
-      notSent: dco_decode_bool(arr[8]),
-      incomingFrom: dco_decode_opt_String(arr[9]),
-      incomingDeleted: dco_decode_bool(arr[10]),
+      percent: dco_decode_opt_box_autoadd_u_8(arr[6]),
+      madeOn: dco_decode_opt_String(arr[7]),
+      madeHere: dco_decode_bool(arr[8]),
+      notSent: dco_decode_bool(arr[9]),
+      incomingFrom: dco_decode_opt_String(arr[10]),
+      incomingDeleted: dco_decode_bool(arr[11]),
     );
   }
 
@@ -2714,8 +2721,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FolderInfo dco_decode_folder_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 30)
-      throw Exception('unexpected arr length: expect 30 but see ${arr.length}');
+    if (arr.length != 31)
+      throw Exception('unexpected arr length: expect 31 but see ${arr.length}');
     return FolderInfo(
       rules: dco_decode_folder_rules(arr[0]),
       waiting: dco_decode_list_wait_reason(arr[1]),
@@ -2734,19 +2741,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: dco_decode_String(arr[14]),
       name: dco_decode_String(arr[15]),
       location: dco_decode_String(arr[16]),
-      hasStatus: dco_decode_bool(arr[17]),
-      idle: dco_decode_bool(arr[18]),
-      needs: dco_decode_i_64(arr[19]),
-      inFlight: dco_decode_u_32(arr[20]),
-      held: dco_decode_list_String(arr[21]),
-      guardWaiting: dco_decode_opt_box_autoadd_i_64(arr[22]),
-      stopped: dco_decode_opt_String(arr[23]),
-      lastError: dco_decode_opt_String(arr[24]),
-      updatedMs: dco_decode_i_64(arr[25]),
-      conflicts: dco_decode_u_32(arr[26]),
-      peers: dco_decode_list_peer_info(arr[27]),
-      paused: dco_decode_bool(arr[28]),
-      syncingOnce: dco_decode_bool(arr[29]),
+      state: dco_decode_String(arr[17]),
+      hasStatus: dco_decode_bool(arr[18]),
+      idle: dco_decode_bool(arr[19]),
+      needs: dco_decode_i_64(arr[20]),
+      inFlight: dco_decode_u_32(arr[21]),
+      held: dco_decode_list_String(arr[22]),
+      guardWaiting: dco_decode_opt_box_autoadd_i_64(arr[23]),
+      stopped: dco_decode_opt_String(arr[24]),
+      lastError: dco_decode_opt_String(arr[25]),
+      updatedMs: dco_decode_i_64(arr[26]),
+      conflicts: dco_decode_u_32(arr[27]),
+      peers: dco_decode_list_peer_info(arr[28]),
+      paused: dco_decode_bool(arr[29]),
+      syncingOnce: dco_decode_bool(arr[30]),
     );
   }
 
@@ -2931,6 +2939,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_u_32(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_u_8(raw);
   }
 
   @protected
@@ -3249,6 +3263,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_u_8(deserializer));
+  }
+
+  @protected
   ConflictInfo sse_decode_conflict_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_path = sse_decode_String(deserializer);
@@ -3309,6 +3329,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_size = sse_decode_i_64(deserializer);
     var var_modifiedMs = sse_decode_i_64(deserializer);
     var var_local = sse_decode_bool(deserializer);
+    var var_percent = sse_decode_opt_box_autoadd_u_8(deserializer);
     var var_madeOn = sse_decode_opt_String(deserializer);
     var var_madeHere = sse_decode_bool(deserializer);
     var var_notSent = sse_decode_bool(deserializer);
@@ -3321,6 +3342,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       size: var_size,
       modifiedMs: var_modifiedMs,
       local: var_local,
+      percent: var_percent,
       madeOn: var_madeOn,
       madeHere: var_madeHere,
       notSent: var_notSent,
@@ -3364,6 +3386,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_location = sse_decode_String(deserializer);
+    var var_state = sse_decode_String(deserializer);
     var var_hasStatus = sse_decode_bool(deserializer);
     var var_idle = sse_decode_bool(deserializer);
     var var_needs = sse_decode_i_64(deserializer);
@@ -3395,6 +3418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: var_id,
       name: var_name,
       location: var_location,
+      state: var_state,
       hasStatus: var_hasStatus,
       idle: var_idle,
       needs: var_needs,
@@ -3688,6 +3712,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_u_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_u_8(deserializer));
     } else {
       return null;
     }
@@ -4017,6 +4052,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_8(self, serializer);
+  }
+
+  @protected
   void sse_encode_conflict_info(ConflictInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.path, serializer);
@@ -4063,6 +4104,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_64(self.size, serializer);
     sse_encode_i_64(self.modifiedMs, serializer);
     sse_encode_bool(self.local, serializer);
+    sse_encode_opt_box_autoadd_u_8(self.percent, serializer);
     sse_encode_opt_String(self.madeOn, serializer);
     sse_encode_bool(self.madeHere, serializer);
     sse_encode_bool(self.notSent, serializer);
@@ -4103,6 +4145,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.location, serializer);
+    sse_encode_String(self.state, serializer);
     sse_encode_bool(self.hasStatus, serializer);
     sse_encode_bool(self.idle, serializer);
     sse_encode_i_64(self.needs, serializer);
@@ -4382,6 +4425,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_u_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_u_8(self, serializer);
     }
   }
 

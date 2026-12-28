@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
@@ -10,6 +11,7 @@ import '../words.dart';
 import 'add_files_sheet.dart';
 import 'history_page.dart';
 import 'line_icon.dart';
+import 'motion.dart';
 import 'parts.dart';
 import 'theme.dart';
 import 'thumbs.dart';
@@ -27,9 +29,10 @@ const filesPageSize = 200;
 /// same order and look (D39).
 ///
 /// Add files copies picked files into the directory shown (D34). Still
-/// not a file manager: no rename, move or delete here (D24). Download on
-/// demand (M6) will add an action to files whose [FileInfo.local] is
-/// false.
+/// not a file manager: no rename, move or delete here (D24).
+///
+/// The list follows the folder by itself, and shows new files on their way
+/// here in the place they will have (D45): [FileInfo.local] is false.
 class FilesPage extends StatefulWidget {
   const FilesPage({
     super.key,
@@ -70,6 +73,16 @@ class _FilesPageState extends State<FilesPage> {
   /// Counts the lists asked for: an answer for an older one is dropped.
   int _list = 0;
 
+  /// The folder as it was when the list was last asked for.
+  Object? _seen;
+  bool _following = false;
+
+  /// Items the last look added; they ease in when they first show.
+  final _fresh = <String>{};
+
+  /// Items that ease out before the list drops them.
+  Set<String> _leaving = const {};
+
   bool get done => started && next == null;
 
   bool get grid => widget.c.settings.filesGrid;
@@ -77,22 +90,107 @@ class _FilesPageState extends State<FilesPage> {
   @override
   void initState() {
     super.initState();
-    widget.c.addListener(_settingsChanged);
+    widget.c.addListener(_changed);
     _more();
   }
 
   @override
   void dispose() {
-    widget.c.removeListener(_settingsChanged);
+    widget.c.removeListener(_changed);
     _typing?.cancel();
     super.dispose();
   }
 
-  /// Also when a page above this one chose another order.
-  void _settingsChanged() {
-    if (sort == widget.c.settings.filesSort) return;
-    sort = widget.c.settings.filesSort;
-    _reload();
+  /// At every look at the folders, once a second while syncing, and when a
+  /// page above this one chose another order.
+  void _changed() {
+    if (sort != widget.c.settings.filesSort) {
+      sort = widget.c.settings.filesSort;
+      _reload();
+    } else if (_folder.inFlight > 0 || _mark != _seen) {
+      _follow();
+    }
+  }
+
+  /// The folder as it is now; the one the page opened with if it is gone.
+  FolderInfo get _folder {
+    for (final f in widget.c.folders) {
+      if (f.id == widget.folder.id) return f;
+    }
+    return widget.folder;
+  }
+
+  /// Another value means that the list may differ.
+  Object get _mark {
+    final f = _folder;
+    return (f.state, f.needs, f.inFlight, f.notSent, f.notApplied);
+  }
+
+  Future<FileListing> _ask(String? cursor) => widget.c.app.listFiles(
+    folderId: widget.folder.id,
+    dir: widget.dir,
+    sort: sort,
+    search: search,
+    cursor: cursor,
+    limit: filesPageSize,
+  );
+
+  /// List again as far as it was loaded, and ease what differs into place.
+  /// Not while a page above shows: a photo viewer counts on the items.
+  Future<void> _follow() async {
+    bool busy() =>
+        !mounted || loading || !(ModalRoute.of(context)?.isCurrent ?? true);
+    if (_following || busy() || (!started && error == null)) return;
+    _following = true;
+    _seen = _mark;
+    final exit = Motion.of(context, Motion.exit);
+    final list = _list;
+    bool stale() => busy() || list != _list;
+    try {
+      final now = <FileInfo>[];
+      String? at;
+      do {
+        final page = await _ask(at);
+        now.addAll(page.items);
+        at = page.next;
+      } while (at != null && now.length < items.length);
+      if (stale()) {
+        _seen = null;
+        return;
+      }
+      if (listEquals(now, items) && at == next && error == null) return;
+
+      final had = {for (final f in items) f.path};
+      final has = {for (final f in now) f.path};
+      final gone = had.difference(has);
+      if (gone.isNotEmpty && exit > Duration.zero) {
+        setState(() => _leaving = gone);
+        await Future<void>.delayed(exit);
+        if (stale()) {
+          _seen = null;
+          if (mounted) setState(() => _leaving = const {});
+          return;
+        }
+      }
+      setState(() {
+        _leaving = const {};
+        if (started) _fresh.addAll(has.difference(had));
+        items
+          ..clear()
+          ..addAll(now);
+        next = at;
+        started = true;
+        error = null;
+      });
+      // What is off screen now is not new when it scrolls into view.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _fresh.clear());
+    } catch (e) {
+      // Ask again at the next look.
+      _seen = null;
+      if (!stale()) setState(() => error = errorText(e));
+    } finally {
+      _following = false;
+    }
   }
 
   /// The next page. Asked again meanwhile, it is still the same one.
@@ -104,16 +202,10 @@ class _FilesPageState extends State<FilesPage> {
   Future<void> _fetch() async {
     final list = _list;
     final first = !started;
+    if (first) _seen = _mark;
     setState(() => loading = true);
     try {
-      final page = await widget.c.app.listFiles(
-        folderId: widget.folder.id,
-        dir: widget.dir,
-        sort: sort,
-        search: search,
-        cursor: next,
-        limit: filesPageSize,
-      );
+      final page = await _ask(next);
       if (!mounted || list != _list) return;
       setState(() {
         if (first) items.clear();
@@ -192,13 +284,14 @@ class _FilesPageState extends State<FilesPage> {
       );
       if (line == null) return;
       messenger.showSnackBar(SnackBar(content: Text(line)));
-      await _reload();
+      await _follow();
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
     }
   }
 
   void _openItem(FileInfo f) {
+    if (!f.local) return;
     if (f.isDir) {
       Navigator.push(
         context,
@@ -289,12 +382,6 @@ class _FilesPageState extends State<FilesPage> {
       appBar: ColumnAppBar(
         title: PageTitle(title, subtitle: where),
         actions: [
-          IconButton(
-            key: const Key('files-reload'),
-            tooltip: 'Reload',
-            icon: const LineIcon(LinePaths.refresh, size: 20),
-            onPressed: _reload,
-          ),
           // A phone's title bar has no room for two labelled buttons.
           if (widget.c.host.isPhone)
             IconButton(
@@ -353,6 +440,7 @@ class _FilesPageState extends State<FilesPage> {
                       ? _tiles(box.maxWidth - 2 * page.left, manager)
                       : SliverList.builder(
                           itemCount: items.length,
+                          findChildIndexCallback: _indexOf,
                           itemBuilder: (context, i) => _row(items[i], manager),
                         ),
                 ),
@@ -428,38 +516,67 @@ class _FilesPageState extends State<FilesPage> {
     ],
   );
 
-  Widget _row(FileInfo f, String manager) => _FileRow(
-    f: f,
-    preview: _preview(f, large: false),
-    where: _where(f),
-    manager: manager,
-    onTap: () => _openItem(f),
-    onAct: (a) => _act(f, a),
+  Widget _row(FileInfo f, String manager) => _eased(
+    f,
+    child: EasedHeight(
+      child: _FileRow(
+        f: f,
+        preview: _preview(f, large: false),
+        where: _where(f),
+        manager: manager,
+        onTap: () => _openItem(f),
+        onAct: (a) => _act(f, a),
+      ),
+    ),
   );
+
+  Widget _eased(FileInfo f, {Offset? cell, required Widget child}) => EasedItem(
+    key: ValueKey(f.path),
+    isNew: _fresh.contains(f.path),
+    leaving: _leaving.contains(f.path),
+    cell: cell,
+    child: child,
+  );
+
+  /// Lets an item keep its state, a ring or an animation, when it moves.
+  int? _indexOf(Key key) {
+    final path = (key as ValueKey<String>).value;
+    final i = items.indexWhere((f) => f.path == path);
+    return i < 0 ? null : i;
+  }
 
   Widget _tiles(double width, String manager) {
     const gap = Space.m;
     final columns = math.max(2, (width / 150).ceil());
     final side = (width - gap * (columns - 1)) / columns;
+    final height =
+        side + _FileTile.captionHeight(MediaQuery.textScalerOf(context));
     return SliverGrid.builder(
       itemCount: items.length,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: columns,
         crossAxisSpacing: gap,
         mainAxisSpacing: gap,
-        mainAxisExtent:
-            side + _FileTile.captionHeight(MediaQuery.textScalerOf(context)),
+        mainAxisExtent: height,
       ),
+      findChildIndexCallback: _indexOf,
       itemBuilder: (context, i) {
         final f = items[i];
-        return _FileTile(
-          f: f,
-          side: side,
-          preview: _preview(f, large: true),
-          where: _where(f),
-          manager: manager,
-          onTap: () => _openItem(f),
-          onAct: (a) => _act(f, a),
+        return _eased(
+          f,
+          cell: Offset(
+            i % columns * (side + gap),
+            i ~/ columns * (height + gap),
+          ),
+          child: _FileTile(
+            f: f,
+            side: side,
+            preview: _preview(f, large: true),
+            where: _where(f),
+            manager: manager,
+            onTap: () => _openItem(f),
+            onAct: (a) => _act(f, a),
+          ),
         );
       },
     );
@@ -470,7 +587,14 @@ class _FilesPageState extends State<FilesPage> {
     location: widget.folder.location,
     file: f,
     large: large,
+    moving: _moving,
   );
+
+  /// Files can come in now, so the rings turn.
+  bool get _moving {
+    final f = _folder;
+    return !f.paused && f.waiting.isEmpty && f.peers.any((p) => p.connected);
+  }
 
   /// In search results, the subfolder a file is in; null if it is in the
   /// one shown.
@@ -527,8 +651,12 @@ class _FilesPageState extends State<FilesPage> {
 enum _Act { open, elsewhere, share, show, history }
 
 /// What a file's row or tile says when something is not as elsewhere.
-String? _notice(FileInfo f) =>
-    incomingText(f) ?? (f.notSent ? 'Changed here, not sent' : null);
+String? _notice(FileInfo f) => !f.local
+    // A tile has no room for more.
+    ? (f.percent == null
+          ? 'On its way'
+          : '${f.percent}% of ${sizeText(f.size)}')
+    : incomingText(f) ?? (f.notSent ? 'Changed here, not sent' : null);
 
 class _FileRow extends StatelessWidget {
   const _FileRow({
@@ -578,7 +706,8 @@ class _FileRow extends StatelessWidget {
                       ),
                       if (where != null)
                         Text('in $where', style: text.bodySmall),
-                      if (!f.isDir) Text(fileMeta(f), style: text.bodySmall),
+                      if (!f.isDir && f.local)
+                        Text(fileMeta(f), style: text.bodySmall),
                       if (f.notSent)
                         Text('Changed here, not sent', style: text.bodySmall),
                       if (incoming != null)
@@ -591,7 +720,7 @@ class _FileRow extends StatelessWidget {
                 ),
                 if (f.isDir)
                   const LineIcon(LinePaths.chevronRight, size: 20)
-                else
+                else if (f.local)
                   _Menu(f: f, manager: manager, onAct: onAct),
               ],
             ),
@@ -629,7 +758,7 @@ class _FileTile extends StatelessWidget {
       Space.xs + (scale.scale(13) + scale.scale(12)) * 1.5;
 
   Future<void> _menu(BuildContext context, Offset? at) async {
-    if (f.isDir) return;
+    if (f.isDir || !f.local) return;
     final box = context.findRenderObject()! as RenderBox;
     final screen =
         Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;

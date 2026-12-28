@@ -3229,6 +3229,7 @@ impl SseDecode for crate::api::app::FileInfo {
         let mut var_size = <i64>::sse_decode(deserializer);
         let mut var_modifiedMs = <i64>::sse_decode(deserializer);
         let mut var_local = <bool>::sse_decode(deserializer);
+        let mut var_percent = <Option<u8>>::sse_decode(deserializer);
         let mut var_madeOn = <Option<String>>::sse_decode(deserializer);
         let mut var_madeHere = <bool>::sse_decode(deserializer);
         let mut var_notSent = <bool>::sse_decode(deserializer);
@@ -3241,6 +3242,7 @@ impl SseDecode for crate::api::app::FileInfo {
             size: var_size,
             modified_ms: var_modifiedMs,
             local: var_local,
+            percent: var_percent,
             made_on: var_madeOn,
             made_here: var_madeHere,
             not_sent: var_notSent,
@@ -3296,6 +3298,7 @@ impl SseDecode for crate::api::app::FolderInfo {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_location = <String>::sse_decode(deserializer);
+        let mut var_state = <String>::sse_decode(deserializer);
         let mut var_hasStatus = <bool>::sse_decode(deserializer);
         let mut var_idle = <bool>::sse_decode(deserializer);
         let mut var_needs = <i64>::sse_decode(deserializer);
@@ -3327,6 +3330,7 @@ impl SseDecode for crate::api::app::FolderInfo {
             id: var_id,
             name: var_name,
             location: var_location,
+            state: var_state,
             has_status: var_hasStatus,
             idle: var_idle,
             needs: var_needs,
@@ -3640,6 +3644,17 @@ impl SseDecode for Option<u32> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<u32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<u8> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u8>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -4129,6 +4144,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::FileInfo {
             self.size.into_into_dart().into_dart(),
             self.modified_ms.into_into_dart().into_dart(),
             self.local.into_into_dart().into_dart(),
+            self.percent.into_into_dart().into_dart(),
             self.made_on.into_into_dart().into_dart(),
             self.made_here.into_into_dart().into_dart(),
             self.not_sent.into_into_dart().into_dart(),
@@ -4201,6 +4217,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::FolderInfo {
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.location.into_into_dart().into_dart(),
+            self.state.into_into_dart().into_dart(),
             self.has_status.into_into_dart().into_dart(),
             self.idle.into_into_dart().into_dart(),
             self.needs.into_into_dart().into_dart(),
@@ -4634,6 +4651,7 @@ impl SseEncode for crate::api::app::FileInfo {
         <i64>::sse_encode(self.size, serializer);
         <i64>::sse_encode(self.modified_ms, serializer);
         <bool>::sse_encode(self.local, serializer);
+        <Option<u8>>::sse_encode(self.percent, serializer);
         <Option<String>>::sse_encode(self.made_on, serializer);
         <bool>::sse_encode(self.made_here, serializer);
         <bool>::sse_encode(self.not_sent, serializer);
@@ -4688,6 +4706,7 @@ impl SseEncode for crate::api::app::FolderInfo {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.location, serializer);
+        <String>::sse_encode(self.state, serializer);
         <bool>::sse_encode(self.has_status, serializer);
         <bool>::sse_encode(self.idle, serializer);
         <i64>::sse_encode(self.needs, serializer);
@@ -4956,6 +4975,16 @@ impl SseEncode for Option<u32> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <u32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<u8> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u8>::sse_encode(value, serializer);
         }
     }
 }

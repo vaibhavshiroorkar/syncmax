@@ -21,6 +21,7 @@ FolderInfo folder({
     ),
   ],
 }) => FolderInfo(
+  state: '1',
   rules: const FolderRules(
     noMobileData: false,
     noMetered: false,

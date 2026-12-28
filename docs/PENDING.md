@@ -139,10 +139,10 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
     device. On the phone, also pick a photo from the gallery's tab in
     the picker.
 
-18. **Share to Syncmax (D35, U), about 3 minutes on the phone**: in the
-    gallery, select two photos, Share, Syncmax. Save to Syncmax lists
-    them; tap a folder. They appear in its Files page and reach the
-    PC. Share again and press Back: nothing is added.
+18. **Share to Syncmax (D35, D44, U), about 3 minutes on the phone**: in
+    the gallery, select two photos, Share, Syncmax. With one folder they
+    are saved at once; with more, tap a folder. They appear in its Files
+    page with their own names and reach the PC.
 
 19. **About and updates (D36, U), about 2 minutes on the phone and the
     PC**: Settings, About shows the version. Check now says when it
@@ -184,6 +184,11 @@ section of [CHANGELOG.md](CHANGELOG.md). Milestones are defined in
 
 25. **The Windows download (D42, U), on another PC if you have one**: open
     the README's Windows link, unzip, and start `syncmax.exe`.
+
+26. **Files that show by themselves (D45, U), about 2 minutes**: open a
+    folder's Files page on the phone and copy a video into that folder
+    on the PC. A placeholder with a filling ring appears, then the video.
+    Nothing should jump, and no reload is needed.
 
 ## Preview 1: history and conflicts in the app (done 2026-12-19; hand check waits on item 6)
 
@@ -409,6 +414,12 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - [ ] 4. Network, phone and storage (G6, G7, G8).
 - [ ] 5. In-app update (G16): release signing, Android signing key, a
       Windows installer (a zip ships since D42), then the updater.
+
+## Follow-ups of the live files list (D45)
+
+- History and Conflicts still read their list once, when they open.
+- A file another app puts in the folder on a phone shows after the next
+  scan, up to 30 s: Android tells Syncmax nothing about such files.
 
 ## Quick send and clipboard (0.4, planned 2026-12-19, not started)
 

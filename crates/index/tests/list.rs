@@ -187,3 +187,50 @@ fn a_page_of_a_million_file_folder_is_fast() {
     }
     assert!(one < std::time::Duration::from_secs(1), "{one:?}");
 }
+
+/// A version of `path` that waits to be applied; returns its need.
+fn need(ix: &Index, path: &str, deleted: bool) -> i64 {
+    let e = Entry {
+        path: path.into(),
+        size: 7,
+        mtime: 5,
+        version: VersionVector::new().bumped(DEV).bumped(DEV),
+        deleted,
+        origin: DEV,
+        list_hash: [0; 32],
+        chunk_count: 0,
+    };
+    ix.put_need(&DEV, &e, None, None).unwrap()
+}
+
+/// D45: new files on their way are listed apart from those here. Not a
+/// newer version of one that is here, a delete, or one held back.
+#[test]
+fn only_new_files_that_will_be_applied_are_arriving() {
+    let ix = Index::open_memory("list_arriving").unwrap();
+    put(&ix, "here.txt", false);
+    put(&ix, "deleted.txt", true);
+    need(&ix, "here.txt", false);
+    need(&ix, "deleted.txt", false);
+    need(&ix, "gone.txt", true);
+    need(&ix, "new.txt", false);
+    need(&ix, "docs/deep/a.txt", false);
+    need(&ix, "docs/b.txt", false);
+    ix.hold_need(need(&ix, "held.txt", false)).unwrap();
+    ix.hold_ignored_need(need(&ix, "junk/x.tmp", false))
+        .unwrap();
+
+    let paths = |dir: &str| -> Vec<String> {
+        let found = ix.arriving_files(dir).unwrap();
+        found.into_iter().map(|f| f.path).collect()
+    };
+    // Deleted here, and back from the other device: new again.
+    assert_eq!(paths(""), ["deleted.txt", "new.txt"]);
+    assert_eq!(paths("docs"), ["docs/b.txt"]);
+    assert_eq!(ix.arriving_dirs("").unwrap(), ["docs"]);
+    assert_eq!(ix.arriving_dirs("docs").unwrap(), ["deep"]);
+    let found = ix.search_arriving("", |p| p.contains("txt")).unwrap();
+    assert_eq!(found.len(), 4);
+    // The list of files here does not change.
+    assert_eq!(files(&ix, ""), ["here.txt"]);
+}

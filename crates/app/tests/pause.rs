@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use syncmax_app::{App, Offer, StdOpener};
+use syncmax_app::{App, FileQuery, Offer, StdOpener};
 
 const LIMIT: Duration = Duration::from_secs(60);
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -212,4 +212,52 @@ fn a_pause_in_the_middle_of_a_transfer_leaves_no_partial_file() {
         read(&dir_pc.join("big.bin")).is_some_and(|b| b == big)
     });
     drop((pc, phone, tmp));
+}
+
+/// D45: while a new file comes in, the files list shows it as not here yet,
+/// with how much of it is, and the folder's `state` changes once it is.
+#[test]
+fn a_file_on_its_way_is_listed_until_it_is_here() {
+    let Pair {
+        tmp: _tmp,
+        pc: _pc,
+        phone,
+        folder,
+        dir_pc,
+        dir_phone: _,
+    } = paired();
+    let list = || {
+        phone
+            .list_files(&folder, "", &FileQuery::default(), None, 10)
+            .unwrap()
+            .items
+    };
+    wait_until("the first status", || {
+        !phone.folders().unwrap()[0].state.is_empty()
+    });
+    let before = phone.folders().unwrap()[0].state.clone();
+
+    let big = noise(7, 200 << 20);
+    std::fs::write(dir_pc.join("big.bin"), &big).unwrap();
+    let mut seen = Vec::new();
+    wait_until("the file to arrive", || {
+        // Once without the pause of wait_until, to see more of it.
+        let items = list();
+        let Some(f) = items.first() else { return false };
+        assert_eq!((f.name.as_str(), f.size), ("big.bin", big.len() as u64));
+        if !f.local {
+            assert_eq!(f.incoming_from.as_deref(), Some("pc"));
+            seen.push(f.percent);
+        }
+        f.local
+    });
+    assert!(!seen.is_empty(), "never listed on its way");
+    let known: Vec<u8> = seen.iter().copied().flatten().collect();
+    assert!(known.is_sorted(), "went backwards: {seen:?}");
+    assert!(known.iter().any(|p| (1..100).contains(p)), "{seen:?}");
+    wait_until("the new state", || {
+        phone.folders().unwrap()[0].state != before
+    });
+    let f = &list()[0];
+    assert!(f.local && f.percent.is_none() && f.incoming_from.is_none());
 }

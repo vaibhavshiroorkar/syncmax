@@ -80,6 +80,14 @@ pub(crate) struct Fetch {
 }
 
 impl Fetch {
+    /// How much of the file at `path` is here, in percent; None while it
+    /// is not being fetched.
+    pub fn percent(&self, path: &str) -> Option<u8> {
+        let job = self.jobs.get(path)?;
+        let all = job.list.len().max(1);
+        Some((all.saturating_sub(job.missing) * 100 / all) as u8)
+    }
+
     /// One line on what is in flight, for diagnostics.
     pub fn describe(&self) -> String {
         let jobs: Vec<String> = self

@@ -28,6 +28,9 @@ pub struct FolderView {
     pub name: String,
     /// A path, or a SAF tree URI on Android.
     pub location: String,
+    /// Changes whenever a file here comes, goes or changes, as of the last
+    /// status; empty before the first. Only good for comparing.
+    pub state: String,
     /// The daemon has written status for this folder at least once.
     pub has_status: bool,
     /// Nothing to send, apply or fetch.
@@ -138,6 +141,9 @@ pub(crate) fn folders(
                 id: f.id.clone(),
                 name: f.name.clone(),
                 location: f.path.to_string_lossy().into_owned(),
+                state: s
+                    .as_ref()
+                    .map_or_else(String::new, |s| s.state_hash.clone()),
                 has_status: s.is_some(),
                 idle: s.as_ref().is_some_and(|s| s.idle),
                 needs: s.as_ref().map_or(0, |s| s.needs),
