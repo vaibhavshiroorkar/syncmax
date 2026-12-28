@@ -38,6 +38,9 @@ pub struct Observed {
     pub written: HashSet<[u8; 32]>,
     /// The first broken store invariants (I6, I7) of a cloud run.
     pub store: Vec<String>,
+    /// What was wrong while files were still removed from some devices
+    /// only (D47), before they were all brought back.
+    pub away: Vec<String>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -55,6 +58,9 @@ pub struct Stats {
     /// App actions (restore, resolve) that ran, and that were refused.
     pub app_done: u64,
     pub app_refused: u64,
+    /// Files removed from one device only, and brought back (D47).
+    pub removed_here: u64,
+    pub brought_back: u64,
 }
 
 pub struct Device {
@@ -271,6 +277,45 @@ impl World {
                 Some(false)
             }
             Call::Crashed => None,
+        }
+    }
+
+    /// Ask to remove files from this device only (D47). They go once a
+    /// peer answers. Returns as [`World::app_call`] does.
+    pub fn start_removal(&mut self, d: usize, paths: &[String]) -> Option<bool> {
+        self.app_call(d, |e, _| e.start_removal(paths).map(|_| Default::default()))
+    }
+
+    pub fn bring_back(&mut self, d: usize, paths: &[String]) -> Option<bool> {
+        let mut n = 0;
+        let r = self.app_call(d, |e, _| {
+            n = e.bring_back(paths)?;
+            Ok(Default::default())
+        });
+        self.stats.brought_back += n as u64;
+        r
+    }
+
+    /// Files removed from this device only.
+    pub fn away(&self, d: usize) -> Vec<String> {
+        let mut out = Vec::new();
+        self.engine(d)
+            .index()
+            .for_each_file(|r| {
+                if !r.entry.deleted && !r.here() {
+                    out.push(r.entry.path);
+                }
+            })
+            .unwrap();
+        out
+    }
+
+    pub fn bring_back_all(&mut self, d: usize) {
+        self.engine_mut(d).cancel_removal();
+        let away = self.away(d);
+        if !away.is_empty() {
+            self.stats.removed_here += away.len() as u64;
+            assert_eq!(self.bring_back(d, &away), Some(true));
         }
     }
 

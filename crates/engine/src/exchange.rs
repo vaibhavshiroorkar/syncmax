@@ -1,7 +1,7 @@
 //! Index exchange: hellos, index batches, and chunk lists sent as splices
 //! against a base the receiver may hold (plan, choice 5).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use syncmax_chunker::{Splice, apply_splice, list_hash};
 use syncmax_fs::{Fs, names};
@@ -29,6 +29,10 @@ pub(crate) struct Peer {
     pub lists_wanted: BTreeSet<(String, [u8; 32])>,
     /// Pages of lists arriving, by path.
     pub pages: BTreeMap<String, Vec<ChunkRef>>,
+    /// It answers `AskHeld` (D47).
+    pub answers_held: bool,
+    /// The files of each `AskHeld` sent to it and not answered, oldest first.
+    pub asked_held: VecDeque<Vec<String>>,
 }
 
 fn wire_entry(ix: &Index, row: &FileRow) -> Result<WireEntry> {
@@ -123,6 +127,7 @@ impl<F: Fs> Engine<F> {
             index_id: self.ix.index_id()?,
             since_index_id,
             since,
+            answers_held: true,
         })))
     }
 
@@ -141,6 +146,7 @@ impl<F: Fs> Engine<F> {
         let p = self.peers.entry(peer).or_default();
         p.sent = Some(since);
         p.index_id = Some(h.index_id);
+        p.answers_held = h.answers_held;
         Ok(())
     }
 
@@ -165,8 +171,12 @@ impl<F: Fs> Engine<F> {
                 };
                 let upto = last.seq;
                 let mut entries = Vec::new();
-                // Skip versions that came from this peer: it has them.
-                for row in rows.iter().filter(|r| !r.private && r.source != Some(peer)) {
+                // Skip versions that came from this peer: it has them. Also
+                // files removed from this device (D47): it cannot serve
+                // them. One that comes back gets a new sequence.
+                for row in rows.iter().filter(|r| {
+                    !r.private && r.source != Some(peer) && (r.entry.deleted || r.here())
+                }) {
                     entries.push(wire_entry(&self.ix, row)?);
                 }
                 skipped = entries.is_empty();

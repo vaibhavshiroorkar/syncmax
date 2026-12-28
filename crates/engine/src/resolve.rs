@@ -12,7 +12,7 @@
 use std::io;
 
 use syncmax_fs::Fs;
-use syncmax_index::Index;
+use syncmax_index::{FileRow, Index, Presence};
 use syncmax_types::{ChunkRef, Entry, Mtime};
 
 use crate::apply::numbered;
@@ -56,7 +56,8 @@ impl<F: Fs> Engine<F> {
     /// Open conflicts, by copy path.
     pub fn conflicts(&self) -> Result<Vec<Conflict>> {
         let mut out = Vec::new();
-        for row in self.ix.conflict_copies()? {
+        // A copy removed from this device (D47) is settled elsewhere.
+        for row in self.ix.conflict_copies()?.into_iter().filter(FileRow::here) {
             let Some((path, copy_device)) = parse_conflict_name(&row.entry.path) else {
                 continue;
             };
@@ -83,7 +84,7 @@ impl<F: Fs> Engine<F> {
         let copy = self
             .ix
             .get_file(copy_path)?
-            .filter(|r| !r.entry.deleted)
+            .filter(FileRow::here)
             .ok_or_else(|| refused("the conflict copy is gone"))?;
         let chunks = self.ix.file_chunks(copy.id)?;
         let changed = match keep {
@@ -194,7 +195,7 @@ impl<F: Fs> Engine<F> {
         let prior = self.ix.get_file(to)?;
         let live = prior.as_ref().filter(|p| !p.entry.deleted);
         let delta = local_delta(&self.ix, to, live, chunks, list_hash)?;
-        let stashed = match live {
+        let stashed = match live.filter(|l| l.here()) {
             Some(l) => Some((self.ix.file_chunks(l.id)?, self.stash(to, now)?)),
             None => None,
         };
@@ -236,6 +237,7 @@ impl<F: Fs> Engine<F> {
                 ix.add_history(&l.entry, stored, old, now, why)?;
             }
             self.record_local(&mut e, prior.as_ref(), delta.as_ref(), chunks)?;
+            ix.set_presence(&e.path, Presence::Here)?;
             also(ix)?;
             Ok(())
         })?;

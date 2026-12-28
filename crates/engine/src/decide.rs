@@ -20,6 +20,9 @@ pub enum Action {
     Ignore,
     /// Record this entry; the local bytes stay as they are.
     Meta(Entry),
+    /// Record this newer version of a file removed from this device (D47),
+    /// without its bytes. [`decide`] never plans it.
+    Note(Entry),
     /// Move the local file to history, then record this tombstone.
     Delete(Entry),
     /// Fetch the remote bytes into the path and record `entry`. If `copy` is

@@ -5,7 +5,7 @@ use std::io;
 
 use syncmax_chunker::{chunk_stream, list_hash, splice_between};
 use syncmax_fs::{FileMeta, Fs};
-use syncmax_index::{Delta, FileRow, Index};
+use syncmax_index::{Delta, FileRow, Index, Presence};
 use syncmax_types::{ChunkRef, Entry, Mtime};
 
 use crate::{Engine, Result, ScanReport};
@@ -90,11 +90,14 @@ impl<F: Fs> Engine<F> {
             .for_each_file(|row| match disk.remove(&row.entry.path) {
                 _ if ig.is_ignored(&row.entry.path) => {}
                 Some(m) => {
-                    if row.entry.deleted || m.size != row.entry.size || m.mtime != row.entry.mtime {
+                    // A file at a path removed from this device (D47) is
+                    // read whatever its size and time say.
+                    if !row.here() || m.size != row.entry.size || m.mtime != row.entry.mtime {
                         changed.push((m, Some(row)));
                     }
                 }
-                None if !row.entry.deleted => gone.push(row),
+                // Not a file removed from this device only (D47).
+                None if row.here() => gone.push(row),
                 None => {}
             })?;
         changed.extend(disk.into_values().map(|m| (m, None)));
@@ -117,7 +120,18 @@ impl<F: Fs> Engine<F> {
                     let hash = list_hash(list.iter());
                     let live = prior.as_ref().filter(|p| !p.entry.deleted);
                     if let Some(p) = live.filter(|p| p.entry.list_hash == hash) {
-                        ix.set_file_mtime(&p.entry.path, meta.mtime)?;
+                        if p.here() {
+                            ix.set_file_mtime(&p.entry.path, meta.mtime)?;
+                        } else {
+                            // Its bytes are back. A new sequence, so peers
+                            // that were not told of this version hear it.
+                            let e = Entry {
+                                mtime: meta.mtime,
+                                ..p.entry.clone()
+                            };
+                            ix.put_file(&e, p.source, p.delta.as_ref(), list)?;
+                            ix.set_presence(&e.path, Presence::Here)?;
+                        }
                         continue;
                     }
                     let delta = local_delta(ix, &meta.path, live, list, hash)?;
@@ -136,6 +150,7 @@ impl<F: Fs> Engine<F> {
                         chunk_count: list.len() as u32,
                     };
                     self.record_local(&mut e, prior.as_ref(), delta.as_ref(), list)?;
+                    ix.set_presence(&e.path, Presence::Here)?;
                     entries.push(e);
                 }
                 Ok(())
@@ -164,6 +179,32 @@ impl<F: Fs> Engine<F> {
             list_hash: empty_list_hash(),
             chunk_count: 0,
         }
+    }
+
+    /// Whether the file on disk is still the one in `row`. A changed date
+    /// alone does not decide: Android cannot set it on a file that came in,
+    /// so the index has another one until the next scan. The bytes do, and
+    /// the date found is kept.
+    pub(crate) fn same_on_disk(&self, row: &FileRow) -> Result<bool> {
+        let path = &row.entry.path;
+        if self.disk_matches(path, Some(row))? {
+            return Ok(true);
+        }
+        let Some(meta) = self.fs.stat(path)? else {
+            return Ok(false);
+        };
+        if !row.here() || meta.size != row.entry.size {
+            return Ok(false);
+        }
+        let list = self.chunk_file(path)?;
+        // Written to while it was read: the scan will sort it out.
+        let still = self.fs.stat(path)?;
+        let same = list_hash(list.iter()) == row.entry.list_hash
+            && still.is_some_and(|m| m.mtime == meta.mtime && m.size == meta.size);
+        if same {
+            self.ix.set_file_mtime(path, meta.mtime)?;
+        }
+        Ok(same)
     }
 
     fn chunk_file(&self, path: &str) -> io::Result<Vec<ChunkRef>> {

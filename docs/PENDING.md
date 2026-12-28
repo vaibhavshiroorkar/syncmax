@@ -429,12 +429,13 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - A file dragged out of a zip or a mail is not taken: only real files on
   the disk are (D46).
 
-## Delete from the app (asked 2026-12-28, not decided)
+## Delete from the app (D47): what is left
 
-The Files page has no delete (D24). Proposed: "Delete everywhere", with a
-copy kept in History, first. Then "Remove from this device", which needs
-the engine to know that a missing file is not a delete, so a simulator
-test comes first.
+- A device that syncs with a cloud only cannot use Remove from this
+  device: the cloud peer is not asked whether it holds a file. Its
+  committed log could answer that.
+- No select mode: files go one at a time, or a whole folder at once.
+- The photo viewer has no delete.
 
 ## Quick send and clipboard (0.4, planned 2026-12-19, not started)
 

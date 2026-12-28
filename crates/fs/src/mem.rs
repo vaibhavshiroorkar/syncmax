@@ -57,6 +57,8 @@ struct State {
     ops: u64,
     crash_at: Option<u64>,
     crashed: bool,
+    /// The crash also panics, see [`MemFs::arm_kill`].
+    kill: bool,
     next_tmp: u64,
     violations: Vec<Violation>,
     protect: Option<Protect>,
@@ -76,6 +78,7 @@ impl State {
         if self.crash_at.is_some_and(|n| self.ops >= n) {
             self.crashed = true;
             self.crash_at = None;
+            assert!(!self.kill, "simulated kill");
         }
         if self.crashed {
             return Err(io::Error::other("simulated crash"));
@@ -119,8 +122,18 @@ impl MemFs {
         s.crash_at = Some(s.ops + n.max(1));
     }
 
+    /// Die at the n-th engine call from now: it panics, for the test to
+    /// catch. After [`MemFs::arm_crash`] the engine still runs to the end
+    /// of its call and can write its index; a killed program cannot.
+    pub fn arm_kill(&self, n: u64) {
+        self.arm_crash(n);
+        self.0.borrow_mut().kill = true;
+    }
+
     pub fn disarm_crash(&self) {
-        self.0.borrow_mut().crash_at = None;
+        let mut s = self.0.borrow_mut();
+        s.crash_at = None;
+        s.kill = false;
     }
 
     pub fn is_unplugged(&self) -> bool {
@@ -136,6 +149,7 @@ impl MemFs {
         let mut s = self.0.borrow_mut();
         s.crashed = false;
         s.crash_at = None;
+        s.kill = false;
         for f in s.files.values_mut() {
             if !f.synced {
                 f.data.clear();

@@ -14,6 +14,7 @@ mod logfile;
 mod notices;
 mod pair;
 mod pause;
+mod remove;
 mod report;
 mod rules;
 mod run;
@@ -37,6 +38,7 @@ pub use history::{ConflictView, SideView, VersionView};
 pub use logfile::log_to_file;
 pub use notices::{Notice, NoticeKind};
 pub use pair::lan_ip;
+pub use remove::Removed;
 pub use run::SyncReport;
 pub use startup::{
     MINIMISED_ARG, RUN_KEY, RUN_VALUE, Startup, parse_run_command, run_command, set_startup_at,
@@ -120,6 +122,8 @@ pub struct App {
     /// Taken before the daemon lock, never after it.
     config: Mutex<()>,
     pending: Mutex<Option<pair::Pending>>,
+    /// Held while files are being removed from this device (D47).
+    removing: Mutex<()>,
     /// What the user was told (G5), once read; also lets one caller at a
     /// time look for news.
     told: Mutex<Option<notices::Told>>,
@@ -144,6 +148,7 @@ impl App {
             busy: std::sync::atomic::AtomicUsize::new(0),
             pair_inbox: Arc::new(Mutex::new(None)),
             calls: FolderCalls::default(),
+            removing: Mutex::new(()),
             gates: FolderGates::default(),
             conditions: Arc::new(Conditions::default()),
             following: std::sync::atomic::AtomicBool::new(false),

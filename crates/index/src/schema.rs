@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS files (
     sp_start INTEGER,
     sp_removed INTEGER,
     sp_added INTEGER,
-    private INTEGER NOT NULL DEFAULT 0
+    private INTEGER NOT NULL DEFAULT 0,
+    absent INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS files_seq ON files (seq);
 CREATE INDEX IF NOT EXISTS files_hash ON files (list_hash);
@@ -109,14 +110,27 @@ CREATE TABLE IF NOT EXISTS peers (
 );
 ";
 
-/// Columns version 2 added, as (table, column, definition).
-pub const MIGRATE: [(&str, &str, &str); 2] = [
+/// Columns added since version 1, as (table, column, definition).
+pub const MIGRATE: [(&str, &str, &str); 3] = [
+    // Removed from this device only (D47): 1 removed, 2 wanted back.
+    ("files", "absent", "INTEGER NOT NULL DEFAULT 0"),
     ("files", "private", "INTEGER NOT NULL DEFAULT 0"),
     ("needs", "held", "INTEGER NOT NULL DEFAULT 0"),
 ];
 
-/// Indexes on version 2 columns: made after [`MIGRATE`].
+/// Indexes and a trigger on the added columns: made after [`MIGRATE`].
+///
+/// The trigger is for a Syncmax from before D47 that opens this index: it
+/// would take a file removed from this device for a deleted one and send
+/// the delete to every device. It never writes `absent`, so its delete
+/// fails here instead, and its folder stops with an error.
 pub const INDEXES_V2: &str = "
 -- Status counts private rows several times a second.
 CREATE INDEX IF NOT EXISTS files_private ON files (path) WHERE private = 1;
+CREATE INDEX IF NOT EXISTS files_absent ON files (path) WHERE absent != 0;
+CREATE TRIGGER IF NOT EXISTS files_absent_not_deleted BEFORE UPDATE ON files
+WHEN OLD.absent != 0 AND NEW.absent != 0 AND NEW.deleted = 1
+BEGIN
+    SELECT RAISE(ABORT, 'this file was removed from this device only, not deleted');
+END;
 ";

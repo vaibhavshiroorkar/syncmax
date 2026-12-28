@@ -4,6 +4,16 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
+## 0.2.17 (2026-12-28)
+
+- Delete everywhere, in a file's or folder's menu on the Files page. It
+  goes from all your devices, and each keeps a copy in History. V: tests
+  (D47).
+- Remove from this device, in the same menu, frees the space here and
+  keeps the file on your other devices. It stays listed with a cloud; tap
+  it to download it again. Another device must first confirm that it has
+  the file, so both need this version. V: simulator and app tests (D47).
+
 ## 0.2.16 (2026-12-28)
 
 - On a PC, drag files and whole folders from Explorer onto the Files page

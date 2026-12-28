@@ -9,6 +9,51 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-28 D47. Two deletes: everywhere, and from this device only
+
+The user asked for both (2026-12-28). This ends D24's "no delete".
+
+**Decision** (V: `sim/tests/remove.rs`, `crates/app/tests/remove.rs`,
+`app/test/files_remove_test.dart`).
+
+- **Delete everywhere** is the delete the engine always knew: the file
+  goes to History, and a tombstone goes out. Refused in Receive only.
+- **Remove from this device** keeps the row and marks it as not here. The
+  rules are in [ARCHITECTURE.md](ARCHITECTURE.md), "Files removed from one
+  device". Refused in Send only, where nothing could bring it back.
+
+**Options for the second one**
+
+| Option | Verdict |
+|---|---|
+| (a) An ignore pattern per file, then delete the file | No: ignored files get no news of a delete or a new version, and the list of patterns grows with each file |
+| (b) Remove at once, trust that the others have it | No: two devices that do it while apart lose the file |
+| (c) Move it to History here | No: it frees no space |
+| **(d) Ask a connected device first, then remove** | Chosen: safe without a central server. Cost: another device must be connected |
+
+**What the simulator found.** At first a yes meant only "I hold these
+bytes". Seed 95 then lost an edit: the other device had the same bytes
+under an older version, and its next change did not replace this device's.
+A yes now also means "I know your version". After that: 1,500 seeds
+(1000 to 2499) with 5,484 crashes and 1,119 files brought back, no failure
+(2026-12-28).
+
+**Tests that must fail** (V, each piece taken out once, 2026-12-28): a
+device that says yes while it removes the file itself; a scan that takes
+the missing file for a delete; the mark written after the file is gone.
+The last needed a new kind of crash in the simulator, one that ends the
+program at that call (`MemFs::arm_kill`).
+
+**Protocol**: still version 1. The hello says whether a device answers the
+question, so an older one is never asked. A Syncmax older than 0.2.17
+that opens this index stops with an error rather than send deletes (V: a
+test in `crates/index`).
+
+**Would change if**: a cloud-only device needs it. Then the cloud peer has
+to answer from its committed log.
+
+---
+
 ## 2026-12-28 D46. Dropped files are copied, by our own Windows code
 
 The user asked for drag and drop (2026-12-28).

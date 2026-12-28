@@ -31,6 +31,27 @@ pub struct FileRow {
     /// version is the one it started from, not bumped: it becomes a new
     /// version only when it is released to the other devices.
     pub private: bool,
+    pub presence: Presence,
+}
+
+impl FileRow {
+    /// A live version whose bytes are at its path, as far as the index
+    /// knows.
+    pub fn here(&self) -> bool {
+        !self.entry.deleted && self.presence == Presence::Here
+    }
+}
+
+/// Whether a live file's bytes are on this device (D47).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Presence {
+    #[default]
+    Here,
+    /// The user removed it from this device only: other devices keep it.
+    Removed,
+    /// Removed, and asked back: the next version that can be fetched is
+    /// placed here again.
+    Wanted,
 }
 
 /// The version a private row started from (D27).
@@ -51,7 +72,7 @@ pub struct Location {
 }
 
 pub(crate) const FILE_COLS: &str = "id, path, size, mtime, version, deleted, origin, list_hash, chunk_count, \
-     seq, source, base_path, base_hash, sp_start, sp_removed, sp_added, private";
+     seq, source, base_path, base_hash, sp_start, sp_removed, sp_added, private, absent";
 
 pub(crate) fn delta_at(row: &Row, at: usize) -> Result<Option<Delta>> {
     let base_path: Option<String> = row.get(at)?;
@@ -76,6 +97,12 @@ pub(crate) fn file_row(row: &Row) -> Result<FileRow> {
         source: source.and_then(|s| DeviceId::from_slice(&s)),
         delta: delta_at(row, 11)?,
         private: row.get(16)?,
+        presence: match row.get(17)? {
+            0 => Presence::Here,
+            1 => Presence::Removed,
+            2 => Presence::Wanted,
+            _ => return Err(rusqlite::Error::InvalidQuery),
+        },
     })
 }
 
@@ -100,7 +127,11 @@ impl Index {
 
     /// Record a new version of a path with a fresh local sequence, replacing
     /// whatever was there. `chunks` must be empty for a tombstone. The row
-    /// is shared: a private row there and its base are gone.
+    /// is shared: a private row there and its base are gone. A live version
+    /// keeps the path's [`Presence`]: whoever puts the bytes there says so
+    /// with [`Index::set_presence`]. Forgetting that is harmless (the next
+    /// scan sees the file), while a path wrongly called here is not: the
+    /// scan would take its missing file for a delete (D47).
     pub fn put_file(
         &self,
         e: &Entry,
@@ -148,7 +179,8 @@ impl Index {
                seq = excluded.seq, source = excluded.source, base_path = excluded.base_path,
                base_hash = excluded.base_hash, sp_start = excluded.sp_start,
                sp_removed = excluded.sp_removed, sp_added = excluded.sp_added,
-               private = excluded.private"
+               private = excluded.private,
+               absent = CASE WHEN excluded.deleted THEN 0 ELSE absent END"
         );
         self.conn().prepare_cached(&sql)?.execute(params![
             e.path,
@@ -171,6 +203,38 @@ impl Index {
         let row = self.get_file(&e.path)?.expect("row just written");
         self.put_chunks(ChunkTable::File, row.id, chunks)?;
         Ok(row)
+    }
+
+    pub fn set_presence(&self, path: &str, p: Presence) -> Result<()> {
+        self.conn()
+            .prepare_cached("UPDATE files SET absent = ?2 WHERE path = ?1")?
+            .execute(params![path, p as i64])?;
+        Ok(())
+    }
+
+    /// Whether `path`, or a file under it if it is a directory, was removed
+    /// from this device only.
+    pub fn any_absent(&self, path: &str) -> Result<bool> {
+        self.conn()
+            .prepare_cached(
+                "SELECT 1 FROM files WHERE absent != 0
+                   AND (path = ?1 OR (path > ?1 || '/' AND path < ?1 || '0')) LIMIT 1",
+            )?
+            .query_row([path], |_| Ok(()))
+            .optional()
+            .map(|r| r.is_some())
+    }
+
+    /// The live rows at `path`, and under it if it is a directory.
+    pub fn live_at_or_under(&self, path: &str) -> Result<Vec<FileRow>> {
+        let sql = format!(
+            "SELECT {FILE_COLS} FROM files WHERE deleted = 0
+               AND (path = ?1 OR (path > ?1 || '/' AND path < ?1 || '0')) ORDER BY path"
+        );
+        self.conn()
+            .prepare_cached(&sql)?
+            .query_map([path], file_row)?
+            .collect()
     }
 
     /// Forget a path: its row, chunks and base. Only for a private row
@@ -305,11 +369,13 @@ impl Index {
         rows.collect()
     }
 
+    /// Files on this device.
     pub fn live_file_count(&self) -> Result<u64> {
-        self.conn()
-            .query_row("SELECT COUNT(*) FROM files WHERE deleted = 0", [], |r| {
-                r.get(0)
-            })
+        self.conn().query_row(
+            "SELECT COUNT(*) FROM files WHERE deleted = 0 AND absent = 0",
+            [],
+            |r| r.get(0),
+        )
     }
 
     /// A chunk list with this hash held anywhere locally (a live file or a
@@ -341,7 +407,7 @@ impl Index {
     pub fn chunk_locations(&self, id: &ChunkId, limit: usize) -> Result<Vec<Location>> {
         let mut stmt = self.conn().prepare_cached(
             "SELECT f.path, c.off, c.len FROM file_chunks c JOIN files f ON f.id = c.owner
-               WHERE c.id = ?1 AND f.private = 0
+               WHERE c.id = ?1 AND f.private = 0 AND f.absent = 0
              UNION ALL
              SELECT h.stored, c.off, c.len FROM history_chunks c JOIN history h ON h.id = c.owner
                WHERE c.id = ?1

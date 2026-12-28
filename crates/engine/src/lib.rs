@@ -16,6 +16,7 @@ mod exchange;
 mod fetch;
 mod history;
 pub mod ignore;
+mod remove;
 mod resolve;
 mod scan;
 pub mod wire;
@@ -29,8 +30,9 @@ use syncmax_index::Index;
 use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
 pub use ignore::{DEFAULT_PATTERNS, IgnoreSettings, Ignores};
+pub use remove::RemovalStatus;
 pub use resolve::{Conflict, Keep};
-pub use syncmax_index::{DEFAULT_KEEP_DAYS, Direction, HistorySettings};
+pub use syncmax_index::{DEFAULT_KEEP_DAYS, Direction, HistorySettings, Presence};
 use wire::Kind;
 pub use wire::{BadMessage, Frame};
 
@@ -143,6 +145,10 @@ pub struct Engine<F: Fs> {
     guard_waiting: Option<u64>,
     stopped: Option<String>,
     rescan: bool,
+    /// Files being removed from this device only (D47).
+    removal: Option<remove::Removal>,
+    /// Removals started, for their ids.
+    removals: u64,
 }
 
 impl<F: Fs> Engine<F> {
@@ -174,6 +180,8 @@ impl<F: Fs> Engine<F> {
             guard_waiting: None,
             stopped: None,
             rescan: false,
+            removal: None,
+            removals: 0,
         })
     }
 
@@ -229,6 +237,7 @@ impl<F: Fs> Engine<F> {
     /// starts again from the needs table when the peer is back.
     pub fn disconnected(&mut self, peer: DeviceId) {
         self.peers.remove(&peer);
+        self.no_answer_from(&peer);
         for job in self.fetch.drop_peer(&peer) {
             drop(job.file);
             if let Err(e) = self.remove_temp(&job.temp) {
@@ -278,6 +287,8 @@ impl<F: Fs> Engine<F> {
             Some(Kind::List(p)) => self.on_list(peer, p).map(|()| Vec::new()),
             Some(Kind::GetChunks(g)) => self.serve_chunks(g),
             Some(Kind::Chunks(c)) => self.on_chunks(peer, c).map(|()| Vec::new()),
+            Some(Kind::AskHeld(a)) => self.answer_held(a),
+            Some(Kind::Held(a)) => self.on_held(peer, a).map(|()| Vec::new()),
             None => Err(BadMessage("empty frame".into()).into()),
         }
     }
@@ -287,6 +298,7 @@ impl<F: Fs> Engine<F> {
         let mut out = Vec::new();
         self.announce(&mut out)?;
         self.request_lists(&mut out)?;
+        self.unsent_asks(&mut out);
         let applied = self.apply(now);
         self.contain(applied)?;
         self.announce(&mut out)?;

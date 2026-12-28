@@ -30,8 +30,9 @@ const filesPageSize = 200;
 /// same order and look (D39).
 ///
 /// Add files copies picked files into the directory shown (D34), and so
-/// does dropping them on the page (D46). Still
-/// not a file manager: no rename, move or delete here (D24).
+/// does dropping them on the page (D46). The menu deletes on every device,
+/// or removes from this one only (D47). Still not a file manager: no
+/// rename or move here (D24).
 ///
 /// The list follows the folder by itself, and shows new files on their way
 /// here in the place they will have (D45): [FileInfo.local] is false.
@@ -84,6 +85,9 @@ class _FilesPageState extends State<FilesPage> {
 
   /// Items that ease out before the list drops them.
   Set<String> _leaving = const {};
+
+  /// Items being removed from this device: another one is asked first.
+  final _removing = <String>{};
 
   bool get done => started && next == null;
 
@@ -292,7 +296,97 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
+  Future<bool> _confirm(String title, String body, String button) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('files-confirm'),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(button),
+          ),
+        ],
+      ),
+    );
+    return yes == true && mounted;
+  }
+
+  /// Run [change], say how it went, and show the list as it is then.
+  Future<void> _change(Future<String> Function() change) async {
+    final messenger = ScaffoldMessenger.of(context);
+    String line;
+    try {
+      line = await change();
+    } catch (e) {
+      line = errorText(e);
+    }
+    messenger.showSnackBar(SnackBar(content: Text(line)));
+    if (mounted) await _follow();
+  }
+
+  Future<void> _delete(FileInfo f) async {
+    if (!await _confirm(
+      'Delete ${f.name} everywhere?',
+      deleteText(_folder, f),
+      'Delete',
+    )) {
+      return;
+    }
+    await _change(() async {
+      await widget.c.app.deleteFiles(
+        folderId: widget.folder.id,
+        paths: [f.path],
+      );
+      return 'Deleted ${f.name}. It is in History.';
+    });
+  }
+
+  Future<void> _remove(FileInfo f) async {
+    if (_removing.contains(f.path)) return;
+    if (!await _confirm(
+      'Remove ${f.name} from this device?',
+      removeText(f),
+      'Remove',
+    )) {
+      return;
+    }
+    setState(() => _removing.add(f.path));
+    await _change(() async {
+      try {
+        final r = await widget.c.app.removeHere(
+          folderId: widget.folder.id,
+          paths: [f.path],
+        );
+        return removedText(f, r);
+      } finally {
+        if (mounted) setState(() => _removing.remove(f.path));
+      }
+    });
+  }
+
+  Future<void> _download(FileInfo f) => _change(() async {
+    await widget.c.app.downloadHere(
+      folderId: widget.folder.id,
+      paths: [f.path],
+    );
+    final waits = _folder.peers.any((p) => p.connected)
+        ? ''
+        : ' once another device is connected';
+    return 'Downloading ${f.name}$waits.';
+  });
+
   void _openItem(FileInfo f) {
+    if (f.removed && !f.isDir) {
+      _download(f);
+      return;
+    }
     if (!f.local) return;
     if (f.isDir) {
       Navigator.push(
@@ -368,6 +462,12 @@ class _FilesPageState extends State<FilesPage> {
                 HistoryPage(c: widget.c, folder: widget.folder, path: f.path),
           ),
         );
+      case _Act.download:
+        _download(f);
+      case _Act.remove:
+        _remove(f);
+      case _Act.delete:
+        _delete(f);
     }
   }
 
@@ -532,6 +632,7 @@ class _FilesPageState extends State<FilesPage> {
         preview: _preview(f, large: false),
         where: _where(f),
         manager: manager,
+        removing: _removing.contains(f.path),
         onTap: () => _openItem(f),
         onAct: (a) => _act(f, a),
       ),
@@ -582,6 +683,7 @@ class _FilesPageState extends State<FilesPage> {
             preview: _preview(f, large: true),
             where: _where(f),
             manager: manager,
+            removing: _removing.contains(f.path),
             onTap: () => _openItem(f),
             onAct: (a) => _act(f, a),
           ),
@@ -656,10 +758,14 @@ class _FilesPageState extends State<FilesPage> {
   }
 }
 
-enum _Act { open, elsewhere, share, show, history }
+enum _Act { open, elsewhere, share, show, history, download, remove, delete }
 
 /// What a file's row or tile says when something is not as elsewhere.
-String? _notice(FileInfo f) => !f.local
+String? _notice(FileInfo f, {required bool removing}) => removing
+    ? 'Removing...'
+    : f.removed
+    ? (f.isDir ? 'Not all on this device' : 'Not on this device')
+    : !f.local
     // A tile has no room for more.
     ? (f.percent == null
           ? 'On its way'
@@ -672,11 +778,13 @@ class _FileRow extends StatelessWidget {
     required this.preview,
     required this.where,
     required this.manager,
+    required this.removing,
     required this.onTap,
     required this.onAct,
   });
 
   final FileInfo f;
+  final bool removing;
   final Widget preview;
   final String? where;
   final String manager;
@@ -714,8 +822,13 @@ class _FileRow extends StatelessWidget {
                       ),
                       if (where != null)
                         Text('in $where', style: text.bodySmall),
-                      if (!f.isDir && f.local)
+                      if (!f.isDir && (f.local || f.removed))
                         Text(fileMeta(f), style: text.bodySmall),
+                      if (removing || f.removed)
+                        Text(
+                          _notice(f, removing: removing)!,
+                          style: text.bodySmall,
+                        ),
                       if (f.notSent)
                         Text('Changed here, not sent', style: text.bodySmall),
                       if (incoming != null)
@@ -726,10 +839,7 @@ class _FileRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (f.isDir)
-                  const LineIcon(LinePaths.chevronRight, size: 20)
-                else if (f.local)
-                  _Menu(f: f, manager: manager, onAct: onAct),
+                if (_hasMenu(f)) _Menu(f: f, manager: manager, onAct: onAct),
               ],
             ),
           ),
@@ -749,11 +859,13 @@ class _FileTile extends StatelessWidget {
     required this.preview,
     required this.where,
     required this.manager,
+    required this.removing,
     required this.onTap,
     required this.onAct,
   });
 
   final FileInfo f;
+  final bool removing;
   final double side;
   final Widget preview;
   final String? where;
@@ -766,7 +878,7 @@ class _FileTile extends StatelessWidget {
       Space.xs + (scale.scale(13) + scale.scale(12)) * 1.5;
 
   Future<void> _menu(BuildContext context, Offset? at) async {
-    if (f.isDir || !f.local) return;
+    if (!_hasMenu(f)) return;
     final box = context.findRenderObject()! as RenderBox;
     final screen =
         Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
@@ -786,7 +898,9 @@ class _FileTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final second =
-        _notice(f) ?? where ?? (f.isDir ? 'Folder' : sizeText(f.size));
+        _notice(f, removing: removing) ??
+        where ??
+        (f.isDir ? 'Folder' : sizeText(f.size));
     return Tooltip(
       message: f.isDir ? f.name : '${f.name}\n${fileMeta(f)}',
       // A long press is the menu's.
@@ -795,7 +909,7 @@ class _FileTile extends StatelessWidget {
         key: Key('file-${f.path}'),
         borderRadius: BorderRadius.circular(Radii.field),
         onTap: onTap,
-        onLongPress: f.isDir ? null : () => _menu(context, null),
+        onLongPress: () => _menu(context, null),
         onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -821,13 +935,44 @@ class _FileTile extends StatelessWidget {
   }
 }
 
+/// All but a file on its way here.
+bool _hasMenu(FileInfo f) => f.local || f.removed;
+
 List<PopupMenuEntry<_Act>> _menuItems(FileInfo f, String manager) => [
+  if (!f.isDir && f.local) ..._fileItems(f, manager),
+  if (!f.isDir)
+    PopupMenuItem(
+      key: Key('file-history-${f.path}'),
+      value: _Act.history,
+      child: const Text('History'),
+    ),
+  if (f.removed)
+    PopupMenuItem(
+      key: Key('download-${f.path}'),
+      value: _Act.download,
+      child: const Text('Download to this device'),
+    ),
+  if (f.local)
+    PopupMenuItem(
+      key: Key('remove-${f.path}'),
+      value: _Act.remove,
+      child: const Text('Remove from this device'),
+    ),
+  PopupMenuItem(
+    key: Key('delete-${f.path}'),
+    value: _Act.delete,
+    child: const Text('Delete everywhere'),
+  ),
+];
+
+/// What needs the file's bytes here.
+List<PopupMenuEntry<_Act>> _fileItems(FileInfo f, String manager) => [
   PopupMenuItem(
     key: Key('open-${f.path}'),
     value: _Act.open,
     child: const Text('Open'),
   ),
-  if (f.local && viewOf(f.path) != null)
+  if (viewOf(f.path) != null)
     PopupMenuItem(
       key: Key('elsewhere-${f.path}'),
       value: _Act.elsewhere,
@@ -845,11 +990,6 @@ List<PopupMenuEntry<_Act>> _menuItems(FileInfo f, String manager) => [
     child: Text(
       manager == 'Explorer' ? 'Show in Explorer' : 'Show in Files app',
     ),
-  ),
-  PopupMenuItem(
-    key: Key('file-history-${f.path}'),
-    value: _Act.history,
-    child: const Text('History'),
   ),
 ];
 

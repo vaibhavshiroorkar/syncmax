@@ -7,6 +7,8 @@
 //! adds mode switches, Undo and Make the others match. All devices
 //! return to two-way before the final convergence check. `--ignore-ops`
 //! changes ignore patterns; all devices stop ignoring before that check.
+//! `--remove-ops` deletes files from the app, removes them from one device
+//! only and brings them back; all come back before that check.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -53,11 +55,19 @@ fn main() {
         direction_ops: args.iter().any(|a| a == "--direction-ops"),
         app_ops: args.iter().any(|a| a == "--app-ops"),
         ignore_ops: args.iter().any(|a| a == "--ignore-ops"),
+        remove_ops: args.iter().any(|a| a == "--remove-ops"),
         ..Params::default()
     };
     let next = Arc::new(AtomicU64::new(start));
     let failures = Arc::new(Mutex::new(Vec::new()));
-    let totals = Arc::new(Mutex::new((0u64, 0u64, 0u64, 0u64, 0u64, (0u64, 0u64))));
+    let totals = Arc::new(Mutex::new((
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        0u64,
+        (0u64, 0u64, 0u64),
+    )));
     let began = Instant::now();
     let workers: Vec<_> = (0..threads)
         .map(|_| {
@@ -84,6 +94,7 @@ fn main() {
                             t.4 += r.stats.snapshots;
                             t.5.0 += r.stats.app_done;
                             t.5.1 += r.stats.app_refused;
+                            t.5.2 += r.stats.brought_back;
                             if !r.problems.is_empty() {
                                 eprintln!("seed {seed}: {}", r.problems.join("; "));
                                 failures.lock().unwrap().push(seed);
@@ -102,7 +113,7 @@ fn main() {
         w.join().expect("worker");
     }
     let secs = began.elapsed().as_secs_f64();
-    let (runs, crashes, corruptions, gc_deleted, snapshots, (app_done, app_refused)) =
+    let (runs, crashes, corruptions, gc_deleted, snapshots, (app_done, app_refused, back)) =
         *totals.lock().unwrap();
     let failures = failures.lock().unwrap();
     println!(
@@ -111,8 +122,8 @@ fn main() {
         failures.len(),
         runs as f64 / secs
     );
-    if params.app_ops || params.direction_ops || params.ignore_ops {
-        println!("app actions: {app_done} ran, {app_refused} refused");
+    if params.app_ops || params.direction_ops || params.ignore_ops || params.remove_ops {
+        println!("app actions: {app_done} ran, {app_refused} refused, {back} files brought back");
     }
     if !failures.is_empty() {
         let mut f = failures.clone();

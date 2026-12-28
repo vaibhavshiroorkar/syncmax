@@ -47,6 +47,9 @@ pub struct Params {
     /// Change ignore patterns now and then (D28). Users also write files
     /// that only ignore runs use, so recorded seeds replay as before.
     pub ignore_ops: bool,
+    /// Delete files from the app, remove them from one device only and
+    /// bring them back (D47).
+    pub remove_ops: bool,
 }
 
 impl Default for Params {
@@ -63,6 +66,7 @@ impl Default for Params {
             app_ops: false,
             direction_ops: false,
             ignore_ops: false,
+            remove_ops: false,
         }
     }
 }
@@ -242,6 +246,55 @@ fn ignore_op(w: &mut World) {
     w.set_ignores(d, syncmax_engine::IgnoreSettings { patterns, defaults });
 }
 
+/// Delete a file everywhere, remove one from this device only, or bring
+/// one back.
+fn remove_op(w: &mut World) {
+    let d = w.rng.random_range(0..w.devices.len());
+    let mut here = Vec::new();
+    let mut away = Vec::new();
+    w.engine(d)
+        .index()
+        .for_each_file(|r| {
+            if r.here() {
+                here.push(r.entry.path);
+            } else if !r.entry.deleted {
+                away.push(r.entry.path);
+            }
+        })
+        .expect("read the index");
+    let roll = w.rng.random_range(0..10);
+    if roll < 3 && !away.is_empty() {
+        let p = vec![away[w.rng.random_range(0..away.len())].clone()];
+        w.bring_back(d, &p);
+    } else if !here.is_empty() {
+        let p = vec![here[w.rng.random_range(0..here.len())].clone()];
+        if roll < 4 {
+            w.app_call(d, |e, t| e.delete(&p, t));
+        } else {
+            // Peers are apart most of the time, and nothing is removed
+            // then: mostly meet one first, and talk for a while.
+            if w.rng.random_bool(0.8) && !w.devices[d].fs.is_unplugged() {
+                let e = (d + w.rng.random_range(1..w.devices.len())) % w.devices.len();
+                w.set_link(d, e, true);
+                let rounds = w.rng.random_range(2..8);
+                for i in 0..rounds {
+                    if i == rounds / 2 {
+                        w.start_removal(d, &p);
+                    }
+                    for k in [d, e] {
+                        w.poll(k);
+                    }
+                    if w.link_up(d, e) {
+                        while w.deliver(d, e) || w.deliver(e, d) {}
+                    }
+                }
+            } else {
+                w.start_removal(d, &p);
+            }
+        }
+    }
+}
+
 fn ignore_nothing() -> syncmax_engine::IgnoreSettings {
     syncmax_engine::IgnoreSettings {
         patterns: Vec::new(),
@@ -405,7 +458,7 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
-        if (p.app_ops || p.direction_ops || p.ignore_ops) && step == p.steps / 2 {
+        if (p.app_ops || p.direction_ops || p.ignore_ops || p.remove_ops) && step == p.steps / 2 {
             // Links are down most of the random phase, so little history
             // or conflict exists to act on. Sync once halfway; the second
             // half then restores and resolves among ongoing edits.
@@ -415,6 +468,8 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
             direction_op(&mut w);
         } else if p.ignore_ops && w.rng.random_bool(0.06) {
             ignore_op(&mut w);
+        } else if p.remove_ops && w.rng.random_bool(0.08) {
+            remove_op(&mut w);
         } else if p.cloud == CloudMode::Off {
             random_step(&mut w, &c, p);
         } else {
@@ -451,6 +506,16 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
         }
     }
     w.corrupt_rate = 0.0;
+    if p.remove_ops {
+        // Settle with files still away, then bring every one back: that
+        // works only if some device kept each of them.
+        w.settle(true);
+        w.obs.away = check::never_destroy(&w);
+        w.obs.away.extend(check::someone_has_it(&w));
+        for d in 0..w.devices.len() {
+            w.bring_back_all(d);
+        }
+    }
     let settled = w.settle(true);
     note_store_problems(&mut w, "after settling");
     if let Some(c) = &w.cloud {

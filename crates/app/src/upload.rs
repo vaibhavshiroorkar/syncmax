@@ -176,7 +176,7 @@ fn add(e: &mut Engine<FolderFs>, files: Vec<Incoming>) -> EngineResult<Vec<Added
             Origin::At(path) => File::open(&path)
                 .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", path.display()))),
         };
-        match file.and_then(|file| copy_in(e.fs(), &dir, &name, file)) {
+        match file.and_then(|file| copy_in(e, &dir, &name, file)) {
             Ok(path) => {
                 let ignored = e.ignores().is_ignored(&path);
                 added.push(Added { path, ignored });
@@ -196,7 +196,8 @@ fn add(e: &mut Engine<FolderFs>, files: Vec<Incoming>) -> EngineResult<Vec<Added
 }
 
 /// Copy one file in; returns the path it got.
-fn copy_in(fs: &FolderFs, dir: &str, name: &str, mut src: File) -> io::Result<String> {
+fn copy_in(e: &Engine<FolderFs>, dir: &str, name: &str, mut src: File) -> io::Result<String> {
+    let fs = e.fs();
     let mtime = src
         .metadata()?
         .modified()
@@ -217,7 +218,7 @@ fn copy_in(fs: &FolderFs, dir: &str, name: &str, mut src: File) -> io::Result<St
         }
         out.sync()?;
         drop(out);
-        let path = place(fs, &temp, dir, name)?;
+        let path = place(e, &temp, dir, name)?;
         fs.set_mtime(&path, mtime)?;
         Ok(path)
     })();
@@ -234,10 +235,15 @@ fn copy_in(fs: &FolderFs, dir: &str, name: &str, mut src: File) -> io::Result<St
 }
 
 /// Move `temp` to the first free name: `name`, then `stem (2).ext`, ...
-fn place(fs: &FolderFs, temp: &str, dir: &str, name: &str) -> io::Result<String> {
+/// The name of a file removed from this device only (D47) is taken too: a
+/// file there would replace it on the other devices.
+fn place(e: &Engine<FolderFs>, temp: &str, dir: &str, name: &str) -> io::Result<String> {
     for n in 1..=MAX_COPY_NUMBER {
         let path = join(dir, &numbered(name, n));
-        match fs.rename_noreplace(temp, &path) {
+        if away(e, &path).map_err(io::Error::other)? {
+            continue;
+        }
+        match e.fs().rename_noreplace(temp, &path) {
             Ok(()) => return Ok(path),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
@@ -247,6 +253,24 @@ fn place(fs: &FolderFs, temp: &str, dir: &str, name: &str) -> io::Result<String>
         io::ErrorKind::AlreadyExists,
         format!("{MAX_COPY_NUMBER} files named like {name} are already here"),
     ))
+}
+
+/// Whether `path`, in any case of its letters, is a file that was removed
+/// from this device only.
+fn away(e: &Engine<FolderFs>, path: &str) -> syncmax_index::Result<bool> {
+    let ix = e.index();
+    for p in [Some(path.to_string()), ix.case_twin(path)?]
+        .into_iter()
+        .flatten()
+    {
+        if ix
+            .get_file(&p)?
+            .is_some_and(|r| !r.entry.deleted && !r.here())
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn join(dir: &str, name: &str) -> String {

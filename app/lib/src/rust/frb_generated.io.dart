@@ -170,6 +170,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<RefusedFile> dco_decode_list_refused_file(dynamic raw);
+
+  @protected
   List<VersionInfo> dco_decode_list_version_info(dynamic raw);
 
   @protected
@@ -213,6 +216,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PickedFile dco_decode_picked_file(dynamic raw);
+
+  @protected
+  RefusedFile dco_decode_refused_file(dynamic raw);
+
+  @protected
+  RemovedInfo dco_decode_removed_info(dynamic raw);
 
   @protected
   SideInfo dco_decode_side_info(dynamic raw);
@@ -396,6 +405,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<RefusedFile> sse_decode_list_refused_file(SseDeserializer deserializer);
+
+  @protected
   List<VersionInfo> sse_decode_list_version_info(SseDeserializer deserializer);
 
   @protected
@@ -441,6 +453,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   PickedFile sse_decode_picked_file(SseDeserializer deserializer);
+
+  @protected
+  RefusedFile sse_decode_refused_file(SseDeserializer deserializer);
+
+  @protected
+  RemovedInfo sse_decode_removed_info(SseDeserializer deserializer);
 
   @protected
   SideInfo sse_decode_side_info(SseDeserializer deserializer);
@@ -665,6 +683,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_refused_file(
+    List<RefusedFile> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_version_info(
     List<VersionInfo> self,
     SseSerializer serializer,
@@ -726,6 +750,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_picked_file(PickedFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_refused_file(RefusedFile self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_removed_info(RemovedInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_side_info(SideInfo self, SseSerializer serializer);

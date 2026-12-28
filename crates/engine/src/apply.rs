@@ -6,7 +6,7 @@ use std::io;
 
 use syncmax_chunker::{ChunkKey, chunk_stream, splice_between};
 use syncmax_fs::{Fs, HISTORY_DIR, Placed, Placement, ReadSeek, names};
-use syncmax_index::{Delta, FileRow, NeedRow};
+use syncmax_index::{Delta, FileRow, NeedRow, Presence};
 use syncmax_types::{ChunkRef, Entry, Mtime, VersionVector, time::utc_parts};
 
 use crate::decide::{Action, Ctx, decide};
@@ -85,6 +85,9 @@ impl<F: Fs> Engine<F> {
     }
 
     fn plan_need(&self, local: Option<&FileRow>, remote: &Entry) -> Result<Option<Action>> {
+        if let Some(row) = local.filter(|r| !r.entry.deleted && !r.here()) {
+            return self.plan_absent(row, remote);
+        }
         if let Direction::ReceiveOnly { keep_deleted } = self.direction
             && let Some(row) = local
         {
@@ -153,6 +156,7 @@ impl<F: Fs> Engine<F> {
             match action {
                 Action::Ignore => self.ix.remove_need(&path)?,
                 Action::Meta(e) => self.apply_meta(&need, local.as_ref(), &e)?,
+                Action::Note(e) => self.note(&need, &e)?,
                 Action::Delete(e) => self.apply_delete(&need, local.as_ref(), &e, now)?,
                 action => {
                     let Some(from) = self.fetch_from(&need) else {
@@ -242,7 +246,7 @@ impl<F: Fs> Engine<F> {
     /// False means a local change the scanner has not seen yet.
     pub(crate) fn disk_matches(&self, path: &str, local: Option<&FileRow>) -> Result<bool> {
         let disk = self.fs.stat(path)?;
-        Ok(match (disk, local.filter(|l| !l.entry.deleted)) {
+        Ok(match (disk, local.filter(|l| l.here())) {
             (None, None) => true,
             (Some(m), Some(l)) => m.size == l.entry.size && m.mtime == l.entry.mtime,
             _ => false,
@@ -263,6 +267,20 @@ impl<F: Fs> Engine<F> {
         self.ix.tx(|ix| -> Result<()> {
             ix.put_file(e, Self::source_for(need, e), delta.as_ref(), &chunks)?;
             ix.remove_need(&need.entry.path)?;
+            Ok(())
+        })
+    }
+
+    /// A newer version of a file removed from this device (D47): keep what
+    /// it is, not its bytes.
+    fn note(&mut self, need: &NeedRow, e: &Entry) -> Result<()> {
+        if !need.has_list {
+            return Ok(());
+        }
+        let list = self.ix.need_chunks(need.id)?;
+        self.ix.tx(|ix| -> Result<()> {
+            ix.put_file(e, Some(need.peer), need.delta.as_ref(), &list)?;
+            ix.remove_need(&e.path)?;
             Ok(())
         })
     }
@@ -364,7 +382,7 @@ impl<F: Fs> Engine<F> {
                 self.remove_temp(&job.temp)?;
                 continue;
             };
-            let new_file = local.as_ref().is_none_or(|l| l.entry.deleted);
+            let new_file = local.as_ref().is_none_or(|l| !l.here());
             match &job.action {
                 Action::Write { entry, copy: None } if new_file => {
                     fresh.push((need, entry.clone(), job));
@@ -462,6 +480,7 @@ impl<F: Fs> Engine<F> {
                     need.delta.as_ref(),
                     list,
                 )?;
+                ix.set_presence(&entry.path, Presence::Here)?;
                 ix.remove_need(&need.entry.path)?;
             }
             Ok(())
@@ -552,6 +571,7 @@ impl<F: Fs> Engine<F> {
             if let (Some(c), Some(l)) = (&copy_row, live) {
                 let d = delta_from(path, l.entry.list_hash, &old, &old);
                 ix.put_file(c, None, Some(&d), &old)?;
+                ix.set_presence(&c.path, Presence::Here)?;
             }
             if let (Some((stored, why)), Some(l)) = (&stashed, live) {
                 ix.add_history(&l.entry, stored, &old, now, why)?;

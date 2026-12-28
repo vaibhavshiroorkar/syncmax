@@ -216,11 +216,42 @@ pub fn no_lost_edit(w: &World) -> Vec<String> {
     out
 }
 
+/// I8: a file removed from one device only (D47) is still on another one,
+/// in the version everybody agrees on. For a settled world.
+pub fn someone_has_it(w: &World) -> Vec<String> {
+    let mut out = Vec::new();
+    for (d, dev) in w.devices.iter().enumerate() {
+        for path in w.away(d) {
+            let mine = w.engine(d).index().get_file(&path).unwrap().unwrap().entry;
+            let held = w.devices.iter().any(|o| {
+                o.fs.user_files()
+                    .get(&path)
+                    .is_some_and(|b| list_hash(&chunk_bytes(b, &w.key)) == mine.list_hash)
+            });
+            if !held {
+                out.push(format!(
+                    "I8 {path} was removed from {} and no device has it: {}",
+                    dev.name,
+                    describe(w, &path)
+                ));
+            }
+            if dev.fs.user_files().contains_key(&path) {
+                out.push(format!(
+                    "I8 {path} is on {} but marked removed there",
+                    dev.name
+                ));
+            }
+        }
+    }
+    out
+}
+
 pub fn all(w: &World) -> Vec<String> {
     let mut out = never_destroy(w);
     out.extend(converged(w));
     out.extend(verified_content(w));
     out.extend(no_lost_edit(w));
     out.extend(w.obs.store.iter().cloned());
+    out.extend(w.obs.away.iter().cloned());
     out
 }

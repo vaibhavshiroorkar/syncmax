@@ -13,7 +13,7 @@ pub const INLINE_LIST_MAX: usize = 1024;
 
 #[derive(Clone, PartialEq, Message)]
 pub struct Frame {
-    #[prost(oneof = "Kind", tags = "1, 2, 3, 4, 5, 6")]
+    #[prost(oneof = "Kind", tags = "1, 2, 3, 4, 5, 6, 7, 8")]
     pub kind: Option<Kind>,
 }
 
@@ -31,6 +31,12 @@ pub enum Kind {
     GetChunks(GetChunks),
     #[prost(message, tag = "6")]
     Chunks(Chunks),
+    /// Only to a peer whose hello says it answers (`answers_held`): an
+    /// older one drops the link on a frame it does not know.
+    #[prost(message, tag = "7")]
+    AskHeld(AskHeld),
+    #[prost(message, tag = "8")]
+    Held(Held),
 }
 
 /// First frame each way: "send me your changes after `since`".
@@ -49,6 +55,38 @@ pub struct Hello {
     pub since_index_id: u64,
     #[prost(uint64, tag = "5")]
     pub since: u64,
+    /// The sender answers [`AskHeld`] (D47, from 0.2.17).
+    #[prost(bool, tag = "6")]
+    pub answers_held: bool,
+}
+
+/// "Do you hold these bytes at these paths, and mean to keep them?" Asked
+/// before the sender drops its own copies (D47).
+#[derive(Clone, PartialEq, Message)]
+pub struct AskHeld {
+    #[prost(uint64, tag = "1")]
+    pub id: u64,
+    #[prost(message, repeated, tag = "2")]
+    pub files: Vec<HeldFile>,
+}
+
+#[derive(Clone, PartialEq, Message)]
+pub struct HeldFile {
+    #[prost(string, tag = "1")]
+    pub path: String,
+    #[prost(bytes = "vec", tag = "2")]
+    pub list_hash: Vec<u8>,
+    #[prost(message, repeated, tag = "3")]
+    pub version: Vec<Counter>,
+}
+
+/// One answer per file asked about, in the same order.
+#[derive(Clone, PartialEq, Message)]
+pub struct Held {
+    #[prost(uint64, tag = "1")]
+    pub id: u64,
+    #[prost(bool, repeated, tag = "2")]
+    pub held: Vec<bool>,
 }
 
 #[derive(Clone, PartialEq, Message)]
@@ -218,17 +256,21 @@ pub fn chunks_from_wire(c: &[WireChunk]) -> Result<Vec<ChunkRef>, BadMessage> {
         .collect()
 }
 
+pub fn vv_from_wire(v: &[Counter]) -> Result<VersionVector, BadMessage> {
+    let mut pairs = Vec::with_capacity(v.len());
+    for c in v {
+        pairs.push((DeviceId(hash32(&c.device, "device id")?), c.value));
+    }
+    Ok(VersionVector::from_pairs(pairs))
+}
+
 impl WireEntry {
     pub fn to_entry(&self) -> Result<Entry, BadMessage> {
-        let mut pairs = Vec::with_capacity(self.version.len());
-        for c in &self.version {
-            pairs.push((DeviceId(hash32(&c.device, "device id")?), c.value));
-        }
         Ok(Entry {
             path: self.path.clone(),
             size: self.size,
             mtime: self.mtime,
-            version: VersionVector::from_pairs(pairs),
+            version: vv_from_wire(&self.version)?,
             deleted: self.deleted,
             origin: DeviceId(hash32(&self.origin, "origin")?),
             list_hash: hash32(&self.list_hash, "list hash")?,

@@ -168,7 +168,8 @@ class FileThumb extends ImageProvider<FileThumb> {
 
 /// A square with a file's thumbnail, or the icon of its kind until there
 /// is one. A new file on its way shows a ring, which fades into the
-/// thumbnail once the file is here (D45). [large] is a tile of the grid;
+/// thumbnail once the file is here (D45). A file removed from this device
+/// shows a cloud (D47). [large] is a tile of the grid;
 /// else the start of a row.
 class FilePreview extends StatefulWidget {
   const FilePreview({
@@ -210,6 +211,9 @@ class _FilePreviewState extends State<FilePreview> {
       _pictured = false;
     } else if (!old.file.local && widget.file.local) {
       _arrived = true;
+    } else if (!widget.file.local) {
+      _arrived = false;
+      _pictured = false;
     }
   }
 
@@ -232,7 +236,12 @@ class _FilePreviewState extends State<FilePreview> {
           : icon,
     );
     final pictured = !file.isDir && mayHaveThumbnail(kind, phone: host.isPhone);
-    final thumb = !file.local
+    final away = !file.isDir && file.removed;
+    final thumb = away
+        ? CrossFade(
+            child: KeyedSubtree(key: const ValueKey('away'), child: icon),
+          )
+        : !file.local
         ? CrossFade(child: waiting)
         : !pictured
         ? CrossFade(
@@ -278,7 +287,11 @@ class _FilePreviewState extends State<FilePreview> {
     final FilePreview(:file, :large) = widget;
     final extension = extensionOf(file.name);
     final icon = LineIcon(
-      file.isDir ? LinePaths.folder : kindIcon(kind),
+      file.isDir
+          ? LinePaths.folder
+          : file.removed
+          ? LinePaths.cloud
+          : kindIcon(kind),
       size: large ? 32 : 22,
       semanticLabel: file.isDir ? 'Folder' : 'File',
     );

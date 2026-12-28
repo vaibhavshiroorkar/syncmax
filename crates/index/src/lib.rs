@@ -27,7 +27,7 @@ use rand::Rng;
 use rusqlite::{Connection, OptionalExtension, params};
 use syncmax_types::DeviceId;
 
-pub use files::{BaseRow, Delta, FileRow, Location};
+pub use files::{BaseRow, Delta, FileRow, Location, Presence};
 pub use history::{DEFAULT_KEEP_DAYS, HistoryRow, HistorySettings};
 pub use list::FileBrief;
 pub use needs::NeedRow;
@@ -129,6 +129,19 @@ impl Index {
         let out = f(self)?;
         tx.commit()?;
         Ok(out)
+    }
+
+    /// [`Index::tx`], on disk before it returns, so a power cut cannot
+    /// undo it: for a commit that a change to the user's files relies on
+    /// (D47). A plain commit may be lost then, see [`Index::open`].
+    pub fn tx_durable<T, E: From<DbError>>(
+        &self,
+        f: impl FnOnce(&Self) -> std::result::Result<T, E>,
+    ) -> std::result::Result<T, E> {
+        self.conn.execute_batch("PRAGMA synchronous=FULL")?;
+        let out = self.tx(f);
+        self.conn.execute_batch("PRAGMA synchronous=NORMAL")?;
+        out
     }
 
     pub(crate) fn conn(&self) -> &Connection {
@@ -340,6 +353,7 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         let old = schema::SCHEMA
             .replace(",\n    private INTEGER NOT NULL DEFAULT 0", "")
+            .replace(",\n    absent INTEGER NOT NULL DEFAULT 0", "")
             .replace(",\n    held INTEGER NOT NULL DEFAULT 0", "");
         conn.execute_batch(&old).unwrap();
         conn.execute_batch("INSERT INTO meta VALUES ('index_id',7),('seq',42)")
@@ -351,6 +365,39 @@ mod tests {
         assert_eq!(ix.private_count().unwrap(), 0);
         assert_eq!(ix.held_count().unwrap(), 0);
         ix.migrate().unwrap();
+    }
+
+    #[test]
+    fn an_older_syncmax_cannot_delete_a_file_removed_from_this_device() {
+        let ix = Index::open_memory("absent-trigger-test").unwrap();
+        let e = syncmax_types::Entry {
+            path: "a".into(),
+            size: 1,
+            mtime: 1,
+            version: Default::default(),
+            deleted: false,
+            origin: DeviceId([1; 32]),
+            list_hash: [1; 32],
+            chunk_count: 0,
+        };
+        ix.put_file(&e, None, None, &[]).unwrap();
+        ix.set_presence("a", Presence::Removed).unwrap();
+        // What 0.2.16 runs for a file its scan does not find: it knows no
+        // `absent` column.
+        let old = ix
+            .conn
+            .execute("UPDATE files SET deleted = 1 WHERE path = 'a'", []);
+        assert!(old.unwrap_err().to_string().contains("not deleted"));
+        // A newer version keeps the mark; a delete elsewhere ends it.
+        ix.put_file(&e, None, None, &[]).unwrap();
+        assert_eq!(
+            ix.get_file("a").unwrap().unwrap().presence,
+            Presence::Removed
+        );
+        assert!(ix.any_absent("a").unwrap());
+        let gone = syncmax_types::Entry { deleted: true, ..e };
+        ix.put_file(&gone, None, None, &[]).unwrap();
+        assert_eq!(ix.get_file("a").unwrap().unwrap().presence, Presence::Here);
     }
 
     #[test]

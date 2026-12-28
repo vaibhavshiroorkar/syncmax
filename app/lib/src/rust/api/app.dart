@@ -103,10 +103,25 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
 
   Future<List<ConflictInfo>> conflicts({required String folderId});
 
+  /// Delete files, or directories with everything in them, on every
+  /// device (D47). Each keeps a copy in its history. Returns how many
+  /// files that were.
+  Future<int> deleteFiles({
+    required String folderId,
+    required List<String> paths,
+  });
+
   Future<DeviceInfo> device();
 
   /// The diagnostic report (G10); `os` is the system's version text.
   Future<String> diagnostics({required String os});
+
+  /// Fetch files removed from this device again (D47). Returns how many
+  /// are on their way.
+  Future<int> downloadHere({
+    required String folderId,
+    required List<String> paths,
+  });
 
   /// Remove every kept version of a folder on this device; the files in
   /// the folder stay. Returns how many went.
@@ -189,6 +204,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   });
 
   Future<void> removeFolder({required String folderId});
+
+  /// Remove files from this device only (D47). Waits until another
+  /// device says that it has them.
+  Future<RemovedInfo> removeHere({
+    required String folderId,
+    required List<String> paths,
+  });
 
   /// Change this device's name (G1). Paired devices keep the name they
   /// know; new pairings learn this one.
@@ -490,8 +512,12 @@ class FileInfo {
   final PlatformInt64 modifiedMs;
 
   /// The bytes are on this device. False for a new file on its way here
-  /// (D45).
+  /// (D45), and for one removed from this device.
   final bool local;
+
+  /// The user removed it from this device only (D47). For a directory:
+  /// something in it was.
+  final bool removed;
 
   /// How much of the version on its way is here, in percent; None while
   /// it is not being fetched.
@@ -515,6 +541,7 @@ class FileInfo {
     required this.size,
     required this.modifiedMs,
     required this.local,
+    required this.removed,
     this.percent,
     this.madeOn,
     required this.madeHere,
@@ -531,6 +558,7 @@ class FileInfo {
       size.hashCode ^
       modifiedMs.hashCode ^
       local.hashCode ^
+      removed.hashCode ^
       percent.hashCode ^
       madeOn.hashCode ^
       madeHere.hashCode ^
@@ -549,6 +577,7 @@ class FileInfo {
           size == other.size &&
           modifiedMs == other.modifiedMs &&
           local == other.local &&
+          removed == other.removed &&
           percent == other.percent &&
           madeOn == other.madeOn &&
           madeHere == other.madeHere &&
@@ -939,6 +968,45 @@ class PickedFile {
           name == other.name &&
           path == other.path &&
           fd == other.fd;
+}
+
+class RefusedFile {
+  final String path;
+  final String why;
+
+  const RefusedFile({required this.path, required this.why});
+
+  @override
+  int get hashCode => path.hashCode ^ why.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RefusedFile &&
+          runtimeType == other.runtimeType &&
+          path == other.path &&
+          why == other.why;
+}
+
+/// What removing files from this device did (D47).
+class RemovedInfo {
+  final int files;
+
+  /// Files that stayed here, each with why.
+  final List<RefusedFile> refused;
+
+  const RemovedInfo({required this.files, required this.refused});
+
+  @override
+  int get hashCode => files.hashCode ^ refused.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RemovedInfo &&
+          runtimeType == other.runtimeType &&
+          files == other.files &&
+          refused == other.refused;
 }
 
 /// One side of a conflict.

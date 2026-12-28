@@ -170,7 +170,10 @@ String sortText(FileSort sort) => switch (sort) {
 
 /// What waits to arrive for a file, if anything.
 String? incomingText(FileInfo f) {
+  if (f.removed) return null;
   final from = f.incomingFrom;
+  // Its own file, removed here and wanted again: any device may send it.
+  if (from == null && !f.local) return '${sizeText(f.size)}, on its way';
   if (from == null) return null;
   if (!f.local) {
     return f.percent == null
@@ -180,4 +183,41 @@ String? incomingText(FileInfo f) {
   return f.incomingDeleted
       ? '$from deleted it; that change is on its way'
       : 'A newer version from $from is on its way';
+}
+
+/// What the user is asked before [f] is deleted on every device (D47).
+String deleteText(FolderInfo folder, FileInfo f) {
+  final names = [for (final p in folder.peers) p.name];
+  final from = names.isEmpty
+      ? 'this device'
+      : names.length == 1
+      ? 'this device and ${names.single}'
+      : 'this device and ${names.length} others';
+  final days = folder.historyKeepDays;
+  final time = days == null ? '' : ' for ${countText(days, 'day')}';
+  return f.isDir
+      ? 'The folder and everything in it goes from $from. The files stay in '
+            'History$time, and you can restore them there.'
+      : 'It goes from $from. A copy stays in History$time, and you can '
+            'restore it there.';
+}
+
+/// What the user is asked before [f] is removed from this device only.
+String removeText(FileInfo f) => f.isDir
+    ? 'This frees the space the folder takes here. The files stay on your '
+          'other devices, and you can download them again.'
+    : 'This frees ${sizeText(f.size)} here. The file stays on your other '
+          'devices, and you can download it again.';
+
+/// How removing [f] from this device went.
+String removedText(FileInfo f, RemovedInfo r) {
+  final stayed = r.refused.length;
+  if (stayed == 0) return 'Removed ${f.name} from this device.';
+  final why = r.refused.first.why;
+  if (!f.isDir) return '${f.name} stays on this device: $why.';
+  final done = 'Removed ${countText(r.files, 'file')} from this device.';
+  final first = baseName(r.refused.first.path);
+  return stayed == 1
+      ? '$done $first stays: $why.'
+      : '$done $stayed files stay, $first for one: $why.';
 }

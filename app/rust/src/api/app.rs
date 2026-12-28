@@ -356,8 +356,11 @@ pub struct FileInfo {
     /// When it was last changed, milliseconds since 1970; 0 for a directory.
     pub modified_ms: i64,
     /// The bytes are on this device. False for a new file on its way here
-    /// (D45).
+    /// (D45), and for one removed from this device.
     pub local: bool,
+    /// The user removed it from this device only (D47). For a directory:
+    /// something in it was.
+    pub removed: bool,
     /// How much of the version on its way is here, in percent; None while
     /// it is not being fetched.
     pub percent: Option<u8>,
@@ -369,6 +372,18 @@ pub struct FileInfo {
     pub incoming_from: Option<String>,
     /// That waiting version deletes the file.
     pub incoming_deleted: bool,
+}
+
+/// What removing files from this device did (D47).
+pub struct RemovedInfo {
+    pub files: u32,
+    /// Files that stayed here, each with why.
+    pub refused: Vec<RefusedFile>,
+}
+
+pub struct RefusedFile {
+    pub path: String,
+    pub why: String,
 }
 
 /// A page of a files list; pass `next` back for the page after (None: the
@@ -719,6 +734,33 @@ impl SyncmaxApp {
         })
     }
 
+    /// Delete files, or directories with everything in them, on every
+    /// device (D47). Each keeps a copy in its history. Returns how many
+    /// files that were.
+    pub fn delete_files(&self, folder_id: String, paths: Vec<String>) -> Result<u32> {
+        Ok(self.0.delete_files(&folder_id, &paths)? as u32)
+    }
+
+    /// Remove files from this device only (D47). Waits until another
+    /// device says that it has them.
+    pub fn remove_here(&self, folder_id: String, paths: Vec<String>) -> Result<RemovedInfo> {
+        let r = self.0.remove_here(&folder_id, &paths)?;
+        Ok(RemovedInfo {
+            files: r.files as u32,
+            refused: r
+                .refused
+                .into_iter()
+                .map(|(path, why)| RefusedFile { path, why })
+                .collect(),
+        })
+    }
+
+    /// Fetch files removed from this device again (D47). Returns how many
+    /// are on their way.
+    pub fn download_here(&self, folder_id: String, paths: Vec<String>) -> Result<u32> {
+        Ok(self.0.download_here(&folder_id, &paths)? as u32)
+    }
+
     /// The first `limit` bytes of a file, to show it in the app (D40).
     pub fn read_file(&self, folder_id: String, path: String, limit: u32) -> Result<FileBytes> {
         let f = self.0.read_file(&folder_id, &path, limit.into())?;
@@ -953,6 +995,7 @@ fn file_info(f: syncmax_app::FileItem) -> FileInfo {
         size: f.size as i64,
         modified_ms: f.mtime / 1_000_000,
         local: f.local,
+        removed: f.removed,
         percent: f.percent,
         made_on: f.made_on,
         made_here: f.made_here,

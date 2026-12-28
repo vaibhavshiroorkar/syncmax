@@ -8,7 +8,7 @@ use std::io::Read;
 use serde::{Deserialize, Serialize};
 use syncmax_daemon::engine::Engine;
 use syncmax_daemon::folder::FolderFs;
-use syncmax_index::{FileBrief, FileRow, NeedRow};
+use syncmax_index::{FileBrief, FileRow, NeedRow, Presence};
 
 use crate::{App, Error, Result};
 
@@ -27,8 +27,11 @@ pub struct FileItem {
     /// When it was last changed, nanoseconds since 1970; 0 for a directory.
     pub mtime: i64,
     /// The bytes are on this device. False for a new file on its way here
-    /// (D45); download on demand (M6) will add files kept elsewhere.
+    /// (D45), and for one removed from this device.
     pub local: bool,
+    /// The user removed it from this device only (D47). For a directory:
+    /// something in it was.
+    pub removed: bool,
     /// How much of the version on its way is here, in percent; None while
     /// it is not being fetched.
     pub percent: Option<u8>,
@@ -159,6 +162,9 @@ impl App {
     }
 }
 
+const GONE: &str = "this file is no longer in the folder";
+const NOT_HERE: &str = "this file is not on this device; download it first";
+
 /// What [`App::read_file`] read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileBytes {
@@ -176,8 +182,11 @@ impl App {
         let found = self.with_engine(
             folder,
             Box::new(move |e| {
-                if e.index().get_file(&path)?.is_none_or(|r| r.entry.deleted) {
-                    return Ok(None);
+                match e.index().get_file(&path)? {
+                    None => return Ok(Err(GONE)),
+                    Some(r) if r.entry.deleted => return Ok(Err(GONE)),
+                    Some(r) if !r.here() => return Ok(Err(NOT_HERE)),
+                    Some(_) => {}
                 }
                 let mut bytes = Vec::new();
                 let file = e.fs().open_read(&path)?;
@@ -186,10 +195,10 @@ impl App {
                 if cut {
                     bytes.pop();
                 }
-                Ok(Some(FileBytes { bytes, cut }))
+                Ok(Ok(FileBytes { bytes, cut }))
             }),
         )?;
-        found.ok_or_else(|| Error::State("this file is no longer in the folder".into()))
+        found.map_err(|why| Error::State(why.into()))
     }
 }
 
@@ -215,7 +224,11 @@ fn page(
             }
             let (names, more) = cut(dirs, |n| dir_key(n), after.map(|a| dir_key(&a)), limit);
             let next = more.then(|| format!("d:{}", names[names.len() - 1]));
-            items.extend(names.into_iter().map(|name| dir_item(dir, name)));
+            for name in names {
+                let mut item = dir_item(dir, name);
+                item.removed = ix.any_absent(&item.path)?;
+                items.push(item);
+            }
             if next.is_some() {
                 return Ok(FilePage { items, next });
             }
@@ -302,6 +315,7 @@ fn dir_item(dir: &str, name: String) -> FileItem {
         size: 0,
         mtime: 0,
         local: true,
+        removed: false,
         percent: None,
         made_on: None,
         made_here: false,
@@ -325,17 +339,22 @@ fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Resu
         })
     };
     let me = e.config().device;
+    let local = row.here();
+    let removed = row.presence == Presence::Removed;
+    // Its own version, removed here and wanted again, names this device.
+    let from = need.as_ref().filter(|n| n.peer != me);
     let en = row.entry;
     Ok(FileItem {
         name: base(&en.path).to_string(),
         size: en.size,
         mtime: en.mtime,
-        local: true,
+        local,
+        removed,
         percent: need.as_ref().and_then(|_| e.fetched_percent(&en.path)),
         made_on: Some(e.device_name(&en.origin)),
         made_here: en.origin == me,
         not_sent: row.private,
-        incoming_from: need.as_ref().map(|n| e.device_name(&n.peer)),
+        incoming_from: from.map(|n| e.device_name(&n.peer)),
         incoming_deleted: need.is_some_and(|n| n.entry.deleted),
         is_dir: false,
         path: en.path,
@@ -350,6 +369,7 @@ fn arriving_item(e: &Engine<FolderFs>, need: NeedRow) -> FileItem {
         size: en.size,
         mtime: en.mtime,
         local: false,
+        removed: false,
         percent: e.fetched_percent(&en.path),
         made_on: Some(e.device_name(&en.origin)),
         made_here: false,

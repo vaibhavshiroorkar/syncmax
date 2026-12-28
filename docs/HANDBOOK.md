@@ -93,6 +93,16 @@ where from: Camera, Gallery or Files (D43).
 On a PC you can also drag files and folders from Explorer onto the Files
 page or a folder card (V, D46). They are copied; the originals stay.
 
+V, D47. A file's or folder's menu on the Files page has two ways to get
+rid of it:
+
+- **Delete everywhere** removes it from all your devices. Each device that
+  had it keeps a copy in History (30 days by default). Restore it there.
+- **Remove from this device** frees its space here only. It stays listed
+  with a cloud, and a tap downloads it again. Another device that has the
+  file must be connected, with Syncmax 0.2.17 or later: Syncmax asks it
+  first, so the last copy never goes.
+
 V, D35. On Android, share files from the gallery or any app to
 Syncmax, then choose a folder: they are copied in as Add files does.
 

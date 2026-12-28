@@ -114,6 +114,8 @@ impl<F: Fs> Engine<F> {
                     continue;
                 }
                 let (mut e, list) = match ix.get_file(&n.entry.path)? {
+                    // Removed from this device (D47): no bytes to push.
+                    Some(r) if !r.entry.deleted && !r.here() => continue,
                     Some(r) => {
                         let mut e = r.entry;
                         e.version = e.version.merged(&n.entry.version).bumped(self.cfg.device);

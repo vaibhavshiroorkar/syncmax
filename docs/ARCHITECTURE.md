@@ -168,6 +168,7 @@ These rules are the product's core promise. Each one has a simulator test.
    30 days, capped by a disk budget the user can see (D31: per device,
    pruned hourly; a version under a day old outlives the budget). History stores chunks, so
    keeping old versions of a big file costs only the changed chunks.
+   One exception: Remove from this device (below).
 3. **Edit beats delete.** If one device deletes a file another device edited,
    the edit survives and the user gets a notice.
 4. **Concurrent edits keep both.** The version with the later mtime stays at the
@@ -198,6 +199,30 @@ edit goes to history under rule 2. With Keep files deleted elsewhere,
 the device holds a deletion until the user changes that setting or
 explicitly undoes a local edit. Send only holds incoming versions.
 Neither choice changes the protocol or the cloud peer.
+
+### Files removed from one device (D47)
+
+V, checked by `sim/tests/remove.rs` and by random seeds with
+`--remove-ops`. The user can remove a file from one device only, to free
+its space. Its index row stays, marked as not here, so the missing file
+is not a delete.
+
+This is the one place where bytes go without a history copy. In its place:
+
+- The device first asks every connected device: do you hold these bytes,
+  and do you know this version of the file? It removes nothing without a
+  yes.
+- A device says no while it is removing that file itself, if its copy is
+  gone, changed or ignored, or if the folder is stopped. So devices that
+  remove a file at the same moment cannot drop its last copy.
+- The mark is on disk before the file goes. A crash in between leaves the
+  file, and the next scan clears the mark.
+
+A marked file is announced to nobody, so no device asks this one for its
+bytes. A newer version is noted without its bytes. Two versions made
+apart are left to the devices that have them. A delete elsewhere ends the
+mark. The cloud peer is never asked, so a device that syncs with a cloud
+only cannot remove files this way.
 
 ### Ignored paths (D28)
 

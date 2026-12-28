@@ -57,6 +57,9 @@ abstract final class LinePaths {
   static const archive = 'M4 5h16v4H4zM5.5 9v10h13V9M10 13h4';
 
   /// Lines that get shorter: the order of a list.
+  static const cloud =
+      'M7.5 18.5H16.5A4.25 4.25 0 0 0 17.6 10.2A5.75 5.75 0 0 0 6.6 9.1'
+      'A4.75 4.75 0 0 0 7.5 18.5z';
   static const sort = 'M4 7h16M4 12h11M4 17h6';
   static const grid =
       'M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4z'

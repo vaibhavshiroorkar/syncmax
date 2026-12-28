@@ -92,6 +92,7 @@ FileInfo fileItem(
   String? incomingFrom,
   bool incomingDeleted = false,
   bool local = true,
+  bool removed = false,
   int? percent,
 }) => FileInfo(
   name: path.substring(path.lastIndexOf('/') + 1),
@@ -100,6 +101,7 @@ FileInfo fileItem(
   size: dir ? 0 : size,
   modifiedMs: dir ? 0 : ago(changedAgo),
   local: local,
+  removed: removed,
   percent: percent,
   madeOn: dir ? null : madeOn,
   notSent: false,
@@ -333,6 +335,66 @@ class FakeApp implements SyncmaxApp {
 
   /// If set, the second page of a list and later ones wait for it.
   Completer<void>? morePages;
+
+  /// What the calls that delete, remove or download refuse with.
+  String? removeRefusal;
+
+  /// Files that [removeHere] says stay, with why.
+  List<RefusedFile> staying = const [];
+
+  /// Holds [removeHere], as a wait for another device's answer would.
+  Future<void>? removeHold;
+
+  void _replace(String path, FileInfo? Function(FileInfo) f) {
+    for (final MapEntry(:key, :value) in files.entries.toList()) {
+      files[key] = [for (final x in value) ?(x.path == path ? f(x) : x)];
+    }
+  }
+
+  @override
+  Future<int> deleteFiles({
+    required String folderId,
+    required List<String> paths,
+  }) async {
+    calls.add('delete $folderId ${paths.join('|')}');
+    if (removeRefusal != null) throw removeRefusal!;
+    for (final p in paths) {
+      _replace(p, (_) => null);
+    }
+    return paths.length;
+  }
+
+  @override
+  Future<RemovedInfo> removeHere({
+    required String folderId,
+    required List<String> paths,
+  }) async {
+    calls.add('remove here $folderId ${paths.join('|')}');
+    await removeHold;
+    if (removeRefusal != null) throw removeRefusal!;
+    final stay = {for (final r in staying) r.path};
+    final gone = paths.where((p) => !stay.contains(p)).toList();
+    for (final p in gone) {
+      _replace(
+        p,
+        (f) => fileItem(p, size: f.size, local: false, removed: true),
+      );
+    }
+    return RemovedInfo(files: gone.length, refused: staying);
+  }
+
+  @override
+  Future<int> downloadHere({
+    required String folderId,
+    required List<String> paths,
+  }) async {
+    calls.add('download $folderId ${paths.join('|')}');
+    if (removeRefusal != null) throw removeRefusal!;
+    for (final p in paths) {
+      _replace(p, (f) => fileItem(p, size: f.size, local: false));
+    }
+    return paths.length;
+  }
 
   /// What [readFile] reads, by path.
   Map<String, Uint8List> contents = {};

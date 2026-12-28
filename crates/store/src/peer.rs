@@ -169,6 +169,7 @@ impl CloudPeer {
             index_id: self.cache.meta("index_id")?.unwrap_or(0) as u64,
             since_index_id: self.cache.meta("up_index_id")?.unwrap_or(0) as u64,
             since: self.cache.meta("up_upto")?.unwrap_or(0) as u64,
+            answers_held: false,
         })))
     }
 
@@ -205,6 +206,10 @@ impl CloudPeer {
                 Ok(Vec::new())
             }
             Some(Kind::Chunks(c)) => self.on_chunks(c).map(|()| Vec::new()),
+            // Its hello says it does not answer, so the engine never asks.
+            Some(Kind::AskHeld(_) | Kind::Held(_)) => {
+                Err(BadMessage("a cloud store is not asked what it holds".into()).into())
+            }
             None => Err(BadMessage("empty frame".into()).into()),
         }
     }
