@@ -154,8 +154,7 @@ mod tests {
         }
         // Off twice is fine.
         set_startup_at(&key, exe, Startup::default()).unwrap();
-        windows_registry::CURRENT_USER
-            .remove_tree(r"Software\SyncmaxTest")
-            .unwrap();
+        // Not the parent: the test in toast.rs has its key there too.
+        windows_registry::CURRENT_USER.remove_tree(&key).unwrap();
     }
 }
