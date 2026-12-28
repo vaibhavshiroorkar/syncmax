@@ -420,6 +420,11 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - History and Conflicts still read their list once, when they open.
 - A file another app puts in the folder on a phone shows after the next
   scan, up to 30 s: Android tells Syncmax nothing about such files.
+- A phone can hold the same folder twice (V: seen on the emulator after
+  `check_apk.py`, 2026-12-28): "Syncmax" and "Syncmax (2)", both
+  Documents/Syncmax, and the first says its folder-id marker is missing.
+  Likely the second add wrote its own marker over the first (A). Refuse a
+  folder that is already added.
 
 ## Quick send and clipboard (0.4, planned 2026-12-19, not started)
 
