@@ -72,8 +72,8 @@ it at the first release after 0.2.18.
 
 ## Steps for the user
 
-Steps 1 to 4 were done on 2026-12-29 (V). Step 5 waits for GitHub's
-certificate.
+All done on 2026-12-29 (V: the site opens over HTTPS). GitHub's
+certificate runs to 2027-03-29; GitHub renews it by itself (A).
 
 Do these after the pages are on `main`. Button names are from GitHub's docs
 and Readmax's setup; Cloudflare's are assumed.

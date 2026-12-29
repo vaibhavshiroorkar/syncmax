@@ -5,6 +5,8 @@
 Syncmax is a peer-to-peer file sync app built with Rust, Flutter and iroh.
 Pair two devices, choose a folder and recover earlier versions when files change.
 
+[Website](https://syncmax.shiroorkar.com/) | [Help guide](https://syncmax.shiroorkar.com/help/)
+
 ## Download
 
 - **Windows 10 or 11 (64-bit):** [syncmax-windows-x64.zip](https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-windows-x64.zip).

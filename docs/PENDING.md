@@ -523,9 +523,8 @@ Plan and the steps to publish: [plans/website.md](plans/website.md).
 
 - [x] 1. Home page and help guide in `site/`.
 - [x] 2. The user looked at the pictures and said yes (2026-12-28).
-- [ ] 3. The user does the hosting steps in the plan. Done but the last:
-  Enforce HTTPS, once GitHub has made the certificate.
-- [ ] 4. Then: link the site from README and the repo's About box.
+- [x] 3. The user did the hosting steps in the plan (2026-12-29).
+- [x] 4. The README and the repo's About box link to the site.
 - [ ] 5. At the first release after 0.2.18: see that `site.yml` publishes.
 
 The pages were written at 0.2.14 and match the changelog up to 0.2.17.
