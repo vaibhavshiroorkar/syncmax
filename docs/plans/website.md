@@ -1,7 +1,8 @@
 # Website
 
 The home page and help guide for `https://syncmax.shiroorkar.com/`. The
-files are in [site/](../../site/). Nothing is online yet.
+files are in [site/](../../site/). Online since 2026-12-29 (V: the four
+live files match `main`).
 
 Labels: V = verified, A = assumed, U = unknown.
 
@@ -60,10 +61,19 @@ email or slow the site down. It does not charge.
 
 ## Does a push publish anything?
 
-No (V, 2026-12-28). Pages is off for this repo (the API answers 404).
-`site.yml` and `ios-spike.yml` start only by hand (`workflow_dispatch`).
+No. `site.yml` publishes with each release, or when someone starts it by
+hand. `ios-spike.yml` starts only by hand.
+
+A release runs on its tag, but the `github-pages` environment lets only
+`main` publish (V, GitHub's API, 2026-12-29). So the release run starts
+`site.yml` again on `main`, and that run publishes. GitHub's docs allow
+this with the built-in token (V). The whole path has not run yet (A): check
+it at the first release after 0.2.18.
 
 ## Steps for the user
+
+Steps 1 to 4 were done on 2026-12-29 (V). Step 5 waits for GitHub's
+certificate.
 
 Do these after the pages are on `main`. Button names are from GitHub's docs
 and Readmax's setup; Cloudflare's are assumed.
@@ -87,7 +97,8 @@ and Readmax's setup; Cloudflare's are assumed.
 5. **Turn on HTTPS.** Back on the Pages settings, tick **Enforce HTTPS**
    once GitHub allows it. The certificate can take up to a day (A).
 
-Later changes to `site/` go online only when step 4 is repeated.
+Later changes to `site/` go online with the next release, or when step 4 is
+repeated.
 
 To take the site down: Pages settings, Unpublish site, then delete the DNS
 record.

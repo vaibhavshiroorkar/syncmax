@@ -5,8 +5,8 @@ Finished work, grouped by version, newest first.
 ## Unreleased
 
 - A website in `site/`: a home page and a help guide, plain HTML and CSS
-  with no scripts and no outside requests. Not online yet: see
-  [plans/website.md](plans/website.md).
+  with no scripts and no outside requests. It goes online with each
+  release (D49): see [plans/website.md](plans/website.md).
 
 ## 0.2.18 (2026-12-29)
 

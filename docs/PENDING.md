@@ -517,14 +517,16 @@ Follow-ups found in M4 (suggestions, not started):
   is open; a SAF content observer could cut that (U: whether
   externalstorage notifies on tree changes).
 
-## Website (built 2026-12-28, not online)
+## Website (built 2026-12-28, online since 2026-12-29)
 
 Plan and the steps to publish: [plans/website.md](plans/website.md).
 
 - [x] 1. Home page and help guide in `site/`.
 - [x] 2. The user looked at the pictures and said yes (2026-12-28).
-- [ ] 3. The user does the hosting steps in the plan.
+- [ ] 3. The user does the hosting steps in the plan. Done but the last:
+  Enforce HTTPS, once GitHub has made the certificate.
 - [ ] 4. Then: link the site from README and the repo's About box.
+- [ ] 5. At the first release after 0.2.18: see that `site.yml` publishes.
 
 The pages were written at 0.2.14 and match the changelog up to 0.2.17.
 "Remove from this device" names two things in the app: a file's menu

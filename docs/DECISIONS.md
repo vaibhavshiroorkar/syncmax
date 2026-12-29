@@ -9,6 +9,28 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-29 D49. The website stays on GitHub Pages and publishes with each release
+
+The user asked for one formula for Readmax, Syncmax and Notemax.
+
+**Decision**: the site goes online with each release, never on a plain push,
+so it matches the version people can download. The user said yes on
+2026-12-29. Host: GitHub Pages, as for Readmax.
+
+| Option | Verdict |
+|---|---|
+| **(a) GitHub Pages** | Kept: set up, free for public repos, no token. Soft limit 100 GB a month, 1 GB a site (V) |
+| (b) Cloudflare Pages | Works too: static requests are free and unlimited, 25 MiB a file (V). Needs a token in GitHub or a publish from this PC |
+| (c) Cloudflare Workers | What Cloudflare advises for new sites (V). More than two plain pages need |
+
+**What would change this**: a need for our own HTTP headers, server code, or
+traffic near 100 GB a month.
+
+Sources, read 2026-12-29: GitHub's "GitHub Pages limits"; Cloudflare's Pages
+"Limits", "Pricing" and overview pages.
+
+---
+
 ## 2026-12-29 D48. A folder with nothing to do leaves the disk alone
 
 The folder's thread polls the engine 20 times a second. Each poll read the

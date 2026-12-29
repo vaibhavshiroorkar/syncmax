@@ -208,7 +208,7 @@ syncmax/
   scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
   .githooks/         git hooks (enable once per clone, see "Run and test")
   .github/workflows/ ios-spike.yml, manual, on a macOS runner
-                     site.yml, manual, publishes site/
+                     site.yml, publishes site/ with each release or by hand
 ```
 
 Each spike's README says how to run and test it.
@@ -327,6 +327,8 @@ fetch them without a token. For each version with an app build:
    name, minimum Android version and ABI, the signing key, how to
    install), then the version's CHANGELOG entry and a link to the source
    at the tag.
+6. Publishing the release also publishes `site/` from `main`. See that the
+   `site` workflow ends green (plans/website.md).
 
 The old releases repo,
 `vaibhavshiroorkar/syncmax-releases`,
