@@ -199,7 +199,7 @@ syncmax/
     storage/         spike (c): OpenDAL packs and logs on WebDAV, S3 and more
     frb_hello/       spike (d): Flutter app calling Rust on Windows and Android
     ios_fileprovider/ spike (e): iOS File Provider extension with Rust linked
-  site/              the website: home page and help guide (plans/website.md)
+  site/              the website: home page and documentation (plans/website.md)
   scripts/ci_local.sh  every local check; the pre-push hook runs it
   scripts/build_apk.sh  the release APK, without this PC's folders in it
   scripts/build_windows.sh  the same for the Windows zip

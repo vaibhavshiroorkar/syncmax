@@ -4,7 +4,7 @@ Finished work, grouped by version, newest first.
 
 ## Unreleased
 
-- A website in `site/`: a home page and a help guide, plain HTML and CSS
+- A website in `site/`: a home page and documentation, plain HTML and CSS
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 

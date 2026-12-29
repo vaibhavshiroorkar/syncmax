@@ -571,6 +571,21 @@ a:hover {
   text-decoration: underline;
 }
 
+/* Marks the section being read. Browsers without these rules skip them. */
+.toc ul {
+  scroll-target-group: auto;
+}
+
+.toc a:target-current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* Phones only: the way back to the contents, which scroll out of sight. */
+.to-toc {
+  display: none;
+}
+
 .answers {
   grid-column: 2;
 }
@@ -687,9 +702,39 @@ a:hover {
     padding-block: 0.55rem;
     color: var(--ink);
   }
+
+  .to-toc {
+    display: flex;
+    align-items: center;
+    position: sticky;
+    bottom: 1rem;
+    width: fit-content;
+    min-height: 2.75rem;
+    margin: 2rem 0 0 auto;
+    padding-inline: 1.1rem;
+    border-radius: 1.4rem;
+    background: var(--ink);
+    color: var(--on-ink);
+    font-weight: 600;
+    text-decoration: none;
+  }
 }
 
 @media (max-width: 30rem) {
+  /* Keeps "Documentation" on the same line as the name on a phone. */
+  .bar {
+    column-gap: 0.5rem;
+  }
+
+  .bar nav {
+    margin-inline: -0.4rem;
+  }
+
+  .bar nav a {
+    padding-inline: 0.4rem;
+    font-size: 0.9375rem;
+  }
+
   .get .button,
   .files .button {
     width: 100%;
@@ -698,5 +743,16 @@ a:hover {
   .state {
     margin-inline: -0.5rem;
     border-radius: 22px;
+  }
+}
+
+/* Glide to a section, and fade between the two pages. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  @view-transition {
+    navigation: auto;
   }
 }

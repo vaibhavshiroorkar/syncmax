@@ -1,6 +1,6 @@
 # Website
 
-The home page and help guide for `https://syncmax.shiroorkar.com/`. The
+The home page and documentation for `https://syncmax.shiroorkar.com/`. The
 files are in [site/](../../site/). Online since 2026-12-29 (V: the four
 live files match `main`).
 
@@ -11,7 +11,7 @@ Labels: V = verified, A = assumed, U = unknown.
 | File | What it is |
 |---|---|
 | `site/index.html` | Home page: what Syncmax does, downloads, how far along it is |
-| `site/help/index.html` | Help guide, one page |
+| `site/help/index.html` | Documentation, one page |
 | `site/style.css` | Both pages, light and dark, from [DESIGN.md](../DESIGN.md) |
 | `site/icon.svg` | A copy of `app/icon/icon.svg` |
 
