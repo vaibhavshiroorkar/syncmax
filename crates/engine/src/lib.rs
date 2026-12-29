@@ -226,6 +226,18 @@ impl<F: Fs> Engine<F> {
         Ok(ok)
     }
 
+    /// Look whether the folder is there, for the status. The engine reads
+    /// the marker itself before it changes anything; a folder with nothing
+    /// to do needs this to show that its drive is gone, or back.
+    pub fn check_folder(&mut self) -> Result<()> {
+        self.marker_ok().map(drop)
+    }
+
+    /// The disk does not match the index somewhere: scan soon.
+    pub fn wants_scan(&self) -> bool {
+        self.rescan
+    }
+
     /// A connection to `peer` opened: returns the frames to send first.
     pub fn connected(&mut self, peer: DeviceId) -> Result<Vec<Frame>> {
         self.disconnected(peer);

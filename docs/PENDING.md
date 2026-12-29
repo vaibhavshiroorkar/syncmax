@@ -439,10 +439,12 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 
 ## Small things seen on 2026-12-28
 
-- The engine reads the folder's marker file at every poll, about 13 times
-  a second per folder on the Android emulator (V: logcat), with nothing to
-  sync. On a phone each read goes through the storage provider. Read it
-  only before changing something, or once in a while.
+- With nothing to sync and the app open, Syncmax still uses about 5% of
+  one core on the emulator (V, 2026-12-29: 1.49 s in 30 s). About half is
+  one core thread, likely the folder's (A): it writes its status file 4
+  times a second and hashes the whole index each time. Most of the rest is
+  the screen, which asks for news every second. Write the status only when
+  it changed.
 - A wrong pairing code shows "Pairing failed: AnyhowException(...)": the
   type name should not show.
 

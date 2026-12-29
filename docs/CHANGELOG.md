@@ -8,6 +8,15 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. Not online yet: see
   [plans/website.md](plans/website.md).
 
+## 0.2.18 (2026-12-29)
+
+- Fixed: an open folder with nothing to sync read its marker file about
+  15 times a second. It now looks every 5 seconds, and always just before
+  it changes a file. V: tests, and measured on the emulator (D48).
+- Fixed: while the device that has new files was away, Syncmax started and
+  threw away each waiting download 20 times a second. It now waits for
+  that device, or for a change here. V: a test that failed before the fix.
+
 ## 0.2.17 (2026-12-28)
 
 - Delete everywhere, in a file's or folder's menu on the Files page. It

@@ -9,6 +9,55 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-29 D48. A folder with nothing to do leaves the disk alone
+
+The folder's thread polls the engine 20 times a second. Each poll read the
+marker (rule 6) before it looked for work. On Android that goes through
+the storage provider.
+
+**Decision** (V: `sim/tests/idle.rs`, `crates/app/tests/missing_folder.rs`).
+
+- The engine first decides from the index alone. It reads the marker just
+  before the first change of a poll, so the check is closer to the change
+  than before.
+- The daemon looks at the folder every 5 s, so its page still shows soon
+  that a drive is gone or back. Before, that showed at once.
+- A file whose device is away is put together from local copies once. The
+  next try waits for a connected device or a change of the local index.
+  Before, each poll made and deleted a temp file for each such file.
+
+**Options**
+
+| Option | Verdict |
+|---|---|
+| (a) Poll less often | No: every sync gets slower, and idle reads stay |
+| (b) Remember the marker for some seconds | No: a change could then go into a folder that is gone |
+| **(c) Read it only before a change** | Chosen: no idle reads, and a stronger check |
+
+**Tests that must fail** (V, 2026-12-29, in a scratch copy): without the
+check before a change, both `rule_6` tests in `idle.rs` fail; without the
+look every 5 s, `missing_folder.rs` fails. Random seeds with every mode:
+5,250 runs, no failure.
+
+**Measured** (V, 2026-12-29, release APKs on the emulator, app open, one
+folder of about 20 files, 40 s, one run each):
+
+| | 0.2.17 | 0.2.18 |
+|---|---|---|
+| Marker reads | 623 | 8 |
+| CPU of the storage provider | 1.48 s | 0.02 s |
+| CPU of Syncmax | 3.18 s | 2.47 s |
+
+The emulator translates ARM code, so a phone's numbers differ (U). With
+the app off the screen and background sync off, Android froze it: about
+no CPU before the change either.
+
+**Would change if**: a phone still uses much battery with Syncmax open.
+Then the full scan every 30 s and the status file are next (see
+[PENDING.md](PENDING.md)).
+
+---
+
 ## 2026-12-28 D47. Two deletes: everywhere, and from this device only
 
 The user asked for both (2026-12-28). This ends D24's "no delete".

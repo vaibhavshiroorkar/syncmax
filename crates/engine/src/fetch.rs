@@ -77,6 +77,12 @@ pub(crate) struct Fetch {
     /// retries each from a connected peer not yet tried; when none is left,
     /// it waits for the next index batch, which clears the set.
     pub stalled: BTreeMap<String, Stall>,
+    /// Needs whose device is away and whose bytes are not all here, by
+    /// path. Looking again means reading files and writing a temp file, so
+    /// it waits for a connected device or a change of the local files.
+    tried_alone: BTreeMap<String, Want>,
+    /// The local sequence `tried_alone` is true for.
+    tried_at: u64,
 }
 
 impl Fetch {
@@ -124,6 +130,23 @@ impl Fetch {
             };
         }
         stall.tried.insert(peer);
+    }
+
+    /// Files changed here since the last call: bytes that were missing may
+    /// be on this device now.
+    pub fn local_changed(&mut self, local_seq: u64) {
+        if self.tried_at != local_seq {
+            self.tried_at = local_seq;
+            self.tried_alone.clear();
+        }
+    }
+
+    pub fn tried_alone(&self, path: &str, want: &Want) -> bool {
+        self.tried_alone.get(path) == Some(want)
+    }
+
+    pub fn set_tried_alone(&mut self, path: String, want: Want) {
+        self.tried_alone.insert(path, want);
     }
 
     /// Forget everything in flight with `peer` (it disconnected).

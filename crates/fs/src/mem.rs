@@ -116,6 +116,11 @@ impl MemFs {
         self.0.borrow_mut().clock = now;
     }
 
+    /// Engine calls so far, so a test can say "this touched no disk".
+    pub fn calls(&self) -> u64 {
+        self.0.borrow().ops
+    }
+
     /// Crash on the n-th engine call from now (1 = the next one).
     pub fn arm_crash(&self, n: u64) {
         let mut s = self.0.borrow_mut();

@@ -15,6 +15,27 @@ use crate::{Direction, Engine, Result};
 
 const APPLY_BATCH: usize = 512;
 
+/// What [`Engine::apply`] does about one need. One lives at a time, on the
+/// stack, so its size does not matter.
+#[allow(clippy::large_enum_variant)]
+enum Step {
+    /// Nothing can be done now.
+    Wait,
+    /// The path is ignored here (D28).
+    HoldIgnored,
+    /// Windows cannot hold a file of this name (rule 7).
+    BadName(String),
+    /// The sync direction keeps it out (D27).
+    Hold,
+    Act(Action, Option<FileRow>),
+    /// Assemble the file, from local copies and from `from` if `online`.
+    Fetch {
+        action: Action,
+        from: syncmax_types::DeviceId,
+        online: bool,
+    },
+}
+
 /// `dir/x.txt` -> `dir/x 2.txt` for n = 2.
 pub(crate) fn numbered(path: &str, n: u32) -> String {
     let (dir, name) = path.rsplit_once('/').map_or(("", path), |(d, n)| (d, n));
@@ -120,58 +141,27 @@ impl<F: Fs> Engine<F> {
         self.plan(local.map(|r| &r.entry), remote).map(Some)
     }
 
-    /// Apply as many needs as possible now.
+    /// Apply as many needs as possible now. The daemon calls this 20 times
+    /// a second, so with nothing to do it must not touch the disk: the
+    /// marker is read just before the first change (rule 6), and work that
+    /// cannot go on is not tried again until something changed.
     pub(crate) fn apply(&mut self, now: Mtime) -> Result<()> {
-        if self.direction == Direction::SendOnly || !self.marker_ok()? || self.guard_blocks()? {
+        // Once stopped, a scan or `check_folder` finds the folder again.
+        if self.direction == Direction::SendOnly || self.stopped.is_some() || self.guard_blocks()? {
             return Ok(());
         }
+        self.fetch.local_changed(self.ix.local_seq()?);
+        let mut checked = false;
         for need in self.ix.needs_to_apply(APPLY_BATCH)? {
-            let path = need.entry.path.clone();
-            if self.fetch.jobs.contains_key(&path) {
+            let step = self.next_step(&need)?;
+            if matches!(step, Step::Wait) {
                 continue;
             }
-            // Every job slot is taken: a need that may start a job waits for
-            // a free slot. Deciding the same needs again on every poll cost
-            // more than writing the files (first-sync profile, 2026-12-16).
-            if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted {
-                continue;
+            if !checked && !self.marker_ok()? {
+                return Ok(());
             }
-            if self.ignores.is_ignored(&path) {
-                self.ix.hold_ignored_need(need.id)?;
-                continue;
-            }
-            if !need.entry.deleted
-                && self.cfg.windows_names
-                && let Some(why) = self.windows_problem(&path)?
-            {
-                self.held.insert(path.clone(), why);
-                self.ix.remove_need(&path)?;
-                continue;
-            }
-            let local = self.ix.get_file(&path)?;
-            let Some(action) = self.plan_need(local.as_ref(), &need.entry)? else {
-                self.ix.hold_need(need.id)?;
-                continue;
-            };
-            match action {
-                Action::Ignore => self.ix.remove_need(&path)?,
-                Action::Meta(e) => self.apply_meta(&need, local.as_ref(), &e)?,
-                Action::Note(e) => self.note(&need, &e)?,
-                Action::Delete(e) => self.apply_delete(&need, local.as_ref(), &e, now)?,
-                action => {
-                    let Some(from) = self.fetch_from(&need) else {
-                        continue;
-                    };
-                    if need.has_list && self.fetch.jobs.len() < MAX_JOBS {
-                        let online = self.peers.get(&from).is_some_and(|p| p.sent.is_some());
-                        self.start_job(need.id, Want::of(&need.entry), &path, from, action)?;
-                        let job = &self.fetch.jobs[&path];
-                        if job.missing > 0 && !online {
-                            self.abort_job(&path)?;
-                        }
-                    }
-                }
-            }
+            checked = true;
+            self.take(&need, step, now)?;
         }
         let done: Vec<String> = self
             .fetch
@@ -180,7 +170,92 @@ impl<F: Fs> Engine<F> {
             .filter(|(_, j)| j.missing == 0)
             .map(|(p, _)| p.clone())
             .collect();
+        if done.is_empty() || (!checked && !self.marker_ok()?) {
+            return Ok(());
+        }
         self.complete(done, now)
+    }
+
+    /// What to do about a need now, from the index alone.
+    fn next_step(&mut self, need: &NeedRow) -> Result<Step> {
+        let path = &need.entry.path;
+        if self.fetch.jobs.contains_key(path) {
+            return Ok(Step::Wait);
+        }
+        // Every job slot is taken: a need that may start a job waits for
+        // a free slot. Deciding the same needs again on every poll cost
+        // more than writing the files (first-sync profile, 2026-12-16).
+        if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted {
+            return Ok(Step::Wait);
+        }
+        if self.ignores.is_ignored(path) {
+            return Ok(Step::HoldIgnored);
+        }
+        if !need.entry.deleted
+            && self.cfg.windows_names
+            && let Some(why) = self.windows_problem(path)?
+        {
+            return Ok(Step::BadName(why));
+        }
+        let local = self.ix.get_file(path)?;
+        let Some(action) = self.plan_need(local.as_ref(), &need.entry)? else {
+            return Ok(Step::Hold);
+        };
+        Ok(match action {
+            Action::Note(_) if !need.has_list => Step::Wait,
+            Action::Ignore | Action::Meta(_) | Action::Note(_) | Action::Delete(_) => {
+                Step::Act(action, local)
+            }
+            Action::Write { .. } | Action::CopyRemote { .. } => {
+                let Some(from) = self.fetch_from(need) else {
+                    return Ok(Step::Wait);
+                };
+                let online = self.peers.get(&from).is_some_and(|p| p.sent.is_some());
+                let tried = self.fetch.tried_alone(path, &Want::of(&need.entry));
+                if !need.has_list || self.fetch.jobs.len() >= MAX_JOBS || (!online && tried) {
+                    Step::Wait
+                } else {
+                    Step::Fetch {
+                        action,
+                        from,
+                        online,
+                    }
+                }
+            }
+        })
+    }
+
+    fn take(&mut self, need: &NeedRow, step: Step, now: Mtime) -> Result<()> {
+        let path = &need.entry.path;
+        match step {
+            Step::Wait => {}
+            Step::HoldIgnored => self.ix.hold_ignored_need(need.id)?,
+            Step::BadName(why) => {
+                self.held.insert(path.clone(), why);
+                self.ix.remove_need(path)?;
+            }
+            Step::Hold => self.ix.hold_need(need.id)?,
+            Step::Act(action, local) => match action {
+                Action::Ignore => self.ix.remove_need(path)?,
+                Action::Meta(e) => self.apply_meta(need, local.as_ref(), &e)?,
+                Action::Note(e) => self.note(need, &e)?,
+                Action::Delete(e) => self.apply_delete(need, local.as_ref(), &e, now)?,
+                other => unreachable!("{other:?} needs a job"),
+            },
+            Step::Fetch {
+                action,
+                from,
+                online,
+            } => {
+                let want = Want::of(&need.entry);
+                self.start_job(need.id, want.clone(), path, from, action)?;
+                if self.fetch.jobs[path].missing > 0 && !online {
+                    self.abort_job(path)?;
+                    self.fetch.set_tried_alone(path.clone(), want);
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The peer to fetch a need's chunks from: the one that announced it,
@@ -274,9 +349,6 @@ impl<F: Fs> Engine<F> {
     /// A newer version of a file removed from this device (D47): keep what
     /// it is, not its bytes.
     fn note(&mut self, need: &NeedRow, e: &Entry) -> Result<()> {
-        if !need.has_list {
-            return Ok(());
-        }
         let list = self.ix.need_chunks(need.id)?;
         self.ix.tx(|ix| -> Result<()> {
             ix.put_file(e, Some(need.peer), need.delta.as_ref(), &list)?;

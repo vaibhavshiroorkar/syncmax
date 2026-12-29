@@ -186,6 +186,8 @@ These rules are the product's core promise. Each one has a simulator test.
    `rule_5` tests in `sim/tests/rules.rs`).
 6. **Missing folder is not "everything deleted".** A marker file in the folder
    root; if the root or marker vanishes (unplugged drive), the folder stops.
+   The marker is read just before anything changes, at each scan, and every
+   5 s for the status (V, D48).
 7. **Names that cannot exist on a target OS** (`CON`, trailing dots, `:` on
    Windows, case-only differences on case-insensitive disks) are held back with
    a clear message and a rename button, never silently mangled.

@@ -30,6 +30,10 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// Full scan this often even without events (missed events, network drives).
 const RESCAN: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(50);
+/// Look this often whether the folder is still there, so its page says so
+/// soon after a drive is unplugged or back. Not at every tick: on Android
+/// a look is several calls to the storage provider.
+const FOLDER_CHECK: Duration = Duration::from_secs(5);
 const STATUS_EVERY: Duration = Duration::from_millis(250);
 /// Recount open conflicts at most this often while the index changes: the
 /// count scans the files table, and a first sync changes it on every
@@ -216,6 +220,7 @@ struct Worker {
     last_seen: BTreeMap<String, i64>,
     dirty: Option<Instant>,
     last_scan: Instant,
+    last_check: Instant,
     /// None: prune at the next look.
     last_prune: Option<Instant>,
     last_status: Instant,
@@ -251,6 +256,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gat
         peers: BTreeMap::new(),
         dirty: Some(Instant::now()),
         last_scan: Instant::now(),
+        last_check: Instant::now(),
         last_prune: None,
         last_status: Instant::now() - STATUS_EVERY,
         last_error: None,
@@ -460,13 +466,21 @@ impl Worker {
         }
         let due = self.dirty.is_some_and(|t| t.elapsed() >= SETTLE)
             || self.last_scan.elapsed() >= RESCAN
-            || self.engine.status()?.rescan;
+            || self.engine.wants_scan();
         if due {
             self.dirty = None;
             self.last_scan = Instant::now();
+            // A scan starts with the same look.
+            self.last_check = Instant::now();
             match self.engine.scan(now()) {
                 Ok(_) => self.scanned = true,
                 Err(e) => self.soft_error(e)?,
+            }
+        }
+        if self.last_check.elapsed() >= FOLDER_CHECK {
+            self.last_check = Instant::now();
+            if let Err(e) = self.engine.check_folder() {
+                self.soft_error(e)?;
             }
         }
         match self.engine.poll(now()) {
