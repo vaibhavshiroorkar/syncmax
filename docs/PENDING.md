@@ -524,11 +524,10 @@ Plan and the steps to publish: [plans/website.md](plans/website.md).
 - [ ] 3. The user does the hosting steps in the plan.
 - [ ] 4. Then: link the site from README and the repo's About box.
 
-Before going online: the pages were written at 0.2.14 and compared with
-the 0.2.15 and 0.2.16 changelog. Once Delete everywhere and Remove from
-this device (D47, being built) are released, add both to "Delete files" in the guide.
-"Remove from this device" then also names a file action, so the guide's
-steps for removing a folder must say which one they mean.
+The pages were written at 0.2.14 and match the changelog up to 0.2.17.
+"Remove from this device" names two things in the app: a file's menu
+frees space, and a folder's Settings stops syncing it (seen 2026-12-29).
+The guide tells them apart; two names in the app would be clearer.
 
 Follow-up (suggestion): attach the APK to each release under a fixed name
 too, as the Windows zip has (D42). The Android button could then download

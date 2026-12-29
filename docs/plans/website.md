@@ -34,7 +34,8 @@ same commit as the code.
 | Devices keep the PC's address from pairing | `addr` of `PeerConf` in `crates/daemon/src/config.rs`; `dial_loop` in `crates/daemon/src/daemon.rs` |
 | A phone does not take connections | `pair_show` in `crates/app/src/pair.rs` |
 | A code works once, for five minutes | `answer` in `crates/daemon/src/pairing.rs`; `pairWaitSecs` in `app/lib/src/ui/pair_show_page.dart` |
-| Old versions are kept only where a change came in | `add_history` is called in `apply.rs`, `resolve.rs` and `direction.rs` of `crates/engine/src/`, never in `scan.rs` |
+| Old versions are kept only where a change came in | `add_history` is called in `apply.rs`, `resolve.rs` and `direction.rs` of `crates/engine/src/`, and since 0.2.17 in `remove.rs` for Delete everywhere, never in `scan.rs` |
+| Delete everywhere and Remove from this device (V, read 2026-12-29 at 0.2.17) | D47; `crates/engine/src/remove.rs`; `_menuItems` in `app/lib/src/ui/files_page.dart` |
 | When a big change is held back | `guard_blocks` in `crates/engine/src/apply.rs` |
 | Keys are ordinary files | [SECURITY.md](../SECURITY.md), rows 7 and 17 |
 | No way to cut off a lost device from another one | D30: removal does not revoke a device |
