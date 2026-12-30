@@ -117,6 +117,7 @@ a:hover {
   justify-content: space-between;
   gap: 1rem;
   padding-block: 1rem;
+  border-bottom: 1px solid var(--edge);
 }
 
 .brand {
@@ -151,17 +152,13 @@ a:hover {
   background: var(--hover);
 }
 
-.bar nav a[aria-current] {
-  font-weight: 600;
-}
-
 .foot {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1.75rem;
   margin-top: 5rem;
   padding-block: 1.5rem 2.5rem;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--edge);
   color: var(--ink-soft);
   font-size: 0.9375rem;
 }
@@ -571,14 +568,22 @@ a:hover {
   text-decoration: underline;
 }
 
-/* Marks the section being read. Browsers without these rules skip them. */
+/* Marks the section being read. Browsers without these rules skip them.
+   No bold here or in the menu: wider letters would move what is beside them. */
 .toc ul {
   scroll-target-group: auto;
+  border-left: 2px solid var(--line);
+}
+
+.toc a {
+  margin-left: -2px;
+  padding-left: 0.9rem;
+  border-left: 2px solid transparent;
 }
 
 .toc a:target-current {
+  border-left-color: var(--ink);
   color: var(--ink);
-  font-weight: 600;
 }
 
 /* Phones only: the way back to the contents, which scroll out of sight. */
@@ -591,7 +596,9 @@ a:hover {
 }
 
 .answers section + section {
-  margin-top: 3.25rem;
+  margin-top: 2.75rem;
+  padding-top: 2.5rem;
+  border-top: 1px solid var(--edge);
 }
 
 .answers h2 {
@@ -746,13 +753,9 @@ a:hover {
   }
 }
 
-/* Glide to a section, and fade between the two pages. */
+/* Glide to a section. */
 @media (prefers-reduced-motion: no-preference) {
   html {
     scroll-behavior: smooth;
-  }
-
-  @view-transition {
-    navigation: auto;
   }
 }
