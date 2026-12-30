@@ -646,6 +646,10 @@ class FolderInfo {
   final String name;
   final String location;
 
+  /// Differs from the last look when anything in here does (D50); only
+  /// good for comparing.
+  final PlatformInt64 mark;
+
   /// Changes whenever a file here comes, goes or changes (D45); only
   /// good for comparing.
   final String state;
@@ -689,6 +693,7 @@ class FolderInfo {
     required this.id,
     required this.name,
     required this.location,
+    required this.mark,
     required this.state,
     required this.hasStatus,
     required this.idle,
@@ -724,6 +729,7 @@ class FolderInfo {
       id.hashCode ^
       name.hashCode ^
       location.hashCode ^
+      mark.hashCode ^
       state.hashCode ^
       hasStatus.hashCode ^
       idle.hashCode ^
@@ -761,6 +767,7 @@ class FolderInfo {
           id == other.id &&
           name == other.name &&
           location == other.location &&
+          mark == other.mark &&
           state == other.state &&
           hasStatus == other.hasStatus &&
           idle == other.idle &&

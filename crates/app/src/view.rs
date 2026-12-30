@@ -2,6 +2,7 @@
 //! status file the daemon wrote.
 
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use syncmax_daemon::config::Home;
@@ -76,9 +77,19 @@ pub struct FolderView {
     pub history_bytes: u64,
     /// A "sync now" runs on this paused folder.
     pub syncing_once: bool,
-    /// When a peer's frame last came in, nanoseconds since 1970 (0 if
-    /// none this run).
-    pub last_frame_at: i64,
+    /// No device had sent anything for a while at the last status.
+    pub quiet: bool,
+}
+
+impl FolderView {
+    /// A number that differs when anything in this view does, so a screen
+    /// can tell whether to draw again. Over the debug text, so a field
+    /// added later counts by itself.
+    pub fn mark(&self) -> u64 {
+        let mut h = std::hash::DefaultHasher::new();
+        format!("{self:?}").hash(&mut h);
+        h.finish()
+    }
 }
 
 /// `gates` are the running daemon's (empty while it is stopped).
@@ -164,7 +175,7 @@ pub(crate) fn folders(
                 rules: f.rules(),
                 waiting: conditions.waits(f.rules()),
                 syncing_once: gates.get(&f.id).is_some_and(|g| g.syncing_once()),
-                last_frame_at: s.as_ref().map_or(0, |s| s.last_frame_at),
+                quiet: s.as_ref().is_some_and(|s| s.is_quiet()),
             })
         })
         .collect()

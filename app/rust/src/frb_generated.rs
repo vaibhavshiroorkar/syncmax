@@ -3530,6 +3530,7 @@ impl SseDecode for crate::api::app::FolderInfo {
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_location = <String>::sse_decode(deserializer);
+        let mut var_mark = <i64>::sse_decode(deserializer);
         let mut var_state = <String>::sse_decode(deserializer);
         let mut var_hasStatus = <bool>::sse_decode(deserializer);
         let mut var_idle = <bool>::sse_decode(deserializer);
@@ -3562,6 +3563,7 @@ impl SseDecode for crate::api::app::FolderInfo {
             id: var_id,
             name: var_name,
             location: var_location,
+            mark: var_mark,
             state: var_state,
             has_status: var_hasStatus,
             idle: var_idle,
@@ -4492,6 +4494,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::app::FolderInfo {
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.location.into_into_dart().into_dart(),
+            self.mark.into_into_dart().into_dart(),
             self.state.into_into_dart().into_dart(),
             self.has_status.into_into_dart().into_dart(),
             self.idle.into_into_dart().into_dart(),
@@ -5018,6 +5021,7 @@ impl SseEncode for crate::api::app::FolderInfo {
         <String>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.location, serializer);
+        <i64>::sse_encode(self.mark, serializer);
         <String>::sse_encode(self.state, serializer);
         <bool>::sse_encode(self.has_status, serializer);
         <bool>::sse_encode(self.idle, serializer);

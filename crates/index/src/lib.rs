@@ -144,6 +144,13 @@ impl Index {
         out
     }
 
+    /// Rows this connection has changed since it was opened. While it stays
+    /// the same, so does what this index says: a folder's engine is the
+    /// only writer of its index.
+    pub fn changes(&self) -> u64 {
+        self.conn.total_changes()
+    }
+
     pub(crate) fn conn(&self) -> &Connection {
         &self.conn
     }

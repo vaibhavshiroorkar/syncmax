@@ -861,6 +861,9 @@ PeerInfo peer(String name, {bool connected = true, bool caughtUp = true}) =>
       caughtUp: caughtUp,
     );
 
+/// Each folder made here looks different from the one before.
+int _mark = 0;
+
 FolderInfo folder(
   String name,
   String location, {
@@ -876,6 +879,7 @@ FolderInfo folder(
   int historyVersions = 0,
   int historyBytes = 0,
 }) => FolderInfo(
+  mark: _mark++,
   state: '1',
   rules: rules,
   waiting: waiting,
@@ -934,6 +938,7 @@ FolderInfo withSettings(
   String? state,
   int? inFlight,
 }) => FolderInfo(
+  mark: _mark++,
   state: state ?? f.state,
   historyKeepDays: historyKeepDays == null
       ? f.historyKeepDays

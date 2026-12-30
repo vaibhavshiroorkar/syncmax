@@ -9,6 +9,76 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-30 D50. Write and draw only what changed
+
+An idle folder wrote its status file 4 times a second. Each write read every
+file of the index for a hash, and ended with a forced write to the disk. The
+engine was polled 20 times a second, and each poll asked the database what
+there is to do. The screen drew itself again every second.
+
+**Decision** (V: `crates/app/tests/idle.rs`, `app/test/idle_test.dart`).
+
+- The folder's thread still looks 4 times a second, but writes the status
+  only when it says something new. Its time and byte counts alone are not
+  new. It also writes every 30 s, so those do not get old.
+- "Sync now" and the phone's background job wait for a status from after
+  they began, and for the other device to be quiet for 1.5 s. So they ask
+  for one write, and turning quiet counts as new.
+- The engine keeps what it read from the index until SQLite's count of
+  changed rows moves. A folder's engine is the only writer of its index.
+  Debug builds read it again and compare, at every status.
+- The daemon polls the engine after an event, a scan or a call, and again
+  while a poll sends or changes something. Else once a second, as a net:
+  the same state gives the same answer.
+- The app looks at the folders once a second as before. It draws only if a
+  folder's `mark`, a hash over all of its state, is different. After an
+  action of the user it always draws.
+
+**Options**
+
+| Option | Verdict |
+|---|---|
+| (a) Look and draw less often | No: progress and changes show later |
+| (b) Keep the status in memory, no file | No: `syncmax status` and the bench read the file from outside |
+| **(c) Same looks, act only on news** | Chosen: as quick as before, and idle costs little |
+
+**Tests that must fail** (V, 2026-12-29): before the change, both tests
+failed: 18 status writes in 4 s, and 5 draws in 5 s with nothing new.
+Nothing needs the timed polls: with all of them off, in a scratch change,
+every daemon, app and CLI test passed (V, 2026-12-30). Random seeds with
+every mode, and the index read again at each status: 3,150 runs, no failure.
+
+**Measured** (V, 2026-12-30, the daemon alone on Windows, 15 s, one run
+each):
+
+| | 0.2.18 | 0.2.19 |
+|---|---|---|
+| CPU, folder of 10,000 files | 1.02 s | 0.02 s |
+| CPU, folder of 1 file | 0.33 s | 0.02 s |
+| Disk writes | 55 to 57 | 0 |
+
+Syncing is as fast (V, same day, two daemons on this PC, two runs each). A
+first sync of 1,500 small files and one of 200 MB took 13.2 and 13.7 s
+before, 12.9 and 11.9 s now. A new file shows on the other side after 0.33 s
+in all four.
+
+The whole app, open and idle, one small folder (V, same day, release builds):
+
+| | 0.2.18 | 0.2.19 |
+|---|---|---|
+| Emulator, 30 s: CPU | 1.94 s, 1.85 s | 0.56 s |
+| of it, the folder's thread | 0.99 s | 0.26 s |
+| of it, drawing (main and raster threads) | 0.75 s | 0.16 s |
+| Windows, 20 s, two runs: CPU | 0.56 s, 0.20 s | 0.25 s, 0.16 s |
+| Windows, 20 s: disk writes | 72, 73 | 0 |
+
+The emulator translates ARM code, so a phone's numbers differ (U).
+
+**Would change if**: a phone still uses much battery with Syncmax open. Next
+would be the tries to reach a device that is away, every few seconds.
+
+---
+
 ## 2026-12-29 D49. The website stays on GitHub Pages and publishes with each release
 
 The user asked for one formula for Readmax, Syncmax and Notemax.

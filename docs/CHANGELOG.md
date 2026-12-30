@@ -8,6 +8,14 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.19 (2026-12-30)
+
+- An open Syncmax with nothing to do does much less. It wrote its status
+  file 4 times a second, reading its whole list of files each time. It
+  asked its database for work 20 times a second, and drew the same screen
+  again every second. All three now happen only when something changed.
+  V: tests that failed before the change, and measured (D50).
+
 ## 0.2.18 (2026-12-29)
 
 - Fixed: an open folder with nothing to sync read its marker file about

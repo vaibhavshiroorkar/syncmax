@@ -270,6 +270,9 @@ pub struct FolderInfo {
     pub id: String,
     pub name: String,
     pub location: String,
+    /// Differs from the last look when anything in here does (D50); only
+    /// good for comparing.
+    pub mark: i64,
     /// Changes whenever a file here comes, goes or changes (D45); only
     /// good for comparing.
     pub state: String,
@@ -1015,12 +1018,14 @@ fn side(s: syncmax_app::SideView) -> SideInfo {
 
 fn folder(f: syncmax_app::FolderView) -> FolderInfo {
     use syncmax_app::Direction;
+    let mark = f.mark() as i64;
     let (direction, keep_deleted) = match f.direction {
         Direction::TwoWay => (SyncDirection::TwoWay, false),
         Direction::SendOnly => (SyncDirection::SendOnly, false),
         Direction::ReceiveOnly { keep_deleted } => (SyncDirection::ReceiveOnly, keep_deleted),
     };
     FolderInfo {
+        mark,
         rules: rules_info(f.rules),
         waiting: f
             .waiting

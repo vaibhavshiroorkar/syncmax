@@ -2909,8 +2909,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   FolderInfo dco_decode_folder_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 31)
-      throw Exception('unexpected arr length: expect 31 but see ${arr.length}');
+    if (arr.length != 32)
+      throw Exception('unexpected arr length: expect 32 but see ${arr.length}');
     return FolderInfo(
       rules: dco_decode_folder_rules(arr[0]),
       waiting: dco_decode_list_wait_reason(arr[1]),
@@ -2929,20 +2929,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: dco_decode_String(arr[14]),
       name: dco_decode_String(arr[15]),
       location: dco_decode_String(arr[16]),
-      state: dco_decode_String(arr[17]),
-      hasStatus: dco_decode_bool(arr[18]),
-      idle: dco_decode_bool(arr[19]),
-      needs: dco_decode_i_64(arr[20]),
-      inFlight: dco_decode_u_32(arr[21]),
-      held: dco_decode_list_String(arr[22]),
-      guardWaiting: dco_decode_opt_box_autoadd_i_64(arr[23]),
-      stopped: dco_decode_opt_String(arr[24]),
-      lastError: dco_decode_opt_String(arr[25]),
-      updatedMs: dco_decode_i_64(arr[26]),
-      conflicts: dco_decode_u_32(arr[27]),
-      peers: dco_decode_list_peer_info(arr[28]),
-      paused: dco_decode_bool(arr[29]),
-      syncingOnce: dco_decode_bool(arr[30]),
+      mark: dco_decode_i_64(arr[17]),
+      state: dco_decode_String(arr[18]),
+      hasStatus: dco_decode_bool(arr[19]),
+      idle: dco_decode_bool(arr[20]),
+      needs: dco_decode_i_64(arr[21]),
+      inFlight: dco_decode_u_32(arr[22]),
+      held: dco_decode_list_String(arr[23]),
+      guardWaiting: dco_decode_opt_box_autoadd_i_64(arr[24]),
+      stopped: dco_decode_opt_String(arr[25]),
+      lastError: dco_decode_opt_String(arr[26]),
+      updatedMs: dco_decode_i_64(arr[27]),
+      conflicts: dco_decode_u_32(arr[28]),
+      peers: dco_decode_list_peer_info(arr[29]),
+      paused: dco_decode_bool(arr[30]),
+      syncingOnce: dco_decode_bool(arr[31]),
     );
   }
 
@@ -3606,6 +3607,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_String(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_location = sse_decode_String(deserializer);
+    var var_mark = sse_decode_i_64(deserializer);
     var var_state = sse_decode_String(deserializer);
     var var_hasStatus = sse_decode_bool(deserializer);
     var var_idle = sse_decode_bool(deserializer);
@@ -3638,6 +3640,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: var_id,
       name: var_name,
       location: var_location,
+      mark: var_mark,
       state: var_state,
       hasStatus: var_hasStatus,
       idle: var_idle,
@@ -4394,6 +4397,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.location, serializer);
+    sse_encode_i_64(self.mark, serializer);
     sse_encode_String(self.state, serializer);
     sse_encode_bool(self.hasStatus, serializer);
     sse_encode_bool(self.idle, serializer);

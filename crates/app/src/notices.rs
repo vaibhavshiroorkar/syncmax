@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 use syncmax_daemon::config::write_atomic;
 use syncmax_daemon::status::{self, FolderStatus};
 
-use crate::run::SETTLED_FOR;
 use crate::{App, AppSettings, Error, Result};
 
 pub(crate) const NOTICES_FILE: &str = "notices.json";
@@ -195,7 +194,7 @@ fn in_sync(s: &FolderStatus) -> bool {
         && !s.paused
         && s.peers.iter().any(|p| p.connected && p.caught_up)
         && s.last_frame_at > 0
-        && s.updated_at - s.last_frame_at >= SETTLED_FOR.as_nanos() as i64
+        && s.is_quiet()
 }
 
 fn notice(kind: NoticeKind, name: &str, s: &FolderStatus) -> Notice {

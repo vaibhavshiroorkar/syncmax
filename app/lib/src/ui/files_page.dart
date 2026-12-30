@@ -97,12 +97,14 @@ class _FilesPageState extends State<FilesPage> {
   void initState() {
     super.initState();
     widget.c.addListener(_changed);
+    widget.c.looks.addListener(_changed);
     _more();
   }
 
   @override
   void dispose() {
     widget.c.removeListener(_changed);
+    widget.c.looks.removeListener(_changed);
     _typing?.cancel();
     super.dispose();
   }

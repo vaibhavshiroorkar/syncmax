@@ -21,6 +21,7 @@ mod resolve;
 mod scan;
 pub mod wire;
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
@@ -128,6 +129,18 @@ pub struct Guarded {
     pub files: Vec<(String, bool)>,
 }
 
+/// What the status says from the index alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Summary {
+    local_seq: u64,
+    /// Without the versions held for ignored paths (D28).
+    needs: u64,
+    held: u64,
+    private: u64,
+    ignored_needs: u64,
+    state_hash: [u8; 32],
+}
+
 pub struct Engine<F: Fs> {
     cfg: Config,
     direction: Direction,
@@ -149,6 +162,9 @@ pub struct Engine<F: Fs> {
     removal: Option<remove::Removal>,
     /// Removals started, for their ids.
     removals: u64,
+    /// The last summary, with [`Index::changes`] at that moment. It reads
+    /// every file of the index, and the daemon asks 4 times a second (D50).
+    summary: Cell<Option<(u64, Summary)>>,
 }
 
 impl<F: Fs> Engine<F> {
@@ -182,6 +198,7 @@ impl<F: Fs> Engine<F> {
             rescan: false,
             removal: None,
             removals: 0,
+            summary: Cell::new(None),
         })
     }
 
@@ -367,16 +384,22 @@ impl<F: Fs> Engine<F> {
         true
     }
 
-    pub fn status(&self) -> Result<Status> {
-        let local_seq = self.ix.local_seq()?;
-        // Without the versions held for ignored paths (D28).
-        let total = self.ix.need_count()?;
-        let not_applied = if self.direction == Direction::SendOnly {
-            total
-        } else {
-            self.ix.held_count()?
-        };
-        let needs = total - not_applied;
+    fn summary(&self) -> Result<Summary> {
+        let at = self.ix.changes();
+        match self.summary.get() {
+            Some((seen, s)) if seen == at => {
+                debug_assert_eq!(s, self.summarize()?, "the index changed unnoticed");
+                Ok(s)
+            }
+            _ => {
+                let s = self.summarize()?;
+                self.summary.set(Some((at, s)));
+                Ok(s)
+            }
+        }
+    }
+
+    fn summarize(&self) -> Result<Summary> {
         let mut h = blake3::Hasher::new();
         self.ix.for_each_file(|r| {
             h.update(r.entry.path.as_bytes());
@@ -387,6 +410,25 @@ impl<F: Fs> Engine<F> {
                 h.update(&c.to_le_bytes());
             }
         })?;
+        Ok(Summary {
+            local_seq: self.ix.local_seq()?,
+            needs: self.ix.need_count()?,
+            held: self.ix.held_count()?,
+            private: self.ix.private_count()?,
+            ignored_needs: self.ix.ignored_need_count()?,
+            state_hash: *h.finalize().as_bytes(),
+        })
+    }
+
+    pub fn status(&self) -> Result<Status> {
+        let ix = self.summary()?;
+        let local_seq = ix.local_seq;
+        let not_applied = if self.direction == Direction::SendOnly {
+            ix.needs
+        } else {
+            ix.held
+        };
+        let needs = ix.needs - not_applied;
         let peers: Vec<PeerStatus> = self
             .peers
             .iter()
@@ -411,11 +453,11 @@ impl<F: Fs> Engine<F> {
             guard_waiting: self.guard_waiting,
             stopped: self.stopped.clone(),
             rescan: self.rescan,
-            state_hash: *h.finalize().as_bytes(),
+            state_hash: ix.state_hash,
             not_applied,
-            not_sent: self.ix.private_count()?,
+            not_sent: ix.private,
             ignored: self.ignored,
-            ignored_incoming: self.ix.ignored_need_count()?,
+            ignored_incoming: ix.ignored_needs,
             peers,
             idle: needs == 0 && !self.fetch.busy() && quiet_peers && !self.rescan,
         })

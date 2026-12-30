@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use syncmax_daemon::daemon::{self, RunOptions};
+use syncmax_daemon::status::QUIET;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 
@@ -30,7 +31,7 @@ pub struct SyncReport {
 
 /// A run counts as done once this state has held this long: right after a
 /// link opens, both sides look idle until the first index batch arrives.
-pub(crate) const SETTLED_FOR: Duration = Duration::from_millis(1500);
+const SETTLED_FOR: Duration = QUIET;
 const POLL: Duration = Duration::from_millis(250);
 
 impl App {
@@ -165,6 +166,11 @@ impl App {
     ) -> Result<SyncReport> {
         let started = Instant::now();
         let since = syncmax_daemon::folder::now();
+        // An idle folder writes no status by itself, and [`settled`] needs
+        // one from after `since`.
+        for g in self.gates.lock().expect("folder gates lock").values() {
+            g.want_status();
+        }
         let mut calm_from: Option<Instant> = None;
         // A peer that answered and then left is not "no answer".
         let mut seen_link = false;
@@ -251,8 +257,7 @@ enum Settled {
 
 /// Whether every shared folder reported, since `since`, that it is idle,
 /// linked to every peer and caught up with each, and no peer has sent a
-/// frame for [`SETTLED_FOR`]: a peer still fetching from this device asks
-/// for chunks, so its quiet means it has what it asked for.
+/// frame for [`QUIET`].
 fn settled(folders: &[FolderView], since: i64) -> Settled {
     let shared: Vec<&FolderView> = folders.iter().filter(|f| !f.peers.is_empty()).collect();
     if shared.is_empty() {
@@ -263,7 +268,7 @@ fn settled(folders: &[FolderView], since: i64) -> Settled {
             && f.idle
             && f.stopped.is_none()
             && f.peers.iter().all(|p| p.connected && p.caught_up)
-            && f.updated_at - f.last_frame_at >= SETTLED_FOR.as_nanos() as i64
+            && f.quiet
     });
     if done { Settled::Yes } else { Settled::No }
 }

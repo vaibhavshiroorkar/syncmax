@@ -30,10 +30,15 @@ const SETTLE: Duration = Duration::from_millis(300);
 /// Full scan this often even without events (missed events, network drives).
 const RESCAN: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(50);
+/// Poll the engine this often though nothing happened. Only a net: a poll
+/// answers the same until an event, a scan or a poll changes something,
+/// and 20 polls a second were most of an idle phone's work (D50).
+const IDLE_POLL: Duration = Duration::from_secs(1);
 /// Look this often whether the folder is still there, so its page says so
 /// soon after a drive is unplugged or back. Not at every tick: on Android
 /// a look is several calls to the storage provider.
 const FOLDER_CHECK: Duration = Duration::from_secs(5);
+/// How often to see whether the status file has something new to say.
 const STATUS_EVERY: Duration = Duration::from_millis(250);
 /// Recount open conflicts at most this often while the index changes: the
 /// count scans the files table, and a first sync changes it on every
@@ -89,6 +94,8 @@ pub struct Gate {
     /// "Sync now" runs on a paused or waiting folder; open while any is
     /// running.
     once: AtomicUsize,
+    /// Someone waits for a status written from now on.
+    status_wanted: AtomicBool,
 }
 
 impl Gate {
@@ -98,6 +105,7 @@ impl Gate {
             rules: Mutex::new(rules),
             conditions,
             once: AtomicUsize::new(0),
+            status_wanted: AtomicBool::new(false),
         }
     }
 
@@ -136,6 +144,12 @@ impl Gate {
 
     pub fn end_once(&self) {
         self.once.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    /// Have the folder write its status soon, also if nothing changed, for
+    /// a caller that needs to know how it stands now.
+    pub fn want_status(&self) {
+        self.status_wanted.store(true, Ordering::SeqCst);
     }
 
     /// A "sync now" is running.
@@ -219,11 +233,15 @@ struct Worker {
     peers: BTreeMap<DeviceId, Peer>,
     last_seen: BTreeMap<String, i64>,
     dirty: Option<Instant>,
+    /// Something happened since the last poll, so it may answer differently.
+    poll_due: bool,
+    last_poll: Instant,
     last_scan: Instant,
     last_check: Instant,
     /// None: prune at the next look.
     last_prune: Option<Instant>,
     last_status: Instant,
+    saver: status::Saver<(status::FolderStatus, bool)>,
     last_error: Option<String>,
     /// When a peer's frame last came in (0: never), so a run can tell a
     /// peer that still fetches from one that is done.
@@ -249,12 +267,15 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gat
         .unwrap_or_default();
     let mut w = Worker {
         last_seen,
+        saver: status::Saver::new(spec.status.clone()),
         spec,
         engine,
         held: gate.held(),
         gate,
         peers: BTreeMap::new(),
         dirty: Some(Instant::now()),
+        poll_due: true,
+        last_poll: Instant::now(),
         last_scan: Instant::now(),
         last_check: Instant::now(),
         last_prune: None,
@@ -281,7 +302,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gat
             for p in peers {
                 w.drop_peer(p, "stopping");
             }
-            w.write_status()?;
+            w.write_status(true)?;
             return Ok(());
         }
         w.follow_gate();
@@ -292,6 +313,7 @@ pub fn run(spec: Spec, engine: Engine<FolderFs>, rx: Receiver<Ev>, gate: Arc<Gat
 impl Worker {
     /// Handle one event; true means stop.
     fn event(&mut self, ev: Ev) -> Result<bool> {
+        self.poll_due = true;
         match ev {
             Ev::Up {
                 peer,
@@ -361,6 +383,7 @@ impl Worker {
             return;
         }
         self.held = held;
+        self.poll_due = true;
         if held {
             let peers: Vec<DeviceId> = self.peers.keys().copied().collect();
             let why = self.gate.why();
@@ -459,16 +482,14 @@ impl Worker {
             }
         }
         if self.held {
-            if self.last_status.elapsed() >= STATUS_EVERY {
-                self.write_status()?;
-            }
-            return Ok(());
+            return self.tell_status();
         }
         let due = self.dirty.is_some_and(|t| t.elapsed() >= SETTLE)
             || self.last_scan.elapsed() >= RESCAN
             || self.engine.wants_scan();
         if due {
             self.dirty = None;
+            self.poll_due = true;
             self.last_scan = Instant::now();
             // A scan starts with the same look.
             self.last_check = Instant::now();
@@ -479,12 +500,24 @@ impl Worker {
         }
         if self.last_check.elapsed() >= FOLDER_CHECK {
             self.last_check = Instant::now();
+            self.poll_due = true;
             if let Err(e) = self.engine.check_folder() {
                 self.soft_error(e)?;
             }
         }
+        if self.poll_due || self.last_poll.elapsed() >= IDLE_POLL {
+            self.poll()?;
+        }
+        self.tell_status()
+    }
+
+    fn poll(&mut self) -> Result<()> {
+        self.last_poll = Instant::now();
+        let before = self.engine.index().changes();
         match self.engine.poll(now()) {
             Ok(out) => {
+                // What it did may give the next one something to do.
+                self.poll_due = !out.is_empty() || self.engine.index().changes() != before;
                 let mut by_peer: BTreeMap<DeviceId, Vec<Frame>> = BTreeMap::new();
                 for (peer, f) in out {
                     by_peer.entry(peer).or_default().push(f);
@@ -495,13 +528,19 @@ impl Worker {
             }
             Err(e) => self.soft_error(e)?,
         }
-        if self.last_status.elapsed() >= STATUS_EVERY {
-            self.write_status()?;
+        Ok(())
+    }
+
+    fn tell_status(&mut self) -> Result<()> {
+        let wanted = self.gate.status_wanted.swap(false, Ordering::SeqCst);
+        if wanted || self.last_status.elapsed() >= STATUS_EVERY {
+            self.write_status(wanted)?;
         }
         Ok(())
     }
 
-    fn write_status(&mut self) -> Result<()> {
+    /// Write the status if it says something new, or anyway if `force`.
+    fn write_status(&mut self, force: bool) -> Result<()> {
         self.last_status = Instant::now();
         let s = self.engine.status()?;
         let (mut tx, mut rx) = self.closed_bytes;
@@ -519,7 +558,7 @@ impl Worker {
                 n
             }
         };
-        status::write(
+        let line = status::folder_status(
             &self.spec,
             &s,
             status::Extra {
@@ -532,7 +571,8 @@ impl Worker {
                 last_frame_at: self.last_frame_at,
                 scanned: self.scanned,
             },
-        )
+        );
+        self.saver.save(line.key(), &line, force)
     }
 }
 

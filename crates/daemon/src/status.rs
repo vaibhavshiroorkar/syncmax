@@ -3,7 +3,8 @@
 //! channel, and the bench can poll it from Python.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use syncmax_engine::Status;
@@ -13,14 +14,47 @@ use crate::Result;
 use crate::config::{hex, write_atomic};
 use crate::folder::{Spec, now};
 
-#[derive(Debug, Serialize, Deserialize)]
+/// Write a status again after this long though nothing in it changed, so
+/// its time and byte counts do not get old.
+const REFRESH: Duration = Duration::from_secs(30);
+
+/// A device that has sent no frame for this long has what it asked for:
+/// one that still fetches asks for more chunks.
+pub const QUIET: Duration = Duration::from_millis(1500);
+
+/// Writes a status file when there is something new to say (D50). Each
+/// write is forced to the disk, so writing the same 4 times a second kept
+/// an idle phone's storage busy. `K` is what counts as new.
+pub struct Saver<K> {
+    path: PathBuf,
+    last: Option<(K, Instant)>,
+}
+
+impl<K: PartialEq> Saver<K> {
+    pub fn new(path: PathBuf) -> Self {
+        Self { path, last: None }
+    }
+
+    pub fn save(&mut self, key: K, line: &impl Serialize, force: bool) -> Result<()> {
+        let same = |(k, at): &(K, Instant)| *k == key && at.elapsed() < REFRESH;
+        if !force && self.last.as_ref().is_some_and(same) {
+            return Ok(());
+        }
+        let json = serde_json::to_vec_pretty(line).expect("status serializes");
+        write_atomic(&self.path, &json)?;
+        self.last = Some((key, Instant::now()));
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PeerLine {
     pub device: String,
     pub connected: bool,
     pub caught_up: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FolderStatus {
     pub device: String,
     pub folder: String,
@@ -73,6 +107,26 @@ pub struct FolderStatus {
     pub updated_at: i64,
 }
 
+impl FolderStatus {
+    /// No frame came in for [`QUIET`] before this was written.
+    pub fn is_quiet(&self) -> bool {
+        self.updated_at - self.last_frame_at >= QUIET.as_nanos() as i64
+    }
+
+    /// What makes this status worth writing: all of it but the time and
+    /// the bytes, which a silent link moves too. And whether it is quiet,
+    /// which only passing time changes and readers wait for.
+    pub fn key(&self) -> (Self, bool) {
+        let bare = Self {
+            updated_at: 0,
+            udp_tx: 0,
+            udp_rx: 0,
+            ..self.clone()
+        };
+        (bare, self.is_quiet())
+    }
+}
+
 /// What the folder thread knows beyond the engine's status.
 pub struct Extra {
     pub last_seen: BTreeMap<String, i64>,
@@ -86,7 +140,7 @@ pub struct Extra {
     pub scanned: bool,
 }
 
-pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
+pub fn folder_status(spec: &Spec, s: &Status, x: Extra) -> FolderStatus {
     let peers = s
         .peers
         .iter()
@@ -96,7 +150,7 @@ pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
             caught_up: p.caught_up,
         })
         .collect();
-    let out = FolderStatus {
+    FolderStatus {
         device: spec.device.to_string(),
         folder: spec.folder.to_string(),
         name: spec.name.clone(),
@@ -123,9 +177,7 @@ pub fn write(spec: &Spec, s: &Status, x: Extra) -> Result<()> {
         udp_rx: x.bytes.1,
         last_error: x.last_error,
         updated_at: now(),
-    };
-    let json = serde_json::to_vec_pretty(&out).expect("status serializes");
-    write_atomic(&spec.status, &json)
+    }
 }
 
 /// Every cloud store's status line, from `<status>/cloud/`.

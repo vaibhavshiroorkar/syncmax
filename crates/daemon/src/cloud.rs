@@ -23,8 +23,9 @@ use syncmax_types::{DeviceId, FolderId};
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-use crate::config::{CloudConf, Config, Home, PeerConf, write_atomic};
+use crate::config::{CloudConf, Config, Home, PeerConf};
 use crate::folder::{Ev, Gate, now};
+use crate::status::Saver;
 use crate::{Error, Result};
 
 const TICK: Duration = Duration::from_millis(50);
@@ -41,7 +42,7 @@ pub struct CloudSpec {
 }
 
 /// What `syncmax status` shows for one folder's cloud store.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CloudLine {
     pub folder: String,
     pub name: String,
@@ -76,6 +77,7 @@ struct Worker {
     links: u64,
     retry_at: Instant,
     last_status: Instant,
+    saver: Saver<CloudLine>,
     last_error: Option<String>,
 }
 
@@ -90,6 +92,7 @@ pub fn run(
 ) -> Result<()> {
     let vid = peer.peer_id();
     let mut w = Worker {
+        saver: Saver::new(spec.status.clone()),
         spec,
         peer,
         vid,
@@ -103,7 +106,7 @@ pub fn run(
     };
     let r = w.run(&stop);
     w.disconnect();
-    w.write_status()?;
+    w.write_status(true)?;
     r
 }
 
@@ -144,7 +147,7 @@ impl Worker {
     /// Write status when due, then wait one tick.
     fn idle(&mut self) -> Result<()> {
         if self.last_status.elapsed() >= STATUS_EVERY {
-            self.write_status()?;
+            self.write_status(false)?;
         }
         std::thread::sleep(TICK);
         Ok(())
@@ -236,7 +239,8 @@ impl Worker {
         self.peer.disconnected();
     }
 
-    fn write_status(&mut self) -> Result<()> {
+    /// Write the status if it says something new, or anyway if `force`.
+    fn write_status(&mut self, force: bool) -> Result<()> {
         self.last_status = Instant::now();
         let s: CloudStatus = self.peer.status();
         let line = CloudLine {
@@ -255,11 +259,12 @@ impl Worker {
             committed_upto: s.committed_upto,
             updated_at: now(),
         };
-        if let Some(dir) = self.spec.status.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let json = serde_json::to_vec_pretty(&line).expect("status serializes");
-        write_atomic(&self.spec.status, &json)
+        // Its time alone is not news.
+        let key = CloudLine {
+            updated_at: 0,
+            ..line.clone()
+        };
+        self.saver.save(key, &line, force)
     }
 }
 

@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
 
@@ -97,7 +98,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> start() => _guard(() async {
     await app.start();
-    _poll ??= Timer.periodic(const Duration(seconds: 1), (_) => refresh());
+    _poll ??= Timer.periodic(const Duration(seconds: 1), (_) => _look());
     // Hourly, so a PC that runs for days asks within an hour of the check
     // being due, and one that was offline tries again.
     _updateTimer ??= Timer.periodic(
@@ -117,7 +118,35 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   });
 
+  /// Read the folders again and draw them. After an action of the user,
+  /// which may have changed anything.
   Future<void> refresh() async {
+    await _read();
+    if (!_disposed) notifyListeners();
+  }
+
+  /// The look at the folders once a second. It draws only what is new:
+  /// drawing the same screen again was most of an idle app's work (D50).
+  Future<void> _look() async {
+    final before = _shown;
+    await _read();
+    if (_disposed) return;
+    if (!listEquals(before, _shown)) notifyListeners();
+    looks.value++;
+  }
+
+  /// What a look can change on the screen.
+  List<Object?> get _shown => [
+    error,
+    notificationsAllowed,
+    for (final f in folders) f.mark,
+  ];
+
+  /// Counts the looks at the folders, for a page that has to try again
+  /// though nothing changed.
+  final looks = ValueNotifier<int>(0);
+
+  Future<void> _read() async {
     try {
       folders = await app.folders();
       await _tellNews();
@@ -125,7 +154,6 @@ class AppController extends ChangeNotifier {
     } catch (e) {
       error = '$e';
     }
-    notifyListeners();
   }
 
   /// Show what is new in the folders as notifications (G5). While the
@@ -509,6 +537,7 @@ class AppController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _cancelTimers();
+    looks.dispose();
     super.dispose();
   }
 }
