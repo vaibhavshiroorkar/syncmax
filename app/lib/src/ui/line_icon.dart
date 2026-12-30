@@ -69,6 +69,9 @@ abstract final class LinePaths {
 
   /// A box with an arrow going up out of it.
   static const share = 'M12 15V4M8 8l4-4 4 4M7 11H5v9h14v-9h-2';
+  static const trash =
+      'M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.3 10.5v5.5'
+      'M13.7 10.5v5.5';
   static const close = 'M6 6l12 12M18 6 6 18'; // Readmax
   /// [refresh] turned back, with clock hands: past versions.
   static const history =

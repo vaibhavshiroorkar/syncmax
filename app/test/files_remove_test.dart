@@ -204,11 +204,11 @@ void main() {
     final d = fileItem('Trips', dir: true);
     const one = RefusedFile(path: 'Trips/x.jpg', why: 'it changed just now');
     expect(
-      removedText(d, const RemovedInfo(files: 3, refused: [one])),
+      removedText([d], const RemovedInfo(files: 3, refused: [one])),
       'Removed 3 files from this device. x.jpg stays: it changed just now.',
     );
     expect(
-      removedText(d, const RemovedInfo(files: 1, refused: [one, one])),
+      removedText([d], const RemovedInfo(files: 1, refused: [one, one])),
       'Removed 1 file from this device. 2 files stay, x.jpg for one: it '
       'changed just now.',
     );

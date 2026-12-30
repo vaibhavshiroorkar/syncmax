@@ -70,9 +70,9 @@ abstract class Host {
   /// it is the OS's (D24).
   Future<void> open(String location, String path, {required bool dir});
 
-  /// Hand the file `path` to an app the user picks from Android's share
+  /// Hand the files `paths` to an app the user picks from Android's share
   /// sheet (D40). Only on a phone.
-  Future<void> share(String location, String path);
+  Future<void> share(String location, List<String> paths);
 
   /// Show `path` in the OS file manager: Explorer with the file selected
   /// on Windows, the containing folder in the Files app on Android.
@@ -212,7 +212,7 @@ class DesktopHost implements Host {
       _run(openCommand(_os, location, path));
 
   @override
-  Future<void> share(String location, String path) =>
+  Future<void> share(String location, List<String> paths) =>
       throw UnsupportedError('sharing is only on a phone');
 
   @override
@@ -417,8 +417,8 @@ class AndroidHost implements Host {
       _ask('openDocument', {'tree': location, 'path': path, 'dir': dir});
 
   @override
-  Future<void> share(String location, String path) =>
-      _ask('shareDocument', {'tree': location, 'path': path});
+  Future<void> share(String location, List<String> paths) =>
+      _ask('shareDocuments', {'tree': location, 'paths': paths});
 
   @override
   Future<Uint8List?> thumbnail(

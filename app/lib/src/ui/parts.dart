@@ -130,8 +130,15 @@ class ActionBar extends StatelessWidget {
 /// An app bar whose title lines up with the content column of [PageList]
 /// on a wide window.
 class ColumnAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const ColumnAppBar({super.key, required this.title, this.actions});
+  const ColumnAppBar({
+    super.key,
+    required this.title,
+    this.leading,
+    this.actions,
+  });
 
+  /// In place of the back button.
+  final Widget? leading;
   final Widget title;
   final List<Widget>? actions;
 
@@ -146,7 +153,7 @@ class ColumnAppBar extends StatelessWidget implements PreferredSizeWidget {
         constraints: const BoxConstraints(
           maxWidth: Space.contentMax + 2 * Space.l,
         ),
-        child: AppBar(title: title, actions: actions),
+        child: AppBar(leading: leading, title: title, actions: actions),
       ),
     ),
   );

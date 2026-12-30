@@ -781,8 +781,8 @@ class FakeHost implements Host {
   }
 
   @override
-  Future<void> share(String location, String path) async =>
-      calls.add('share $location "$path"');
+  Future<void> share(String location, List<String> paths) async =>
+      calls.add('share $location "${paths.join('|')}"');
 
   @override
   Future<void> openLink(String url) async => calls.add('link $url');

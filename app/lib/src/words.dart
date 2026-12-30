@@ -187,8 +187,19 @@ String? incomingText(FileInfo f) {
       : 'A newer version from $from is on its way';
 }
 
-/// What the user is asked before [f] is deleted on every device (D47).
-String deleteText(FolderInfo folder, FileInfo f) {
+/// One item by its name, several as `2 folders and 3 files`.
+String itemsText(List<FileInfo> files) {
+  if (files.length == 1) return files.single.name;
+  final dirs = files.where((f) => f.isDir).length;
+  final rest = files.length - dirs;
+  return [
+    if (dirs > 0) countText(dirs, 'folder'),
+    if (rest > 0) countText(rest, 'file'),
+  ].join(' and ');
+}
+
+/// What the user is asked before [files] are deleted on every device (D47).
+String deleteText(FolderInfo folder, List<FileInfo> files) {
   final names = [for (final p in folder.peers) p.name];
   final from = names.isEmpty
       ? 'this device'
@@ -197,27 +208,51 @@ String deleteText(FolderInfo folder, FileInfo f) {
       : 'this device and ${names.length} others';
   final days = folder.historyKeepDays;
   final time = days == null ? '' : ' for ${countText(days, 'day')}';
-  return f.isDir
+  if (files.length > 1) {
+    final inside = files.any((f) => f.isDir)
+        ? ' A folder goes with everything in it.'
+        : '';
+    return 'They go from $from.$inside A copy of each file stays in '
+        'History$time, and you can restore it there.';
+  }
+  return files.single.isDir
       ? 'The folder and everything in it goes from $from. The files stay in '
             'History$time, and you can restore them there.'
       : 'It goes from $from. A copy stays in History$time, and you can '
             'restore it there.';
 }
 
-/// What the user is asked before [f] is removed from this device only.
-String removeText(FileInfo f) => f.isDir
-    ? 'This frees the space the folder takes here. The files stay on your '
-          'other devices, and you can download them again.'
-    : 'This frees ${sizeText(f.size)} here. The file stays on your other '
-          'devices, and you can download it again.';
+/// What the user is asked before [files] are removed from this device only.
+String removeText(List<FileInfo> files) {
+  final one = files.length == 1;
+  // A folder's size is not known here.
+  final frees = !files.any((f) => f.isDir)
+      ? sizeText(sizeOf(files))
+      : one
+      ? 'the space the folder takes'
+      : 'the space they take';
+  return one && !files.single.isDir
+      ? 'This frees $frees here. The file stays on your other devices, and '
+            'you can download it again.'
+      : 'This frees $frees here. The files stay on your other devices, and '
+            'you can download them again.';
+}
 
-/// How removing [f] from this device went.
-String removedText(FileInfo f, RemovedInfo r) {
+/// The bytes of the files among [files]; a folder counts as none.
+int sizeOf(Iterable<FileInfo> files) =>
+    files.fold(0, (sum, f) => sum + f.size.toInt());
+
+/// How removing [files] from this device went.
+String removedText(List<FileInfo> files, RemovedInfo r) {
   final stayed = r.refused.length;
-  if (stayed == 0) return 'Removed ${f.name} from this device.';
+  if (stayed == 0) return 'Removed ${itemsText(files)} from this device.';
   final why = r.refused.first.why;
-  if (!f.isDir) return '${f.name} stays on this device: $why.';
-  final done = 'Removed ${countText(r.files, 'file')} from this device.';
+  if (files.length == 1 && !files.single.isDir) {
+    return '${files.single.name} stays on this device: $why.';
+  }
+  final done = r.files == 0
+      ? 'Nothing was removed.'
+      : 'Removed ${countText(r.files, 'file')} from this device.';
   final first = baseName(r.refused.first.path);
   return stayed == 1
       ? '$done $first stays: $why.'

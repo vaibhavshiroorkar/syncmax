@@ -9,6 +9,43 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-30 D51. Pick several files, and a path to go up
+
+The user asked for easier navigation, "like cloud drives have", and chose
+these two first (2026-12-30).
+
+**Decision** (V: `app/test/files_select_test.dart`, `app/test/files_test.dart`).
+
+- There is no select mode to turn on: the page is in it while something is
+  picked. A long press on a phone, a Ctrl or Shift click on a PC, or Select
+  in a menu picks the first item.
+- Only what is listed can be picked. A new search or order ends the
+  selection, and a file that goes drops out of it. So Delete never takes
+  something out of sight. Select all first loads the rest of the list.
+- Files still on their way here cannot be picked, as they have no menu.
+- Remove takes the picked items that are here, Download those that are not.
+  Both, and Delete, send all paths in one call, which the engine already
+  took (D47). A refusal brings the selection back.
+- Share takes up to 100 files. One Android message holds about 1 MB for
+  the whole app, and each address goes into it several times (A). A folder
+  cannot be shared.
+- The path stands above the list and does not scroll away. Each level is a
+  page of its own, so a tap on the path closes the pages above that level.
+
+**By hand** (V, 2026-12-30, the release APK on the emulator): two photos
+picked, shared and deleted, with both copies in History. 100 photos with
+names of about 100 letters opened the share sheet, and 101 were refused.
+The path went up two levels in one tap. Not tried: a real phone, an app
+that takes all 100, and a mouse on the PC (U).
+
+**Rejected**: a long press that opens the menu, as before, with Select in
+it. Every gallery and file app on Android selects on a long press.
+
+**Would change if**: people pick more than 100 files to share often. Then
+share them as one zip, or in rounds.
+
+---
+
 ## 2026-12-30 D50. Write and draw only what changed
 
 An idle folder wrote its status file 4 times a second. Each write read every

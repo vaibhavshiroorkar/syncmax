@@ -8,6 +8,17 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.20 (2026-12-30)
+
+- The Files page shows the path of a subfolder, such as `Syncmax > Photos
+  > Goa`. A tap on any part goes there. V: a widget test (D51).
+- Select several files and folders, then delete them, remove them from this
+  device, download them, or share them from the phone. Press and hold on
+  the phone; on the PC, click with Ctrl or Shift, or use Select in a menu.
+  Ctrl+A, Escape and Delete work too. V: `app/test/files_select_test.dart`.
+- On the phone, press and hold on a tile now selects it. The rest of its
+  menu is under More.
+
 ## 0.2.19 (2026-12-30)
 
 - An open Syncmax with nothing to do does much less. It wrote its status

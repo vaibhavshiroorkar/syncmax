@@ -141,6 +141,8 @@ const _withData = {
   'files',
   'files-sub',
   'files-tiles',
+  'files-picked',
+  'files-tiles-picked',
   'files-add',
 };
 
@@ -172,7 +174,13 @@ final screens = <String, Screen>{
     folder: c.folders.first,
   ),
   'files-sub': (c, phone) =>
-      FilesPage(c: c, folder: c.folders.first, dir: 'Reports'),
+      FilesPage(c: c, folder: c.folders.first, dir: 'Reports/2026'),
+  // Several files picked (D51).
+  'files-picked': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  'files-tiles-picked': (c, phone) => FilesPage(
+    c: c..settings = c.settings.copyWith(filesGrid: true),
+    folder: c.folders.first,
+  ),
   'files-empty': (c, phone) => FilesPage(c: c, folder: c.folders.first),
   'conflicts-empty': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
   // The home screen with the first folder's settings sheet open (D25).
@@ -350,6 +358,16 @@ void main() {
           final tap = _tapAfter(entry.key, c);
           if (tap != null) {
             await tester.tap(find.byKey(Key(tap)));
+            await tester.pump(const Duration(milliseconds: 300));
+          }
+          if (entry.key.endsWith('-picked')) {
+            await tester.pump(const Duration(milliseconds: 300));
+            await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+            for (final f in ['budget-notes.md', 'notes.txt']) {
+              await tester.tap(find.byKey(Key('file-$f')));
+              await tester.pump(const Duration(milliseconds: 300));
+            }
+            await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
             await tester.pump(const Duration(milliseconds: 300));
           }
           if (entry.key == 'settings-folder') {

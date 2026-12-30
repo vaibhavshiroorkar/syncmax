@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
@@ -10,6 +11,7 @@ import '../rust/api/app.dart';
 import '../words.dart';
 import 'add_files_sheet.dart';
 import 'drop_area.dart';
+import 'files_parts.dart';
 import 'history_page.dart';
 import 'line_icon.dart';
 import 'motion.dart';
@@ -22,6 +24,10 @@ import 'viewer.dart';
 /// files, so the list loads a page at a time as it scrolls (D24).
 const filesPageSize = 200;
 
+/// The most files that go to Android's share sheet at once: every address
+/// travels in one message, which Android limits to 1 MB for the whole app.
+const shareLimit = 100;
+
 /// One directory of a synced folder as the index knows it: subfolders
 /// first, then files. Photos and text open here (D40), the rest in their
 /// default app; a file's menu shows it in Explorer (or the Files app) or
@@ -33,6 +39,9 @@ const filesPageSize = 200;
 /// does dropping them on the page (D46). The menu deletes on every device,
 /// or removes from this one only (D47). Still not a file manager: no
 /// rename or move here (D24).
+///
+/// Several items can be picked for these at once (D51): a long press on a
+/// phone, a click with Ctrl or Shift on a PC, or Select in a menu.
 ///
 /// The list follows the folder by itself, and shows new files on their way
 /// here in the place they will have (D45): [FileInfo.local] is false.
@@ -89,6 +98,17 @@ class _FilesPageState extends State<FilesPage> {
   /// Items being removed from this device: another one is asked first.
   final _removing = <String>{};
 
+  /// The items picked, by path. While there are any, a tap picks or takes
+  /// back. Only what is listed can be picked, so nothing out of sight is
+  /// ever deleted.
+  final _picked = <String, FileInfo>{};
+
+  /// The last item picked or taken back; a Shift click picks from here.
+  String? _anchor;
+  bool _pickingAll = false;
+
+  bool get _picking => _picked.isNotEmpty;
+
   bool get done => started && next == null;
 
   bool get grid => widget.c.settings.filesGrid;
@@ -98,6 +118,7 @@ class _FilesPageState extends State<FilesPage> {
     super.initState();
     widget.c.addListener(_changed);
     widget.c.looks.addListener(_changed);
+    HardwareKeyboard.instance.addHandler(_key);
     _more();
   }
 
@@ -105,6 +126,7 @@ class _FilesPageState extends State<FilesPage> {
   void dispose() {
     widget.c.removeListener(_changed);
     widget.c.looks.removeListener(_changed);
+    HardwareKeyboard.instance.removeHandler(_key);
     _typing?.cancel();
     super.dispose();
   }
@@ -134,14 +156,16 @@ class _FilesPageState extends State<FilesPage> {
     return (f.state, f.needs, f.inFlight, f.notSent, f.notApplied);
   }
 
-  Future<FileListing> _ask(String? cursor) => widget.c.app.listFiles(
-    folderId: widget.folder.id,
-    dir: widget.dir,
-    sort: sort,
-    search: search,
-    cursor: cursor,
-    limit: filesPageSize,
-  );
+  /// Rust gives at most 1,000 items, whatever [limit] says.
+  Future<FileListing> _ask(String? cursor, {int limit = filesPageSize}) =>
+      widget.c.app.listFiles(
+        folderId: widget.folder.id,
+        dir: widget.dir,
+        sort: sort,
+        search: search,
+        cursor: cursor,
+        limit: limit,
+      );
 
   /// List again as far as it was loaded, and ease what differs into place.
   /// Not while a page above shows: a photo viewer counts on the items.
@@ -158,7 +182,9 @@ class _FilesPageState extends State<FilesPage> {
       final now = <FileInfo>[];
       String? at;
       do {
-        final page = await _ask(at);
+        // Each page reads the whole directory: ask for few.
+        final left = math.max(filesPageSize, items.length - now.length);
+        final page = await _ask(at, limit: left);
         now.addAll(page.items);
         at = page.next;
       } while (at != null && now.length < items.length);
@@ -189,6 +215,9 @@ class _FilesPageState extends State<FilesPage> {
         next = at;
         started = true;
         error = null;
+        final picked = {..._picked.keys};
+        _picked.clear();
+        _pick(now.where((f) => picked.contains(f.path)));
       });
       // What is off screen now is not new when it scrolls into view.
       WidgetsBinding.instance.addPostFrameCallback((_) => _fresh.clear());
@@ -202,18 +231,18 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   /// The next page. Asked again meanwhile, it is still the same one.
-  Future<void> _more() async {
+  Future<void> _more({int limit = filesPageSize}) async {
     if (loading) return _fetching;
-    if (!done) await (_fetching = _fetch());
+    if (!done) await (_fetching = _fetch(limit));
   }
 
-  Future<void> _fetch() async {
+  Future<void> _fetch(int limit) async {
     final list = _list;
     final first = !started;
     if (first) _seen = _mark;
     setState(() => loading = true);
     try {
-      final page = await _ask(next);
+      final page = await _ask(next, limit: limit);
       if (!mounted || list != _list) return;
       setState(() {
         if (first) items.clear();
@@ -230,6 +259,7 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   /// List again from the start. What shows stays until the answer comes.
+  /// Ends the selection: the new list may not hold what was picked.
   Future<void> _reload() async {
     _list++;
     setState(() {
@@ -237,6 +267,7 @@ class _FilesPageState extends State<FilesPage> {
       started = false;
       loading = false;
       error = null;
+      _picked.clear();
     });
     await _more();
   }
@@ -320,23 +351,132 @@ class _FilesPageState extends State<FilesPage> {
     return yes == true && mounted;
   }
 
-  /// Run [change], say how it went, and show the list as it is then.
+  bool _canPick(FileInfo f) => _hasMenu(f) && !_removing.contains(f.path);
+
+  void _pick(Iterable<FileInfo> files) =>
+      _picked.addAll({for (final f in files.where(_canPick)) f.path: f});
+
+  void _unpick() => setState(_picked.clear);
+
+  void _toggle(FileInfo f) {
+    _anchor = f.path;
+    setState(() {
+      if (_picked.remove(f.path) == null) _pick([f]);
+    });
+  }
+
+  /// A Shift click: everything from the last item picked to [f].
+  void _pickTo(FileInfo f) {
+    final from = items.indexWhere((x) => x.path == _anchor);
+    if (from < 0) return _toggle(f);
+    final to = items.indexOf(f);
+    final range = items.sublist(math.min(from, to), math.max(from, to) + 1);
+    setState(() => _pick(range));
+  }
+
+  /// Pick everything listed, also what has not scrolled into view yet.
+  Future<void> _pickAll() async {
+    if (_pickingAll) return;
+    final list = _list;
+    final picking = _picking;
+    // The user ended the selection meanwhile, or asked for another list.
+    bool stale() => !mounted || list != _list || (picking && !_picking);
+    setState(() => _pickingAll = true);
+    while (!stale() && !done && error == null) {
+      await _more(limit: 1000);
+    }
+    if (!mounted) return;
+    setState(() {
+      _pickingAll = false;
+      if (!stale() && done) _pick(items);
+    });
+  }
+
+  void _tap(FileInfo f) {
+    final keys = HardwareKeyboard.instance;
+    if (keys.isShiftPressed) {
+      _pickTo(f);
+    } else if (_picking || keys.isControlPressed || keys.isMetaPressed) {
+      _toggle(f);
+    } else {
+      _openItem(f);
+    }
+  }
+
+  /// Ctrl+A, Escape and Delete, unless a dialog, a menu or another page is
+  /// on top, or the user is typing.
+  bool _key(KeyEvent e) {
+    if (e is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+      return false;
+    }
+    final at = FocusManager.instance.primaryFocus?.context;
+    if (at?.findAncestorStateOfType<EditableTextState>() != null) return false;
+    final keys = HardwareKeyboard.instance;
+    if (e.logicalKey == LogicalKeyboardKey.keyA &&
+        (keys.isControlPressed || keys.isMetaPressed)) {
+      _pickAll();
+    } else if (_picking && e.logicalKey == LogicalKeyboardKey.escape) {
+      _unpick();
+    } else if (_picking && e.logicalKey == LogicalKeyboardKey.delete) {
+      _delete([..._picked.values]);
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  /// Why the picked files cannot be shared, if so.
+  String? _shareProblem(List<FileInfo> files) => files.any((f) => f.isDir)
+      ? 'A folder cannot be shared. Select files only.'
+      : files.any((f) => !f.local)
+      ? 'Some of these files are not on this device. Download them first.'
+      : files.length > shareLimit
+      ? 'Share up to $shareLimit files at a time.'
+      : null;
+
+  void _share(List<FileInfo> files) {
+    final problem = _shareProblem(files);
+    if (problem != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(problem)));
+      return;
+    }
+    _os(
+      () => widget.c.host.share(widget.folder.location, [
+        for (final f in files) f.path,
+      ]),
+    );
+  }
+
+  /// Up to a directory above. Each level is a page of its own, with the
+  /// one above it below in the stack.
+  void _goUp(int levels) =>
+      Navigator.popUntil(context, (route) => route.isFirst || levels-- == 0);
+
+  /// Run [change], say how it went, and show the list as it is then. Ends
+  /// the selection, which comes back if [change] is refused.
   Future<void> _change(Future<String> Function() change) async {
     final messenger = ScaffoldMessenger.of(context);
+    final picked = {..._picked.keys};
+    _unpick();
     String line;
     try {
       line = await change();
     } catch (e) {
       line = errorText(e);
+      if (mounted && !_picking) {
+        setState(() => _pick(items.where((f) => picked.contains(f.path))));
+      }
     }
     messenger.showSnackBar(SnackBar(content: Text(line)));
     if (mounted) await _follow();
   }
 
-  Future<void> _delete(FileInfo f) async {
+  Future<void> _delete(List<FileInfo> files) async {
+    final what = itemsText(files);
     if (!await _confirm(
-      'Delete ${f.name} everywhere?',
-      deleteText(_folder, f),
+      'Delete $what everywhere?',
+      deleteText(_folder, files),
       'Delete',
     )) {
       return;
@@ -344,49 +484,52 @@ class _FilesPageState extends State<FilesPage> {
     await _change(() async {
       await widget.c.app.deleteFiles(
         folderId: widget.folder.id,
-        paths: [f.path],
+        paths: [for (final f in files) f.path],
       );
-      return 'Deleted ${f.name}. It is in History.';
+      return files.length == 1
+          ? 'Deleted $what. It is in History.'
+          : 'Deleted $what. They are in History.';
     });
   }
 
-  Future<void> _remove(FileInfo f) async {
-    if (_removing.contains(f.path)) return;
+  Future<void> _remove(List<FileInfo> files) async {
+    final paths = [for (final f in files) f.path];
+    if (paths.any(_removing.contains)) return;
     if (!await _confirm(
-      'Remove ${f.name} from this device?',
-      removeText(f),
+      'Remove ${itemsText(files)} from this device?',
+      removeText(files),
       'Remove',
     )) {
       return;
     }
-    setState(() => _removing.add(f.path));
+    setState(() => _removing.addAll(paths));
     await _change(() async {
       try {
         final r = await widget.c.app.removeHere(
           folderId: widget.folder.id,
-          paths: [f.path],
+          paths: paths,
         );
-        return removedText(f, r);
+        return removedText(files, r);
       } finally {
-        if (mounted) setState(() => _removing.remove(f.path));
+        if (mounted) setState(() => _removing.removeAll(paths));
       }
     });
   }
 
-  Future<void> _download(FileInfo f) => _change(() async {
+  Future<void> _download(List<FileInfo> files) => _change(() async {
     await widget.c.app.downloadHere(
       folderId: widget.folder.id,
-      paths: [f.path],
+      paths: [for (final f in files) f.path],
     );
     final waits = _folder.peers.any((p) => p.connected)
         ? ''
         : ' once another device is connected';
-    return 'Downloading ${f.name}$waits.';
+    return 'Downloading ${itemsText(files)}$waits.';
   });
 
   void _openItem(FileInfo f) {
     if (f.removed && !f.isDir) {
-      _download(f);
+      _download([f]);
       return;
     }
     if (!f.local) return;
@@ -447,13 +590,17 @@ class _FilesPageState extends State<FilesPage> {
   void _act(FileInfo f, _Act act) {
     final host = widget.c.host;
     final at = widget.folder.location;
+    // Chosen from the bar's menu, for the one item picked.
+    if (_picking) _unpick();
     switch (act) {
+      case _Act.select:
+        _toggle(f);
       case _Act.open:
         _openItem(f);
       case _Act.elsewhere:
         _os(() => host.open(at, f.path, dir: false));
       case _Act.share:
-        _os(() => host.share(at, f.path));
+        _share([f]);
       case _Act.show:
         _os(() => host.showInFolder(at, f.path));
       case _Act.history:
@@ -465,11 +612,11 @@ class _FilesPageState extends State<FilesPage> {
           ),
         );
       case _Act.download:
-        _download(f);
+        _download([f]);
       case _Act.remove:
-        _remove(f);
+        _remove([f]);
       case _Act.delete:
-        _delete(f);
+        _delete([f]);
     }
   }
 
@@ -478,49 +625,54 @@ class _FilesPageState extends State<FilesPage> {
     final title = widget.dir.isEmpty
         ? widget.folder.name
         : baseName(widget.dir);
-    final where = widget.dir.isEmpty
-        ? 'Files'
-        : '${widget.folder.name}/${widget.dir}';
     final manager = widget.c.host.isPhone ? 'Files app' : 'Explorer';
     final page = Scaffold(
-      appBar: ColumnAppBar(
-        title: PageTitle(title, subtitle: where),
-        actions: [
-          // A phone's title bar has no room for two labelled buttons.
-          if (widget.c.host.isPhone)
-            IconButton(
-              key: const Key('files-add'),
-              tooltip: 'Add files',
-              icon: const LineIcon(LinePaths.plus, size: 20),
-              onPressed: _add,
-            )
-          else
-            Tooltip(
-              message: 'Copy files into this folder',
-              child: TextButton.icon(
-                key: const Key('files-add'),
-                icon: const LineIcon(LinePaths.plus, size: 20),
-                label: const Text('Add files'),
-                onPressed: _add,
-              ),
-            ),
-          Tooltip(
-            message: 'Open this folder in the $manager',
-            child: TextButton.icon(
-              key: const Key('files-open-here'),
-              icon: const LineIcon(LinePaths.external, size: 20),
-              label: const Text('Open folder'),
-              onPressed: () => _os(
-                () => widget.c.host.open(
-                  widget.folder.location,
-                  widget.dir,
-                  dir: true,
+      appBar: _picking
+          ? _pickedBar()
+          : ColumnAppBar(
+              title: PageTitle(title, subtitle: 'Files'),
+              actions: [
+                // A phone's title bar has no room for two labelled buttons.
+                if (widget.c.host.isPhone)
+                  IconButton(
+                    key: const Key('files-add'),
+                    tooltip: 'Add files',
+                    icon: const LineIcon(LinePaths.plus, size: 20),
+                    onPressed: _add,
+                  )
+                else
+                  Tooltip(
+                    message: 'Copy files into this folder',
+                    child: TextButton.icon(
+                      key: const Key('files-add'),
+                      icon: const LineIcon(LinePaths.plus, size: 20),
+                      label: const Text('Add files'),
+                      onPressed: _add,
+                    ),
+                  ),
+                Tooltip(
+                  message: 'Open this folder in the $manager',
+                  child: TextButton.icon(
+                    key: const Key('files-open-here'),
+                    icon: const LineIcon(LinePaths.external, size: 20),
+                    label: const Text('Open folder'),
+                    onPressed: () => _os(
+                      () => widget.c.host.open(
+                        widget.folder.location,
+                        widget.dir,
+                        dir: true,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: Space.s),
+              ],
             ),
-          ),
-          const SizedBox(width: Space.s),
-        ],
+      // Not in the body: messages would cover it there.
+      bottomNavigationBar: EasedHeight(
+        child: _picking
+            ? PickBar(actions: _pickActions(manager))
+            : const SizedBox(width: double.infinity),
       ),
       body: ListenableBuilder(
         listenable: widget.c,
@@ -528,7 +680,7 @@ class _FilesPageState extends State<FilesPage> {
           builder: (context, box) {
             final page = Space.page(box.maxWidth);
             final side = EdgeInsets.symmetric(horizontal: page.left);
-            return CustomScrollView(
+            final list = CustomScrollView(
               slivers: [
                 SliverPadding(
                   padding: page.copyWith(bottom: Space.s),
@@ -558,16 +710,115 @@ class _FilesPageState extends State<FilesPage> {
                 ),
               ],
             );
+            return Column(
+              children: [
+                if (widget.dir.isNotEmpty)
+                  Padding(
+                    // The first name lines up with the list.
+                    padding: side - const EdgeInsets.only(left: Space.s),
+                    child: Crumbs(
+                      top: widget.folder.name,
+                      dir: widget.dir,
+                      onUp: _goUp,
+                    ),
+                  ),
+                Expanded(child: list),
+              ],
+            );
           },
         ),
       ),
     );
-    return DropArea(
-      c: widget.c,
-      folder: widget.folder,
-      dir: widget.dir,
-      child: page,
+    return PopScope(
+      canPop: !_picking,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _unpick();
+      },
+      child: DropArea(
+        c: widget.c,
+        folder: widget.folder,
+        dir: widget.dir,
+        child: page,
+      ),
     );
+  }
+
+  /// The title bar while items are picked.
+  ColumnAppBar _pickedBar() {
+    final size = sizeOf(_picked.values);
+    return ColumnAppBar(
+      leading: IconButton(
+        key: const Key('pick-end'),
+        tooltip: 'Stop selecting',
+        icon: const LineIcon(LinePaths.close),
+        onPressed: _unpick,
+      ),
+      title: PageTitle(
+        '${_picked.length} selected',
+        subtitle: size == 0 ? null : sizeText(size),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('pick-all'),
+          onPressed: _pickingAll ? null : _pickAll,
+          child: const Text('Select all'),
+        ),
+        const SizedBox(width: Space.s),
+      ],
+    );
+  }
+
+  List<PickAction> _pickActions(String manager) {
+    final files = [..._picked.values];
+    final here = [
+      for (final f in files)
+        if (f.local) f,
+    ];
+    final away = [
+      for (final f in files)
+        if (f.removed) f,
+    ];
+    final one = files.length == 1 && !files.single.isDir ? files.single : null;
+    return [
+      if (widget.c.host.isPhone)
+        (
+          id: 'share',
+          icon: LinePaths.share,
+          label: 'Share',
+          run: (_) => _share(files),
+        ),
+      if (away.isNotEmpty)
+        (
+          id: 'download',
+          icon: LinePaths.arrowDown,
+          label: 'Download to this device',
+          run: (_) => _download(away),
+        ),
+      if (here.isNotEmpty)
+        (
+          id: 'remove',
+          icon: LinePaths.cloud,
+          label: 'Remove from this device',
+          run: (_) => _remove(here),
+        ),
+      (
+        id: 'delete',
+        icon: LinePaths.trash,
+        label: 'Delete everywhere',
+        run: (_) => _delete(files),
+      ),
+      if (one != null)
+        (
+          id: 'more',
+          icon: LinePaths.more,
+          label: 'More',
+          run: (context) => _showMenu(
+            context,
+            _menuItems(one, manager, picked: true),
+            (act) => _act(one, act),
+          ),
+        ),
+    ];
   }
 
   Widget _tools() => Column(
@@ -635,7 +886,9 @@ class _FilesPageState extends State<FilesPage> {
         where: _where(f),
         manager: manager,
         removing: _removing.contains(f.path),
-        onTap: () => _openItem(f),
+        picked: _picking ? _picked.containsKey(f.path) : null,
+        onTap: () => _tap(f),
+        onHold: () => _toggle(f),
         onAct: (a) => _act(f, a),
       ),
     ),
@@ -686,7 +939,10 @@ class _FilesPageState extends State<FilesPage> {
             where: _where(f),
             manager: manager,
             removing: _removing.contains(f.path),
-            onTap: () => _openItem(f),
+            picked: _picking ? _picked.containsKey(f.path) : null,
+            onTap: () => _tap(f),
+            // On a PC's touch screen a long press is a right click.
+            onHold: widget.c.host.isPhone || _picking ? () => _toggle(f) : null,
             onAct: (a) => _act(f, a),
           ),
         );
@@ -760,7 +1016,17 @@ class _FilesPageState extends State<FilesPage> {
   }
 }
 
-enum _Act { open, elsewhere, share, show, history, download, remove, delete }
+enum _Act {
+  select,
+  open,
+  elsewhere,
+  share,
+  show,
+  history,
+  download,
+  remove,
+  delete,
+}
 
 /// What a file's row or tile says when something is not as elsewhere.
 String? _notice(FileInfo f, {required bool removing}) => removing
@@ -781,12 +1047,18 @@ class _FileRow extends StatelessWidget {
     required this.where,
     required this.manager,
     required this.removing,
+    required this.picked,
     required this.onTap,
+    required this.onHold,
     required this.onAct,
   });
 
   final FileInfo f;
   final bool removing;
+
+  /// Null while nothing is picked.
+  final bool? picked;
+  final VoidCallback onHold;
   final Widget preview;
   final String? where;
   final String manager;
@@ -800,49 +1072,60 @@ class _FileRow extends StatelessWidget {
     final incoming = incomingText(f);
     return Column(
       children: [
-        InkWell(
-          key: Key('file-${f.path}'),
-          borderRadius: BorderRadius.circular(Radii.field),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: Space.s,
-              vertical: Space.s,
-            ),
-            child: Row(
-              children: [
-                SizedBox.square(dimension: 40, child: preview),
-                const SizedBox(width: Space.m),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        f.name,
-                        style: text.titleSmall,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (where != null)
-                        Text('in $where', style: text.bodySmall),
-                      if (!f.isDir && (f.local || f.removed))
-                        Text(fileMeta(f), style: text.bodySmall),
-                      if (removing || (f.isDir && f.removed))
+        _PickTint(
+          picked: picked,
+          child: InkWell(
+            key: Key('file-${f.path}'),
+            borderRadius: BorderRadius.circular(Radii.field),
+            onTap: onTap,
+            onLongPress: onHold,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Space.s,
+                vertical: Space.s,
+              ),
+              child: Row(
+                children: [
+                  SizedBox.square(dimension: 40, child: preview),
+                  const SizedBox(width: Space.m),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          _notice(f, removing: removing)!,
-                          style: text.bodySmall,
+                          f.name,
+                          style: text.titleSmall,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      if (f.notSent)
-                        Text('Changed here, not sent', style: text.bodySmall),
-                      if (incoming != null)
-                        Text(
-                          incoming,
-                          style: text.bodySmall!.copyWith(color: colors.ink),
-                        ),
-                    ],
+                        if (where != null)
+                          Text('in $where', style: text.bodySmall),
+                        if (!f.isDir && (f.local || f.removed))
+                          Text(fileMeta(f), style: text.bodySmall),
+                        if (removing || (f.isDir && f.removed))
+                          Text(
+                            _notice(f, removing: removing)!,
+                            style: text.bodySmall,
+                          ),
+                        if (f.notSent)
+                          Text('Changed here, not sent', style: text.bodySmall),
+                        if (incoming != null)
+                          Text(
+                            incoming,
+                            style: text.bodySmall!.copyWith(color: colors.ink),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                if (_hasMenu(f)) _Menu(f: f, manager: manager, onAct: onAct),
-              ],
+                  if (_hasMenu(f))
+                    picked == null
+                        ? _Menu(f: f, manager: manager, onAct: onAct)
+                        // As wide as the menu's button, so no text moves.
+                        : SizedBox.square(
+                            dimension: 48,
+                            child: Center(child: PickMark(picked: picked!)),
+                          ),
+                ],
+              ),
             ),
           ),
         ),
@@ -862,12 +1145,20 @@ class _FileTile extends StatelessWidget {
     required this.where,
     required this.manager,
     required this.removing,
+    required this.picked,
     required this.onTap,
+    required this.onHold,
     required this.onAct,
   });
 
   final FileInfo f;
   final bool removing;
+
+  /// Null while nothing is picked.
+  final bool? picked;
+
+  /// Null opens the menu.
+  final VoidCallback? onHold;
   final double side;
   final Widget preview;
   final String? where;
@@ -879,21 +1170,9 @@ class _FileTile extends StatelessWidget {
   static double captionHeight(TextScaler scale) =>
       Space.xs + (scale.scale(13) + scale.scale(12)) * 1.5;
 
-  Future<void> _menu(BuildContext context, Offset? at) async {
-    if (!_hasMenu(f)) return;
-    final box = context.findRenderObject()! as RenderBox;
-    final screen =
-        Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
-    final spot = at ?? box.localToGlobal(box.size.center(Offset.zero));
-    final act = await showMenu<_Act>(
-      context: context,
-      position: RelativeRect.fromRect(
-        spot & Size.zero,
-        Offset.zero & screen.size,
-      ),
-      items: _menuItems(f, manager),
-    );
-    if (act != null) onAct(act);
+  void _menu(BuildContext context, [Offset? at]) {
+    if (!_hasMenu(f) || picked != null) return;
+    _showMenu(context, _menuItems(f, manager), onAct, at: at);
   }
 
   @override
@@ -903,6 +1182,7 @@ class _FileTile extends StatelessWidget {
         _notice(f, removing: removing) ??
         where ??
         (f.isDir ? 'Folder' : sizeText(f.size));
+    final chosen = picked ?? false;
     return Tooltip(
       message: f.isDir ? f.name : '${f.name}\n${fileMeta(f)}',
       // A long press is the menu's.
@@ -911,12 +1191,34 @@ class _FileTile extends StatelessWidget {
         key: Key('file-${f.path}'),
         borderRadius: BorderRadius.circular(Radii.field),
         onTap: onTap,
-        onLongPress: () => _menu(context, null),
+        onLongPress: onHold ?? () => _menu(context),
         onSecondaryTapUp: (d) => _menu(context, d.globalPosition),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox.square(dimension: side, child: preview),
+            SizedBox.square(
+              dimension: side,
+              child: _PickTint(
+                picked: picked,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    AnimatedScale(
+                      scale: chosen ? 0.88 : 1,
+                      duration: Motion.of(context, Motion.exit),
+                      curve: Motion.curve,
+                      child: preview,
+                    ),
+                    if (picked != null && _hasMenu(f))
+                      Positioned(
+                        top: Space.s,
+                        right: Space.s,
+                        child: PickMark(picked: chosen),
+                      ),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: Space.xs),
             Text(
               f.name,
@@ -937,17 +1239,76 @@ class _FileTile extends StatelessWidget {
   }
 }
 
+/// Marks a picked item, also for a screen reader.
+class _PickTint extends StatelessWidget {
+  const _PickTint({required this.picked, required this.child});
+
+  /// Null while nothing is picked.
+  final bool? picked;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    selected: picked,
+    child: AnimatedContainer(
+      duration: Motion.of(context, Motion.exit),
+      decoration: BoxDecoration(
+        color: MaxColors.of(context).accentSoft
+            .withValues(alpha: picked ?? false ? null : 0),
+        borderRadius: BorderRadius.circular(Radii.field),
+      ),
+      child: child,
+    ),
+  );
+}
+
 /// All but a file on its way here.
 bool _hasMenu(FileInfo f) => f.local || f.removed;
 
-List<PopupMenuEntry<_Act>> _menuItems(FileInfo f, String manager) => [
-  if (!f.isDir && f.local) ..._fileItems(f, manager),
+/// Show [items] at [at], or over the middle of what [context] belongs to.
+Future<void> _showMenu(
+  BuildContext context,
+  List<PopupMenuEntry<_Act>> items,
+  ValueChanged<_Act> onAct, {
+  Offset? at,
+}) async {
+  final box = context.findRenderObject()! as RenderBox;
+  final screen =
+      Navigator.of(context).overlay!.context.findRenderObject()! as RenderBox;
+  final spot = at ?? box.localToGlobal(box.size.center(Offset.zero));
+  final act = await showMenu<_Act>(
+    context: context,
+    position: RelativeRect.fromRect(
+      spot & Size.zero,
+      Offset.zero & screen.size,
+    ),
+    items: items,
+  );
+  if (act != null) onAct(act);
+}
+
+/// [picked]: only what the bar for picked items does not have.
+List<PopupMenuEntry<_Act>> _menuItems(
+  FileInfo f,
+  String manager, {
+  bool picked = false,
+}) => [
+  if (!f.isDir && f.local) ..._fileItems(f, manager, picked: picked),
   if (!f.isDir)
     PopupMenuItem(
       key: Key('file-history-${f.path}'),
       value: _Act.history,
       child: const Text('History'),
     ),
+  if (!picked) ..._barItems(f),
+];
+
+List<PopupMenuEntry<_Act>> _barItems(FileInfo f) => [
+  PopupMenuItem(
+    key: Key('select-${f.path}'),
+    value: _Act.select,
+    child: const Text('Select'),
+  ),
   if (f.removed)
     PopupMenuItem(
       key: Key('download-${f.path}'),
@@ -968,7 +1329,11 @@ List<PopupMenuEntry<_Act>> _menuItems(FileInfo f, String manager) => [
 ];
 
 /// What needs the file's bytes here.
-List<PopupMenuEntry<_Act>> _fileItems(FileInfo f, String manager) => [
+List<PopupMenuEntry<_Act>> _fileItems(
+  FileInfo f,
+  String manager, {
+  required bool picked,
+}) => [
   PopupMenuItem(
     key: Key('open-${f.path}'),
     value: _Act.open,
@@ -980,7 +1345,7 @@ List<PopupMenuEntry<_Act>> _fileItems(FileInfo f, String manager) => [
       value: _Act.elsewhere,
       child: const Text('Open in another app'),
     ),
-  if (manager != 'Explorer')
+  if (manager != 'Explorer' && !picked)
     PopupMenuItem(
       key: Key('share-${f.path}'),
       value: _Act.share,

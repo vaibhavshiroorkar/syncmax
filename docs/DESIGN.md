@@ -238,6 +238,14 @@ sibling file):
   kind at 32 px over the extension. New icons for this, drawn in
   Readmax's style: `video`, `music`, `document`, `archive`, `sort`,
   `grid`, `rows`.
+- Picked files (D51): the title bar shows a cross, the count, the size and
+  Select all. The actions stand along the bottom, an icon over a
+  `labelSmall` name, Delete everywhere in the danger color. A 24 px ring
+  takes the place of a row's menu button and fills with a check. A picked
+  row or picture gets the `accentSoft` tint, and a tile's picture shrinks
+  to 88%.
+- The path above a subfolder's list is `labelLarge`, soft but for the last
+  part, with 16 px chevrons between.
 - A file shown in the app (D40) keeps the page color and the app bar with
   its name and details; Share (`share` icon) and Open in another app
   (`external`) are at the right. A photo fills the rest of the window, and all of

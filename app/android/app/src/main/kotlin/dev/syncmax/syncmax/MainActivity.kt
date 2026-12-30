@@ -125,9 +125,9 @@ class MainActivity : FlutterActivity() {
                     call.argument<Boolean>("dir")!!,
                     result,
                 )
-                "shareDocument" -> shareDocument(
+                "shareDocuments" -> shareDocuments(
                     call.argument<String>("tree")!!,
-                    call.argument<String>("path")!!,
+                    call.argument<List<String>>("paths")!!,
                     result,
                 )
                 "thumbnail" -> {
@@ -231,22 +231,35 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /** Android's share sheet for one file (D40). */
-    private fun shareDocument(tree: String, path: String, result: MethodChannel.Result) {
-        val uri = SafBridge.uriOf(tree, path)
-        val send = Intent(Intent.ACTION_SEND)
-            .setType(contentResolver.getType(uri) ?: "application/octet-stream")
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    /** Android's share sheet for one file (D40) or several (D51). */
+    private fun shareDocuments(tree: String, paths: List<String>, result: MethodChannel.Result) {
+        val uris = ArrayList(paths.map { SafBridge.uriOf(tree, it) })
+        val send = if (uris.size == 1) {
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        } else {
+            Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        }
+        send.setType(commonType(uris)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // The sheet and the chosen app get their read access from this.
-        send.clipData = ClipData.newRawUri(null, uri)
+        send.clipData = ClipData.newRawUri(null, uris[0]).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
         val sheet = Intent.createChooser(send, null)
-        // Syncmax takes shares too (D35), but this file is already here.
+        // Syncmax takes shares too (D35), but these files are already here.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             sheet.putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(componentName))
         }
         startActivity(sheet)
         result.success(null)
+    }
+
+    /** `image/jpeg` for JPEGs only, `image/` with a star for any photos: apps
+     *  offer themselves by this type. */
+    private fun commonType(uris: List<Uri>): String {
+        val types = uris.map { contentResolver.getType(it) ?: "application/octet-stream" }.distinct()
+        if (types.size == 1) return types[0]
+        val kinds = types.map { it.substringBefore('/') }.distinct()
+        return if (kinds.size == 1) "${kinds[0]}/*" else "*/*"
     }
 
     private fun openLink(url: String, result: MethodChannel.Result) {

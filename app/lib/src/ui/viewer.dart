@@ -62,7 +62,7 @@ List<Widget> _actions(
         key: const Key('viewer-share'),
         tooltip: 'Share',
         icon: const LineIcon(LinePaths.share, size: 20),
-        onPressed: () => os(() => c.host.share(folder.location, f.path)),
+        onPressed: () => os(() => c.host.share(folder.location, [f.path])),
       ),
     IconButton(
       key: const Key('viewer-open'),

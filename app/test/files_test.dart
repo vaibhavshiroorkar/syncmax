@@ -77,7 +77,7 @@ void main() {
     final c = await show(tester, top);
     await tester.tap(find.byKey(const Key('file-Reports')));
     await tester.pumpAndSettle();
-    expect(find.text('Documents/Reports'), findsOneWidget);
+    expect(find.byKey(const Key('crumb-')), findsOneWidget);
     await tester.tap(find.byKey(const Key('file-Reports/2026')));
     await tester.pumpAndSettle();
     expect(find.text('budget.xlsx'), findsOneWidget);
@@ -85,6 +85,32 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('plan.docx'), findsOneWidget);
+  });
+
+  testWidgets('the path above a subfolder jumps up to any folder on it', (
+    tester,
+  ) async {
+    Finder crumb(String dir) => find.byKey(Key('crumb-$dir'));
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await show(tester, top);
+    // Nowhere to go up to.
+    expect(crumb(''), findsNothing);
+    await tap(find.byKey(const Key('file-Reports')));
+    await tap(find.byKey(const Key('file-Reports/2026')));
+    expect(
+      find.descendant(of: crumb(''), matching: find.text('Documents')),
+      findsOne,
+    );
+    await tap(crumb('Reports'));
+    expect(find.text('plan.docx'), findsOne);
+    await tap(find.byKey(const Key('file-Reports/2026')));
+    await tap(crumb(''));
+    expect(find.text('notes.txt'), findsOne);
+    expect(crumb(''), findsNothing);
   });
 
   testWidgets('a file opens in its app, and its menu shows it or its history', (
