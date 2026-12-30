@@ -437,6 +437,18 @@ and rename), G3, G4, G5, G9 (with the update notice), G10, G11, G15.
 - No select mode: files go one at a time, or a whole folder at once.
 - The photo viewer has no delete.
 
+## A file explorer in the app (the user asked on 2026-12-30, not decided)
+
+"Should we consider putting a file explorer for easier navigation, like
+cloud drives have?" The Files page (D24, D39, D47) lacks, by likely use:
+
+- [ ] A path at the top to jump back up (`Syncmax > Photos > Goa`).
+- [ ] Select several files: delete, remove, share.
+- [ ] New folder, rename, move. The plan has these as a non-goal for 1.0
+      (plans/syncmax-plan.md), so they need the user's yes. They change
+      files, so simulator tests come first.
+- [ ] On the PC, a tree of folders on the left.
+
 ## Small things seen on 2026-12-28
 
 - While a paired device is away, Syncmax tries to reach it every 2 to 5 s
@@ -522,7 +534,8 @@ Plan and the steps to publish: [plans/website.md](plans/website.md).
 - [x] 2. The user looked at the pictures and said yes (2026-12-28).
 - [x] 3. The user did the hosting steps in the plan (2026-12-29).
 - [x] 4. The README and the repo's About box link to the site.
-- [ ] 5. At the first release after 0.2.18: see that `site.yml` publishes.
+- [x] 5. At the first release after 0.2.18: see that `site.yml` publishes
+      (V, 2026-12-30: the 0.2.19 release started it, and it succeeded).
 
 The pages were written at 0.2.14 and match the changelog up to 0.2.17.
 "Remove from this device" names two things in the app: a file's menu
