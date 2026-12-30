@@ -27,8 +27,9 @@ Future<void> main() async {
     c = AppController(await openApp(home: await host.homeDir()), host);
     await c.load();
   } catch (e) {
-    // Most often: another Syncmax (or the `syncmax` command) has the home.
-    runApp(_ErrorApp(message: '$e'));
+    // Such as: the `syncmax` command has the home. On Windows a second
+    // Syncmax never gets here (D53).
+    runApp(_ErrorApp(message: errorText(e)));
     return;
   }
   final navigator = GlobalKey<NavigatorState>();

@@ -8,6 +8,18 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.22 (2026-12-30)
+
+- Fixed: opening Syncmax on Windows while it was already open, such as in
+  the notification area, said "Syncmax cannot start". It now shows the
+  window that is open. V: `scripts/check_start.py`, which failed on 0.2.21
+  (D53).
+- When Syncmax cannot start for another reason, the message leaves out a
+  name that only means something in the code.
+- Download for Android now downloads the app, on the website and in the
+  README. Before, it opened the release page on GitHub. The file has the
+  same name in every release: `syncmax-android-arm64.apk` (D54).
+
 ## 0.2.21 (2026-12-30)
 
 - New folder, Rename and Move on the Files page (D52). New folder is a

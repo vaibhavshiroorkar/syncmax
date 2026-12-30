@@ -9,6 +9,59 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-30 D54. The Android file has one name in every release
+
+The user asked why Download for Android opens GitHub instead of downloading.
+GitHub has a fixed link to a file of the latest release, but only by its
+name, and the APK's name held the version.
+
+**Decision**: from 0.2.22 on, the APK of a release is
+`syncmax-android-arm64.apk`, as the Windows file already has a fixed name
+(D42). The README and the site link to it.
+
+- The app's update check looks for a name that ends in `.apk`, so older
+  versions find it too (V: `Release.fits` in `app/lib/src/updates.dart`).
+- Obtainium takes the version from the release's tag and the file by its
+  ending (A: not tried with the new name). The name keeps `arm64`, for
+  anyone who filters on that.
+
+**Rejected**: a second copy of the APK under a fixed name. Obtainium would
+then find two files and ask which one.
+
+---
+
+## 2026-12-30 D53. Opening Syncmax twice on Windows
+
+The user opened Syncmax while it was running and saw "Syncmax cannot start:
+... is in use by a running daemon or command". Closing the window leaves it
+in the notification area (D33), so opening it again is normal use. The lock
+on the home did its job. Nothing asked first whether Syncmax was open.
+
+**Decision** (V: `scripts/check_start.py`, which failed on 0.2.21).
+
+- The Windows runner asks before Flutter starts
+  (`app/windows/runner/single_start.cpp`). A named mutex for the home says
+  whether another Syncmax has it.
+- If so, this start hands on its right to bring a window to the front, asks
+  the other one to show its window, and ends.
+- A Syncmax that is quitting still answers. So this start waits up to 5 s
+  for the other one to end, and opens as usual if it does.
+- A start at sign-in (`--minimised`) ends without showing anything.
+- If the other one does not answer for 10 s, a message says to end it in
+  Task Manager.
+- The names hold a hash of `SYNCMAX_HOME`, so a test with a home of its own
+  never finds the installed Syncmax.
+- The lock stays. It is what keeps the `syncmax` command and the app apart.
+
+**Rejected**:
+
+- A plugin for this: about 100 lines of Windows calls do it, and a plugin
+  runs only once Flutter has started, so a window could flash.
+- Finding the window by its class and title: every Flutter app has the same
+  class.
+
+---
+
 ## 2026-12-30 D52. New folder, rename and move
 
 These were a non-goal of 1.0 (D24, D34). The user said yes to them on

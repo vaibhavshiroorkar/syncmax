@@ -1,12 +1,13 @@
 #include "flutter_window.h"
 
-#include <cwchar>
 #include <optional>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "single_start.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project,
+                             bool minimised)
+    : project_(project), minimised_(minimised) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -30,13 +31,10 @@ bool FlutterWindow::OnCreate() {
   drop_target_ = new DropTarget(flutter_controller_->view()->GetNativeWindow(),
                                 flutter_controller_->engine()->messenger());
 
-  // Started at sign-in in the tray (Start with Windows, D33): no window
-  // until the user opens it from the tray icon.
-  const bool minimised =
-      std::wcsstr(::GetCommandLineW(), L"--minimised") != nullptr;
-  flutter_controller_->engine()->SetNextFrameCallback([this, minimised]() {
-    if (!minimised) this->Show();
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    if (!minimised_) this->Show();
   });
+  single_start::Mark(GetHandle());
 
   // Flutter can complete the first frame before the "show window" callback is
   // registered. The following call ensures a frame is pending to ensure the
@@ -63,6 +61,13 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == single_start::Message()) {
+    return single_start::Show(hwnd);
+  }
+  if (message == WM_DESTROY) {
+    single_start::Unmark(hwnd);
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

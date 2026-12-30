@@ -12,7 +12,8 @@ Pair two devices, choose a folder and recover earlier versions when files change
 - **Windows 10 or 11 (64-bit):** [syncmax-windows-x64.zip](https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-windows-x64.zip).
   Unzip it anywhere and open `syncmax.exe` in the `Syncmax` folder. The app is
   not signed yet, so Windows may warn you: choose More info, then Run anyway.
-- **Android 7 or later (64-bit phone):** the `.apk` file of the [latest release](https://github.com/vaibhavshiroorkar/syncmax/releases/latest).
+- **Android 7 or later (64-bit phone):** [syncmax-android-arm64.apk](https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-android-arm64.apk).
+  Open it on the phone. If Android asks, allow installs from your browser.
 
 Both apps are in development. Pairing works on an Android emulator. Real phone checks are [still open](docs/PENDING.md).
 The [handbook](docs/HANDBOOK.md) covers direct sync and encrypted storage.

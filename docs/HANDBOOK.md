@@ -210,6 +210,7 @@ syncmax/
   scripts/build_apk.sh  the release APK, without this PC's folders in it
   scripts/build_windows.sh  the same for the Windows zip
   scripts/check_apk.py  opens that APK on the emulator, as an update
+  scripts/check_start.py  opens the Windows app twice, for one window (D53)
   scripts/rust_licenses.py  the Rust crates' licenses for the app
   scripts/cloud_real.sh  the cloud end-to-end test against real providers (.env)
   .githooks/         git hooks (enable once per clone, see "Run and test")
@@ -322,13 +323,14 @@ fetch them without a token. For each version with an app build:
    address or path under this PC's home folder. Read its review list too
    (other local paths, URL hosts).
 4. Build and scan the Windows app: `bash scripts/build_windows.sh`. It
-   writes `lab/.work/syncmax-X.Y.Z-windows-x64.zip`. Unzip it, start
-   `syncmax.exe` with `SYNCMAX_HOME` set to an empty folder, and see that
-   it opens. Copy it to `syncmax-windows-x64.zip`: the README links to
-   that name (D42).
+   writes `lab/.work/syncmax-X.Y.Z-windows-x64.zip`. Unzip it and
+   run `python -I scripts/check_start.py syncmax.exe`: it opens the app with
+   an empty home, then once more (D53). Then copy the zip to
+   `syncmax-windows-x64.zip` and the APK to `syncmax-android-arm64.apk`:
+   the README and the site link to those names (D42, D54).
 5. Publish both on the version's tag, as a normal release marked latest
    (Obtainium skips prereleases and drafts):
-   `gh release create vX.Y.Z syncmax-X.Y.Z-arm64.apk syncmax-windows-x64.zip --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
+   `gh release create vX.Y.Z syncmax-android-arm64.apk syncmax-windows-x64.zip --repo vaibhavshiroorkar/syncmax --title "Syncmax X.Y.Z" --notes-file notes.md --latest`.
    The notes hold the install facts (file name, size, SHA-256, package
    name, minimum Android version and ABI, the signing key, how to
    install), then the version's CHANGELOG entry and a link to the source
