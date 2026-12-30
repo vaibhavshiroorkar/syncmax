@@ -103,6 +103,27 @@ fn from_mtime(m: Mtime) -> SystemTime {
     }
 }
 
+/// Fails if another program holds the file open so that it cannot be
+/// removed. Found out before the hard link of a move is made: with such a
+/// file the link works and the unlink after it does not, and then the new
+/// link cannot be removed either.
+#[cfg(windows)]
+fn can_go(path: &Path) -> io::Result<()> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const DELETE: u32 = 0x0001_0000;
+    OpenOptions::new().access_mode(DELETE).open(path).map(drop)
+}
+
+#[cfg(not(windows))]
+fn can_go(_: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+/// How often a directory move is tried. Windows refuses it while any file
+/// inside is open, and a virus scanner or a preview holds one briefly.
+const MOVE_TRIES: u32 = 5;
+const MOVE_WAIT: Duration = Duration::from_millis(100);
+
 struct StdTemp(File);
 
 /// A placement on its way to a worker thread. Unlike `Placement`, which
@@ -187,6 +208,9 @@ impl Fs for StdFs {
 
     fn rename_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
         let (src, dst) = (self.abs(from)?, self.abs(to)?);
+        if !crate::is_owned(from) {
+            can_go(&src)?;
+        }
         if let Some(parent) = dst.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -299,6 +323,65 @@ impl Fs for StdFs {
         }
         Ok(())
     }
+
+    fn is_dir(&self, path: &str) -> io::Result<bool> {
+        match fs::metadata(self.abs(path)?) {
+            Ok(md) => Ok(md.is_dir()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn make_dir(&self, path: &str) -> io::Result<()> {
+        let dir = self.abs(path)?;
+        if let Some(parent) = dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::create_dir(dir)
+    }
+
+    fn remove_empty_dir(&self, path: &str) -> io::Result<bool> {
+        match fs::remove_dir(self.abs(path)?) {
+            Ok(()) => Ok(true),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound
+                        | io::ErrorKind::DirectoryNotEmpty
+                        | io::ErrorKind::NotADirectory
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn move_dir_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        let (src, dst) = (self.abs(from)?, self.abs(to)?);
+        if !self.is_dir(from)? {
+            return Err(io::Error::new(io::ErrorKind::NotFound, from.to_string()));
+        }
+        // No system call here refuses to replace, but none can lose a file
+        // either: a directory never takes the place of one with files in it.
+        match fs::symlink_metadata(&dst) {
+            Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, to.to_string())),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        for _ in 1..MOVE_TRIES {
+            match fs::rename(&src, &dst) {
+                Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+                    std::thread::sleep(MOVE_WAIT);
+                }
+                done => return done,
+            }
+        }
+        fs::rename(&src, &dst)
+    }
 }
 
 #[cfg(test)]
@@ -316,6 +399,49 @@ mod tests {
         let p = fs.abs(rel).unwrap();
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, data).unwrap();
+    }
+
+    /// Word and others open a file so that it can be read but not removed.
+    #[cfg(windows)]
+    fn hold(fs: &StdFs, rel: &str) -> File {
+        use std::os::windows::fs::OpenOptionsExt;
+        const SHARE_READ: u32 = 1;
+        let mut o = OpenOptions::new();
+        o.read(true).share_mode(SHARE_READ);
+        o.open(fs.abs(rel).unwrap()).unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_open_elsewhere_is_not_left_in_two_places() {
+        let (_d, fs) = setup();
+        write_user(&fs, "report.doc", b"open");
+        let held = hold(&fs, "report.doc");
+        assert!(fs.rename_noreplace("report.doc", "new.doc").is_err());
+        assert!(fs.stat("new.doc").unwrap().is_none(), "a copy was left");
+        drop(held);
+        fs.rename_noreplace("report.doc", "new.doc").unwrap();
+        assert!(fs.stat("report.doc").unwrap().is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_with_an_open_file_stays_whole_or_moves_later() {
+        let (_d, fs) = setup();
+        write_user(&fs, "trip/a.txt", b"a");
+        write_user(&fs, "trip/b.txt", b"b");
+        let held = hold(&fs, "trip/b.txt");
+        assert!(fs.move_dir_noreplace("trip", "goa").is_err());
+        assert!(!fs.is_dir("goa").unwrap());
+        assert!(fs.stat("trip/a.txt").unwrap().is_some());
+        // Let go of while the move waits.
+        let letting_go = std::thread::spawn(move || {
+            std::thread::sleep(MOVE_WAIT);
+            drop(held);
+        });
+        fs.move_dir_noreplace("trip", "goa").unwrap();
+        letting_go.join().unwrap();
+        assert!(fs.stat("goa/b.txt").unwrap().is_some());
     }
 
     #[test]

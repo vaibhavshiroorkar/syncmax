@@ -10,6 +10,7 @@ import '../host.dart';
 import '../rust/api/app.dart';
 import '../words.dart';
 import 'add_files_sheet.dart';
+import 'arrange.dart';
 import 'drop_area.dart';
 import 'files_parts.dart';
 import 'history_page.dart';
@@ -37,8 +38,8 @@ const shareLimit = 100;
 ///
 /// Add files copies picked files into the directory shown (D34), and so
 /// does dropping them on the page (D46). The menu deletes on every device,
-/// or removes from this one only (D47). Still not a file manager: no
-/// rename or move here (D24).
+/// or removes from this one only (D47), renames, and moves within the
+/// folder (D52). New folder makes one in the directory shown.
 ///
 /// Several items can be picked for these at once (D51): a long press on a
 /// phone, a click with Ctrl or Shift on a PC, or Select in a menu.
@@ -311,7 +312,7 @@ class _FilesPageState extends State<FilesPage> {
         messenger.showSnackBar(const SnackBar(content: Text(_receiveOnly)));
         return;
       }
-      final chosen = await showAddFiles(context);
+      final chosen = await showAddFiles(context, onNewFolder: _newFolder);
       if (chosen == null) return;
       from = chosen;
     }
@@ -327,6 +328,73 @@ class _FilesPageState extends State<FilesPage> {
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
     }
+  }
+
+  Future<void> _newFolder() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final made = await askNewFolder(
+      context,
+      widget.c,
+      widget.folder,
+      widget.dir,
+    );
+    if (made == null) return;
+    messenger.showSnackBar(SnackBar(content: Text(madeText(made))));
+    if (mounted) await _follow();
+  }
+
+  Future<void> _rename(FileInfo f) async {
+    final messenger = ScaffoldMessenger.of(context);
+    String? name;
+    final done = await askName(
+      context,
+      title: f.isDir ? 'Rename folder' : 'Rename file',
+      button: 'Rename',
+      name: f.name,
+      isDir: f.isDir,
+      save: (typed) async {
+        name = typed.trim();
+        await widget.c.app.renameItem(
+          folderId: widget.folder.id,
+          path: f.path,
+          name: typed,
+        );
+      },
+    );
+    if (!done) return;
+    if (name != f.name) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Renamed ${f.name} to $name.')),
+      );
+    }
+    if (!mounted) return;
+    if (_picking) _unpick();
+    await _follow();
+  }
+
+  Future<void> _move(List<FileInfo> files) async {
+    final to = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => MovePage(
+          c: widget.c,
+          folder: widget.folder,
+          files: files,
+          start: widget.dir,
+        ),
+      ),
+    );
+    // Also after a cancel: a folder may have been made there.
+    if (!mounted) return;
+    if (to == null) return _follow();
+    await _change(() async {
+      final r = await widget.c.app.moveItems(
+        folderId: widget.folder.id,
+        paths: [for (final f in files) f.path],
+        dir: to,
+      );
+      return movedText(files, r, to.isEmpty ? widget.folder.name : to);
+    });
   }
 
   Future<bool> _confirm(String title, String body, String button) async {
@@ -403,7 +471,7 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
-  /// Ctrl+A, Escape and Delete, unless a dialog, a menu or another page is
+  /// Ctrl+A, Escape, Delete and F2, unless a dialog, a menu or another page is
   /// on top, or the user is typing.
   bool _key(KeyEvent e) {
     if (e is! KeyDownEvent || !(ModalRoute.of(context)?.isCurrent ?? true)) {
@@ -419,6 +487,10 @@ class _FilesPageState extends State<FilesPage> {
       _unpick();
     } else if (_picking && e.logicalKey == LogicalKeyboardKey.delete) {
       _delete([..._picked.values]);
+    } else if (_picked.length == 1 &&
+        _picked.values.single.local &&
+        e.logicalKey == LogicalKeyboardKey.f2) {
+      _rename(_picked.values.single);
     } else {
       return false;
     }
@@ -486,6 +558,7 @@ class _FilesPageState extends State<FilesPage> {
         folderId: widget.folder.id,
         paths: [for (final f in files) f.path],
       );
+      if (files.every((f) => f.empty)) return 'Deleted $what.';
       return files.length == 1
           ? 'Deleted $what. It is in History.'
           : 'Deleted $what. They are in History.';
@@ -613,6 +686,10 @@ class _FilesPageState extends State<FilesPage> {
         );
       case _Act.download:
         _download([f]);
+      case _Act.rename:
+        _rename(f);
+      case _Act.move:
+        _move([f]);
       case _Act.remove:
         _remove([f]);
       case _Act.delete:
@@ -641,6 +718,16 @@ class _FilesPageState extends State<FilesPage> {
                     onPressed: _add,
                   )
                 else
+                  Tooltip(
+                    message: 'Make a folder in this one',
+                    child: TextButton.icon(
+                      key: const Key('files-new-folder'),
+                      icon: const LineIcon(LinePaths.folderPlus, size: 20),
+                      label: const Text('New folder'),
+                      onPressed: _newFolder,
+                    ),
+                  ),
+                if (!widget.c.host.isPhone)
                   Tooltip(
                     message: 'Copy files into this folder',
                     child: TextButton.icon(
@@ -778,7 +865,12 @@ class _FilesPageState extends State<FilesPage> {
       for (final f in files)
         if (f.removed) f,
     ];
-    final one = files.length == 1 && !files.single.isDir ? files.single : null;
+    final one = files.length == 1 ? files.single : null;
+    // An empty folder is on this device only.
+    final removable = [
+      for (final f in here)
+        if (!f.empty) f,
+    ];
     return [
       if (widget.c.host.isPhone)
         (
@@ -794,12 +886,19 @@ class _FilesPageState extends State<FilesPage> {
           label: 'Download to this device',
           run: (_) => _download(away),
         ),
-      if (here.isNotEmpty)
+      if (here.length == files.length)
+        (
+          id: 'move',
+          icon: LinePaths.folder,
+          label: 'Move',
+          run: (_) => _move(files),
+        ),
+      if (removable.isNotEmpty)
         (
           id: 'remove',
           icon: LinePaths.cloud,
           label: 'Remove from this device',
-          run: (_) => _remove(here),
+          run: (_) => _remove(removable),
         ),
       (
         id: 'delete',
@@ -807,7 +906,8 @@ class _FilesPageState extends State<FilesPage> {
         label: 'Delete everywhere',
         run: (_) => _delete(files),
       ),
-      if (one != null)
+      // One removed folder has nothing more.
+      if (one != null && (one.local || !one.isDir))
         (
           id: 'more',
           icon: LinePaths.more,
@@ -1009,7 +1109,8 @@ class _FilesPageState extends State<FilesPage> {
             : widget.dir.isEmpty
             ? 'Nothing here yet. Files show up once the folder is scanned '
                   'or synced.'
-            : 'This folder is empty.',
+            : 'This folder is empty. Your other devices get it with its first '
+                  'file.',
       );
     }
     return const SizedBox.shrink();
@@ -1024,6 +1125,8 @@ enum _Act {
   show,
   history,
   download,
+  rename,
+  move,
   remove,
   delete,
 }
@@ -1038,6 +1141,8 @@ String? _notice(FileInfo f, {required bool removing}) => removing
     ? (f.percent == null
           ? 'On its way'
           : '${f.percent}% of ${sizeText(f.size)}')
+    : f.empty
+    ? 'Empty'
     : incomingText(f) ?? (f.notSent ? 'Changed here, not sent' : null);
 
 class _FileRow extends StatelessWidget {
@@ -1104,6 +1209,11 @@ class _FileRow extends StatelessWidget {
                         if (removing || (f.isDir && f.removed))
                           Text(
                             _notice(f, removing: removing)!,
+                            style: text.bodySmall,
+                          ),
+                        if (f.empty)
+                          Text(
+                            'Empty, only on this device',
                             style: text.bodySmall,
                           ),
                         if (f.notSent)
@@ -1300,6 +1410,12 @@ List<PopupMenuEntry<_Act>> _menuItems(
       value: _Act.history,
       child: const Text('History'),
     ),
+  if (f.local)
+    PopupMenuItem(
+      key: Key('rename-${f.path}'),
+      value: _Act.rename,
+      child: const Text('Rename'),
+    ),
   if (!picked) ..._barItems(f),
 ];
 
@@ -1316,6 +1432,12 @@ List<PopupMenuEntry<_Act>> _barItems(FileInfo f) => [
       child: const Text('Download to this device'),
     ),
   if (f.local)
+    PopupMenuItem(
+      key: Key('move-${f.path}'),
+      value: _Act.move,
+      child: const Text('Move to...'),
+    ),
+  if (f.local && !f.empty)
     PopupMenuItem(
       key: Key('remove-${f.path}'),
       value: _Act.remove,

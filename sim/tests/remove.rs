@@ -3,6 +3,7 @@
 //! only while another device has it.
 
 use std::collections::BTreeMap;
+use std::slice::from_ref;
 
 use syncmax_engine::{Direction, IgnoreSettings, RemovalStatus};
 use syncmax_sim::check;
@@ -399,4 +400,61 @@ fn random_seeds_with_removals_hold_the_invariants() {
         }
     }
     assert!(back > 10, "only {back} files were removed and brought back");
+}
+
+/// Sync over the links that are up; [`settle`] brings all of them up.
+fn sync_linked(w: &mut World) {
+    for _ in 0..40 {
+        w.advance(1_000_000);
+        for d in 0..w.devices.len() {
+            w.scan(d);
+            w.poll(d);
+        }
+        for i in 0..w.devices.len() {
+            for j in 0..w.devices.len() {
+                while i != j && w.deliver(i, j) {}
+            }
+        }
+    }
+}
+
+/// The same conflict can come twice. If its copy was removed from this
+/// device in between, recording that copy again made a version that no
+/// device had the bytes of.
+#[test]
+fn a_conflict_that_comes_again_leaves_a_removed_copy_alone() {
+    let mut w = world(3);
+    // This device's edits are the newer ones, so they win.
+    w.devices[1].skew = 600 * SECOND;
+    w.advance(0);
+    w.write(2, "x", b"loses");
+    w.write(1, "x", b"wins");
+    w.set_link(0, 2, true);
+    sync_linked(&mut w);
+    w.set_link(0, 2, false);
+    w.set_link(0, 1, true);
+    sync_linked(&mut w);
+    let copy = files(&w, 1).into_keys().find(|p| p.contains("conflict"));
+    let copy = copy.expect("a conflict copy");
+    assert_eq!(files(&w, 0)[&copy], b"loses");
+    assert_eq!(w.start_removal(1, from_ref(&copy)), Some(true));
+    sync_linked(&mut w);
+    assert_eq!(w.away(1), from_ref(&copy));
+
+    // The device that lost writes the same bytes again, not knowing.
+    w.set_link(0, 1, false);
+    for bytes in [&b"between"[..], b"loses"] {
+        w.advance(SECOND);
+        w.write(2, "x", bytes);
+        w.scan(2);
+    }
+    w.set_link(1, 2, true);
+    sync_linked(&mut w);
+    settle(&mut w);
+    assert_eq!(w.away(1), from_ref(&copy));
+    for d in [0, 2] {
+        assert_eq!(files(&w, d)[&copy], b"loses");
+    }
+    let state = |d| w.engine(d).status().unwrap().state_hash;
+    assert_eq!((state(0), state(0)), (state(1), state(2)));
 }

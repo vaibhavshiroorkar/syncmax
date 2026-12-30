@@ -16,6 +16,7 @@ mod exchange;
 mod fetch;
 mod history;
 pub mod ignore;
+mod moves;
 mod remove;
 mod resolve;
 mod scan;
@@ -31,6 +32,7 @@ use syncmax_index::Index;
 use syncmax_types::{DeviceId, Entry, FolderId, Mtime};
 
 pub use ignore::{DEFAULT_PATTERNS, IgnoreSettings, Ignores};
+pub use moves::Moved;
 pub use remove::RemovalStatus;
 pub use resolve::{Conflict, Keep};
 pub use syncmax_index::{DEFAULT_KEEP_DAYS, Direction, HistorySettings, Presence};
@@ -158,6 +160,8 @@ pub struct Engine<F: Fs> {
     guard_waiting: Option<u64>,
     stopped: Option<String>,
     rescan: bool,
+    /// Directories without a file in them, noted by the last scan (D52).
+    empty_dirs: BTreeSet<String>,
     /// Files being removed from this device only (D47).
     removal: Option<remove::Removal>,
     /// Removals started, for their ids.
@@ -196,6 +200,7 @@ impl<F: Fs> Engine<F> {
             guard_waiting: None,
             stopped: None,
             rescan: false,
+            empty_dirs: BTreeSet::new(),
             removal: None,
             removals: 0,
             summary: Cell::new(None),

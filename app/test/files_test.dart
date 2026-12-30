@@ -357,7 +357,9 @@ void main() {
         });
       }
 
-      testWidgets('the choices go camera, gallery, files', (tester) async {
+      testWidgets('the choices go camera, gallery, files, new folder', (
+        tester,
+      ) async {
         await phone(tester);
         final names = tester
             .widgetList<ListTile>(
@@ -367,7 +369,7 @@ void main() {
               ),
             )
             .map((t) => (t.title! as Text).data);
-        expect(names, ['Camera', 'Gallery', 'Files']);
+        expect(names, ['Camera', 'Gallery', 'Files', 'New folder']);
       });
 
       testWidgets('closing the choices adds nothing', (tester) async {

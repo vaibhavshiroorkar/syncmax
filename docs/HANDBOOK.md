@@ -93,6 +93,12 @@ where from: Camera, Gallery or Files (D43).
 On a PC you can also drag files and folders from Explorer onto the Files
 page or a folder card (V, D46). They are copied; the originals stay.
 
+V, D52. New folder makes a folder in the one shown: a button on a PC, and in
+the Add sheet on a phone. Your other devices get it with its first file.
+Rename and "Move to..." are in the menu of a file or folder. Pick several
+items to move them together. A file that is not on this device must be
+downloaded first.
+
 V, D47. A file's or folder's menu on the Files page has two ways to get
 rid of it:
 

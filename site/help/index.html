@@ -39,6 +39,7 @@
           <li><a href="#when">When it syncs</a></li>
           <li><a href="#history">Get an earlier version back</a></li>
           <li><a href="#conflicts">When both sides change a file</a></li>
+          <li><a href="#arrange">Rename and move files</a></li>
           <li><a href="#delete">Delete files</a></li>
           <li><a href="#leave-out">Leave things out</a></li>
           <li><a href="#not-syncing">Why it is not syncing</a></li>
@@ -131,6 +132,18 @@
           <p>If one device changes a file and the other deletes it, the changed file stays.</p>
         </section>
 
+        <section aria-labelledby="arrange">
+          <h2 id="arrange">Rename and move files</h2>
+          <p>On the folder's card, choose <b>Files</b>. You need Syncmax 0.2.21 or later on the device where you do this.</p>
+          <ul>
+            <li><b>New folder</b> is at the top on a PC. On a phone, tap <b>+</b> first. Your other devices get the folder with its first file.</li>
+            <li><b>Rename</b> is in the menu of a file or folder. On a phone, if you pressed and held it, look under <b>More</b>.</li>
+            <li><b>Move to...</b> is in the same menu. Open the folder you want, then choose the button at the bottom. To move several, select them and choose <b>Move</b>.</li>
+          </ul>
+          <p>The change reaches your other devices without sending the files again. They keep a copy of the old file in <b>History</b>.</p>
+          <p>Renaming a folder with many files can make another device ask first: see <a href="#many">Many files at once</a>. To change only capital letters in a name, rename it twice.</p>
+        </section>
+
         <section aria-labelledby="delete">
           <h2 id="delete">Delete files</h2>
           <p>On the folder's card, choose <b>Files</b>, then open the menu of a file or folder. In the grid on a PC, right-click it. The menu has two ways to get rid of it.</p>
@@ -142,7 +155,7 @@
           <p>This frees the space here and keeps the file on your other devices. It stays in the list with a cloud. Tap it to download it again.</p>
           <p>Another device that has the file must be connected, with Syncmax 0.2.17 or later. Syncmax asks it first, and keeps the file here if no device has it. This device keeps no copy in History, so the other device may then hold the only one.</p>
           <p>The folder's <b>Settings</b> has a button with the same name. That one stops syncing the whole folder here: see <a href="#remove">Remove a device</a>.</p>
-          <h3>Many files at once</h3>
+          <h3 id="many">Many files at once</h3>
           <p>If a device would lose or replace over 1,000 files, or 50 or more that make up over a quarter of the folder, it stops and says <b>Waiting for approval</b>. Choose <b>Review changes</b> to see the files, then <b>Let them through</b> or <b>Not now</b>.</p>
         </section>
 

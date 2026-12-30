@@ -671,22 +671,22 @@ impl<F: Fs> Engine<F> {
         let existing = self.ix.get_file(&copy.path)?;
         let copy_row =
             if existing.is_some_and(|r| !r.entry.deleted && r.entry.list_hash == copy.list_hash) {
+                // The copy already exists. A new version of it here would be
+                // one that no device has, if it was removed from this one.
                 self.remove_temp(temp)?;
-                copy.clone()
+                None
             } else {
                 let at = self.free_copy_path(&copy.path)?;
                 self.fs.rename_noreplace(temp, &at)?;
                 self.fs.set_mtime(&at, copy.mtime)?;
-                self.copy_at(copy, at)?
+                Some(self.copy_at(copy, at)?)
             };
         let theirs = need.entry.list_hash;
         self.ix.tx(|ix| -> Result<()> {
-            ix.put_file(
-                &copy_row,
-                None,
-                Some(&delta_from(path, theirs, list, list)),
-                list,
-            )?;
+            if let Some(copy) = &copy_row {
+                let same = delta_from(path, theirs, list, list);
+                ix.put_file(copy, None, Some(&same), list)?;
+            }
             ix.put_file(
                 keep,
                 None,

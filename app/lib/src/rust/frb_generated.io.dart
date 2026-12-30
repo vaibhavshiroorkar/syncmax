@@ -179,6 +179,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<WaitReason> dco_decode_list_wait_reason(dynamic raw);
 
   @protected
+  MovedInfo dco_decode_moved_info(dynamic raw);
+
+  @protected
   NoticeInfo dco_decode_notice_info(dynamic raw);
 
   @protected
@@ -412,6 +415,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<WaitReason> sse_decode_list_wait_reason(SseDeserializer deserializer);
+
+  @protected
+  MovedInfo sse_decode_moved_info(SseDeserializer deserializer);
 
   @protected
   NoticeInfo sse_decode_notice_info(SseDeserializer deserializer);
@@ -699,6 +705,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<WaitReason> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_moved_info(MovedInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_notice_info(NoticeInfo self, SseSerializer serializer);

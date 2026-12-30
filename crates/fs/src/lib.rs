@@ -186,6 +186,18 @@ pub trait Fs {
     /// Remove empty directories from `path`'s parent upwards, stopping at the
     /// root or at the first directory that is not empty.
     fn prune_empty_dirs(&self, path: &str) -> io::Result<()>;
+
+    /// Whether a directory is at `path`.
+    fn is_dir(&self, path: &str) -> io::Result<bool>;
+    /// Make directory `path` and any missing parents. Fails with
+    /// `AlreadyExists` if anything is there.
+    fn make_dir(&self, path: &str) -> io::Result<()>;
+    /// Remove `path` if it is an empty directory; true if it was removed.
+    fn remove_empty_dir(&self, path: &str) -> io::Result<bool>;
+    /// Move a directory with everything in it, all or nothing. Fails with
+    /// `AlreadyExists` if anything is at `to`; never merges or replaces.
+    /// Creates missing parent directories of `to`.
+    fn move_dir_noreplace(&self, from: &str, to: &str) -> io::Result<()>;
 }
 
 /// True for paths the engine may remove: temp and history files.
@@ -261,5 +273,17 @@ impl<T: Fs + ?Sized> Fs for Box<T> {
     }
     fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
         (**self).prune_empty_dirs(path)
+    }
+    fn is_dir(&self, path: &str) -> io::Result<bool> {
+        (**self).is_dir(path)
+    }
+    fn make_dir(&self, path: &str) -> io::Result<()> {
+        (**self).make_dir(path)
+    }
+    fn remove_empty_dir(&self, path: &str) -> io::Result<bool> {
+        (**self).remove_empty_dir(path)
+    }
+    fn move_dir_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        (**self).move_dir_noreplace(from, to)
     }
 }

@@ -8,6 +8,7 @@ import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/host.dart';
 import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/updates.dart';
+import 'package:syncmax/src/words.dart';
 
 /// A fixed "now" for the sample data: 2026-12-19 10:30 local time.
 final now = DateTime(2026, 12, 19, 10, 30);
@@ -86,6 +87,7 @@ final sampleConflicts = [
 FileInfo fileItem(
   String path, {
   bool dir = false,
+  bool empty = false,
   int size = 12800,
   Duration changedAgo = const Duration(hours: 1),
   String? madeOn = 'Pixel 8',
@@ -98,6 +100,7 @@ FileInfo fileItem(
   name: path.substring(path.lastIndexOf('/') + 1),
   path: path,
   isDir: dir,
+  empty: empty,
   size: dir ? 0 : size,
   modifiedMs: dir ? 0 : ago(changedAgo),
   local: local,
@@ -108,6 +111,24 @@ FileInfo fileItem(
   madeHere: !dir && madeOn == null,
   incomingFrom: incomingFrom,
   incomingDeleted: incomingDeleted,
+);
+
+/// [f] under another path.
+FileInfo renamed(FileInfo f, String path) => FileInfo(
+  name: baseName(path),
+  path: path,
+  isDir: f.isDir,
+  empty: f.empty,
+  size: f.size,
+  modifiedMs: f.modifiedMs,
+  local: f.local,
+  removed: f.removed,
+  percent: f.percent,
+  madeOn: f.madeOn,
+  notSent: f.notSent,
+  madeHere: f.madeHere,
+  incomingFrom: f.incomingFrom,
+  incomingDeleted: f.incomingDeleted,
 );
 
 /// A picture of one pixel, as an OS thumbnail.
@@ -122,6 +143,7 @@ final sampleFiles = <String, List<FileInfo>>{
   '': [
     fileItem('Photos', dir: true),
     fileItem('Reports', dir: true),
+    fileItem('Summer 2027', dir: true, empty: true),
     fileItem('budget-notes.md', size: 2100, madeOn: null),
     fileItem(
       'notes.txt',
@@ -336,10 +358,10 @@ class FakeApp implements SyncmaxApp {
   /// If set, the second page of a list and later ones wait for it.
   Completer<void>? morePages;
 
-  /// What the calls that delete, remove or download refuse with.
+  /// What the calls that change files refuse with.
   String? removeRefusal;
 
-  /// Files that [removeHere] says stay, with why.
+  /// Files that [removeHere] and [moveItems] say stay, with why.
   List<RefusedFile> staying = const [];
 
   /// Holds [removeHere], as a wait for another device's answer would.
@@ -362,6 +384,70 @@ class FakeApp implements SyncmaxApp {
       _replace(p, (_) => null);
     }
     return paths.length;
+  }
+
+  void _put(String dir, FileInfo f) {
+    // Folders first, as Rust lists them.
+    final all = [...?files[dir], f];
+    files[dir] = [...all.where((x) => x.isDir), ...all.where((x) => !x.isDir)];
+  }
+
+  FileInfo _at(String path) =>
+      files.values.expand((x) => x).firstWhere((f) => f.path == path);
+
+  /// Move the item at [from], with what a folder holds, to [to].
+  void _moveTo(String from, String to) {
+    final f = _at(from);
+    _replace(from, (_) => null);
+    _put(dirName(to), renamed(f, to));
+    for (final key in files.keys.toList()) {
+      if (key != from && !key.startsWith('$from/')) continue;
+      files['$to${key.substring(from.length)}'] = [
+        for (final x in files.remove(key)!)
+          renamed(x, '$to${x.path.substring(from.length)}'),
+      ];
+    }
+  }
+
+  @override
+  Future<void> renameItem({
+    required String folderId,
+    required String path,
+    required String name,
+  }) async {
+    calls.add('rename $folderId $path to "$name"');
+    if (removeRefusal != null) throw removeRefusal!;
+    final dir = dirName(path);
+    _moveTo(path, dir.isEmpty ? name.trim() : '$dir/${name.trim()}');
+  }
+
+  @override
+  Future<MovedInfo> moveItems({
+    required String folderId,
+    required List<String> paths,
+    required String dir,
+  }) async {
+    calls.add('move $folderId ${paths.join('|')} to "$dir"');
+    if (removeRefusal != null) throw removeRefusal!;
+    final stay = {for (final r in staying) r.path};
+    final gone = paths.where((p) => !stay.contains(p)).toList();
+    for (final p in gone) {
+      _moveTo(p, dir.isEmpty ? baseName(p) : '$dir/${baseName(p)}');
+    }
+    return MovedInfo(items: gone.length, refused: staying);
+  }
+
+  @override
+  Future<String> makeDir({
+    required String folderId,
+    required String dir,
+    required String name,
+  }) async {
+    calls.add('make dir $folderId "$dir" "$name"');
+    if (removeRefusal != null) throw removeRefusal!;
+    final path = dir.isEmpty ? name.trim() : '$dir/${name.trim()}';
+    _put(dir, fileItem(path, dir: true, empty: true));
+    return path;
   }
 
   @override

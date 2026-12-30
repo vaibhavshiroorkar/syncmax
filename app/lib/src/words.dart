@@ -198,8 +198,29 @@ String itemsText(List<FileInfo> files) {
   ].join(' and ');
 }
 
+/// Said once a new folder is made: sync knows files only (D52).
+String madeText(String path) =>
+    'Made ${baseName(path)}. Your other devices get it with its first file.';
+
+/// How moving [files] to [where] went.
+String movedText(List<FileInfo> files, MovedInfo r, String where) {
+  final to = baseName(where);
+  if (r.refused.isEmpty) return 'Moved ${itemsText(files)} to $to.';
+  final first = r.refused.first;
+  final done = r.items == 0
+      ? 'Nothing was moved.'
+      : 'Moved ${countText(r.items, 'item')} to $to.';
+  final name = baseName(first.path);
+  return r.refused.length == 1
+      ? '$done $name stays: ${first.why}.'
+      : '$done ${r.refused.length} items stay, $name for one: ${first.why}.';
+}
+
 /// What the user is asked before [files] are deleted on every device (D47).
 String deleteText(FolderInfo folder, List<FileInfo> files) {
+  if (files.length == 1 && files.single.empty) {
+    return 'The folder is empty and only on this device.';
+  }
   final names = [for (final p in folder.peers) p.name];
   final from = names.isEmpty
       ? 'this device'

@@ -199,6 +199,17 @@ impl Index {
             .collect()
     }
 
+    /// Whether a version from another device waits to be applied at `path`,
+    /// or under it if it is a directory.
+    pub fn pending_at_or_under(&self, path: &str) -> Result<bool> {
+        self.conn()
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM needs WHERE held = 0
+                   AND (path = ?1 OR (path > ?1 || '/' AND path < ?1 || '0')))",
+            )?
+            .query_row([path], |r| r.get(0))
+    }
+
     pub fn need_chunks(&self, id: i64) -> Result<Vec<ChunkRef>> {
         self.get_chunks(ChunkTable::Need, id)
     }

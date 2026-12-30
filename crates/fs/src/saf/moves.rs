@@ -6,7 +6,7 @@ use std::io;
 use super::{STAGE_DIR, SafFs, SafOps, join, split, unique};
 use crate::TMP_DIR;
 
-fn exists_err(path: &str) -> io::Error {
+pub(super) fn exists_err(path: &str) -> io::Error {
     io::Error::new(io::ErrorKind::AlreadyExists, path.to_string())
 }
 
@@ -36,7 +36,7 @@ impl<O: SafOps> SafFs<O> {
     fn remove_empty_or_file(&self, path: &str) -> io::Result<()> {
         match self.ops.stat(path)? {
             Some(n) if n.dir => {
-                self.remove_empty_dir(path)?;
+                self.drop_empty_dir(path)?;
             }
             Some(_) => self.ops.delete(path)?,
             None => {}
@@ -166,7 +166,7 @@ impl<O: SafOps> SafFs<O> {
     /// provider's delete takes a folder's contents too, so the folder is
     /// moved aside first and checked again: a file that arrived in between
     /// goes back with its folder.
-    pub(super) fn remove_empty_dir(&self, dir: &str) -> io::Result<bool> {
+    pub(super) fn drop_empty_dir(&self, dir: &str) -> io::Result<bool> {
         match self.ops.list(dir) {
             Ok(kids) if kids.is_empty() => {}
             Ok(_) => return Ok(false),

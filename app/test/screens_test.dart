@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/approval_page.dart';
+import 'package:syncmax/src/ui/arrange.dart';
 import 'package:syncmax/src/ui/conflicts_page.dart';
 import 'package:syncmax/src/ui/diagnostics_page.dart';
 import 'package:syncmax/src/ui/files_page.dart';
@@ -144,6 +145,8 @@ const _withData = {
   'files-picked',
   'files-tiles-picked',
   'files-add',
+  'files-rename',
+  'move',
 };
 
 final screens = <String, Screen>{
@@ -165,6 +168,13 @@ final screens = <String, Screen>{
   'files': (c, phone) => FilesPage(c: c, folder: c.folders.first),
   // Where to add files from, on a phone (D41).
   'files-add': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  'files-rename': (c, phone) => FilesPage(c: c, folder: c.folders.first),
+  'move': (c, phone) => MovePage(
+    c: c,
+    folder: c.folders.first,
+    files: [fileItem('notes.txt'), fileItem('budget-notes.md')],
+    start: '',
+  ),
   // A file in the app (D40).
   'viewer-markdown': (c, phone) => _textPage(c, 'trip.md', _trip),
   'viewer-text': (c, phone) => _textPage(c, 'notes.txt', _notes),
@@ -359,6 +369,13 @@ void main() {
           if (tap != null) {
             await tester.tap(find.byKey(Key(tap)));
             await tester.pump(const Duration(milliseconds: 300));
+          }
+          if (entry.key == 'files-rename') {
+            for (final k in ['menu-notes.txt', 'rename-notes.txt']) {
+              await tester.pumpAndSettle();
+              await tester.tap(find.byKey(Key(k)));
+            }
+            await tester.pumpAndSettle();
           }
           if (entry.key.endsWith('-picked')) {
             await tester.pump(const Duration(milliseconds: 300));

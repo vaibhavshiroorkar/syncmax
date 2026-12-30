@@ -9,7 +9,7 @@
 //! every file written since its last fsync, like a power cut.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Cursor};
 use std::rc::Rc;
 
@@ -52,6 +52,8 @@ struct MemFile {
 #[derive(Debug, Default)]
 struct State {
     files: BTreeMap<String, MemFile>,
+    /// Directories made as such. One with files in it is implied by them.
+    dirs: BTreeSet<String>,
     unplugged: bool,
     clock: Mtime,
     ops: u64,
@@ -71,6 +73,10 @@ fn not_found(path: &str) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, path.to_string())
 }
 
+fn exists(path: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::AlreadyExists, path.to_string())
+}
+
 impl State {
     /// Every engine call passes here first: counts it and applies a crash.
     fn tick(&mut self) -> io::Result<()> {
@@ -87,6 +93,21 @@ impl State {
             return Err(not_found("folder root"));
         }
         Ok(())
+    }
+
+    fn is_dir(&self, path: &str) -> bool {
+        self.dirs.contains(path) || self.has_children(path)
+    }
+
+    fn has_children(&self, dir: &str) -> bool {
+        let inside = format!("{dir}/");
+        let first = self.files.range(inside.clone()..).next();
+        first.is_some_and(|(p, _)| p.starts_with(&inside))
+            || self
+                .dirs
+                .range(inside.clone()..)
+                .next()
+                .is_some_and(|d| d.starts_with(&inside))
     }
 
     /// Record a change to a protected user path.
@@ -204,6 +225,17 @@ impl MemFs {
         }
     }
 
+    pub fn user_make_dir(&self, path: &str) {
+        self.0.borrow_mut().dirs.insert(path.to_string());
+    }
+
+    /// Directories without a file or another directory in them.
+    pub fn empty_dirs(&self) -> Vec<String> {
+        let s = self.0.borrow();
+        let empty = |d: &&String| !s.has_children(d);
+        s.dirs.iter().filter(empty).cloned().collect()
+    }
+
     /// User files (outside `.syncmax/`): path -> bytes.
     pub fn user_files(&self) -> BTreeMap<String, Vec<u8>> {
         self.0
@@ -305,6 +337,33 @@ impl Fs for MemFs {
         Ok(())
     }
 
+    fn walk_except(
+        &self,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
+        let mut skipped: BTreeMap<String, bool> = BTreeMap::new();
+        // Whether `dir` or a directory it is in is left out, asking once
+        // about each, from the top.
+        let mut out = |dir: &str| {
+            let ends = dir.match_indices('/').map(|(i, _)| i).chain([dir.len()]);
+            ends.into_iter().any(|end| {
+                let d = &dir[..end];
+                *skipped.entry(d.to_string()).or_insert_with(|| skip(d))
+            })
+        };
+        let dirs = self.0.borrow().dirs.clone();
+        self.walk(&mut |m| {
+            if !m.path.rsplit_once('/').is_some_and(|(dir, _)| out(dir)) {
+                visit(m);
+            }
+        })?;
+        for d in dirs {
+            out(&d);
+        }
+        Ok(())
+    }
+
     fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {
         let mut s = self.0.borrow_mut();
         s.tick()?;
@@ -349,7 +408,7 @@ impl Fs for MemFs {
         let mut s = self.0.borrow_mut();
         s.tick()?;
         if s.files.contains_key(to) {
-            return Err(io::Error::new(io::ErrorKind::AlreadyExists, to.to_string()));
+            return Err(exists(to));
         }
         let f = s.files.remove(from).ok_or_else(|| not_found(from))?;
         s.audit(from);
@@ -394,9 +453,67 @@ impl Fs for MemFs {
         Ok(())
     }
 
-    fn prune_empty_dirs(&self, _path: &str) -> io::Result<()> {
-        // Directories are implicit here: nothing to remove.
-        self.0.borrow_mut().tick()
+    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        let mut rel = path;
+        while let Some((parent, _)) = rel.rsplit_once('/') {
+            if s.has_children(parent) {
+                break;
+            }
+            s.dirs.remove(parent);
+            rel = parent;
+        }
+        Ok(())
+    }
+
+    fn is_dir(&self, path: &str) -> io::Result<bool> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        Ok(s.is_dir(path))
+    }
+
+    fn make_dir(&self, path: &str) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        if s.is_dir(path) || s.files.contains_key(path) {
+            return Err(exists(path));
+        }
+        s.dirs.insert(path.to_string());
+        Ok(())
+    }
+
+    fn remove_empty_dir(&self, path: &str) -> io::Result<bool> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        Ok(!s.has_children(path) && s.dirs.remove(path))
+    }
+
+    fn move_dir_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        let mut s = self.0.borrow_mut();
+        s.tick()?;
+        if s.is_dir(to) || s.files.contains_key(to) {
+            return Err(exists(to));
+        }
+        if !s.is_dir(from) {
+            return Err(not_found(from));
+        }
+        // No audit: ignored files in a directory the user moves go along,
+        // as in any file manager.
+        let inside = format!("{from}/");
+        let moved = |p: &str| format!("{to}{}", &p[from.len()..]);
+        let files = std::mem::take(&mut s.files);
+        s.files = files
+            .into_iter()
+            .map(|(p, f)| (if p.starts_with(&inside) { moved(&p) } else { p }, f))
+            .collect();
+        let dirs = std::mem::take(&mut s.dirs);
+        let goes = |d: &String| d == from || d.starts_with(&inside);
+        s.dirs = dirs
+            .into_iter()
+            .map(|d| if goes(&d) { moved(&d) } else { d })
+            .collect();
+        Ok(())
     }
 }
 

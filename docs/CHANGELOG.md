@@ -8,6 +8,26 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.21 (2026-12-30)
+
+- New folder, Rename and Move on the Files page (D52). New folder is a
+  button on the PC, and in the phone's Add sheet. Rename and "Move to..."
+  are in the menu of a file or folder. Several picked items move together,
+  and F2 renames the one picked. The file's data is not sent again. V:
+  `sim/tests/moves.rs`, `crates/app/tests/moves.rs`,
+  `app/test/files_arrange_test.dart`.
+- A name that is taken, or that Windows or Android cannot store, is
+  refused with the reason, and nothing changes.
+- An empty folder shows on the Files page of the device it is on. The
+  others get it with its first file.
+- Deleting a folder also removes the empty folders in it.
+- Fixed: a file that another program holds open could end up in two places
+  when Syncmax moved it on Windows. It is now left alone, and the app says
+  so. V: a test that failed before the fix.
+- Fixed: if you had removed a conflict copy from a device, and the same
+  conflict came again, that device listed a file that nobody could send
+  it. V: a simulator test that failed before the fix.
+
 ## 0.2.20 (2026-12-30)
 
 - The Files page shows the path of a subfolder, such as `Syncmax > Photos

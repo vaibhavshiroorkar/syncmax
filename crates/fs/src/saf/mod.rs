@@ -87,14 +87,21 @@ impl<O: SafOps> SafFs<O> {
         &self.ops
     }
 
-    fn walk_dir(&self, dir: &str, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
+    fn walk_dir(
+        &self,
+        dir: &str,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
         for (name, node) in self.ops.list(dir)? {
             let path = join(dir, &name);
             if path == META_DIR {
                 continue;
             }
             if node.dir {
-                self.walk_dir(&path, visit)?;
+                if !skip(&path) {
+                    self.walk_dir(&path, skip, visit)?;
+                }
             } else {
                 visit(FileMeta {
                     path,
@@ -155,7 +162,15 @@ impl<O: SafOps> Fs for SafFs<O> {
     }
 
     fn walk(&self, visit: &mut dyn FnMut(FileMeta)) -> io::Result<()> {
-        self.walk_dir("", visit)
+        self.walk_dir("", &mut |_| false, visit)
+    }
+
+    fn walk_except(
+        &self,
+        skip: &mut dyn FnMut(&str) -> bool,
+        visit: &mut dyn FnMut(FileMeta),
+    ) -> io::Result<()> {
+        self.walk_dir("", skip, visit)
     }
 
     fn stat(&self, path: &str) -> io::Result<Option<FileMeta>> {
@@ -233,11 +248,39 @@ impl<O: SafOps> Fs for SafFs<O> {
         check_rel(path)?;
         let mut rel = path;
         while let Some((parent, _)) = rel.rsplit_once('/') {
-            if !self.remove_empty_dir(parent)? {
+            if !self.drop_empty_dir(parent)? {
                 break;
             }
             rel = parent;
         }
         Ok(())
+    }
+
+    fn is_dir(&self, path: &str) -> io::Result<bool> {
+        check_rel(path)?;
+        Ok(self.ops.stat(path)?.is_some_and(|n| n.dir))
+    }
+
+    fn make_dir(&self, path: &str) -> io::Result<()> {
+        check_rel(path)?;
+        if self.ops.stat(path)?.is_some() {
+            return Err(moves::exists_err(path));
+        }
+        let (parent, name) = split(path);
+        self.mkdirs(parent)?;
+        self.create_exact(parent, name, true).map(drop)
+    }
+
+    fn remove_empty_dir(&self, path: &str) -> io::Result<bool> {
+        check_rel(path)?;
+        self.drop_empty_dir(path)
+    }
+
+    fn move_dir_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
+        if !self.is_dir(from)? {
+            return Err(not_found(from));
+        }
+        check_rel(to)?;
+        self.move_noreplace(from, to)
     }
 }

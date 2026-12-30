@@ -9,6 +9,71 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-30 D52. New folder, rename and move
+
+These were a non-goal of 1.0 (D24, D34). The user said yes to them on
+2026-12-30, after picking several files and the path (D51).
+
+**The danger**: to the other devices a move is two changes, a new file and a
+delete. If only the delete arrives, the move is a loss there.
+
+**Decision** (V: `sim/tests/moves.rs`, `crates/app/tests/moves.rs`, and
+random seeds with `--move-ops`).
+
+- The engine first looks for everything that could stop the new file, and
+  refuses the whole request if it finds one. Nothing has moved by then. It
+  refuses when a file:
+  - is not on this device, changed since the last scan, or is ignored
+    here;
+  - has a newer version from another device waiting;
+  - would get a name that is ignored, taken, or that Windows cannot store.
+- A name counts as taken if it differs in capital letters only, also from
+  a file that is removed from this device or still on its way.
+- A Receive only folder refuses all three: its changes reach nobody.
+- A folder moves in one step on the disk, with its ignored files and empty
+  folders. The index follows: all new files first, then all deletes, as a
+  scan does it. The others then build the new files from the old ones, so
+  no file data is sent.
+- A crash in between leaves what a move in Explorer leaves. The next scan
+  records it.
+- If the disk refuses one item of several, that one stays and the app says
+  why. The rest move.
+- Sync still knows files only. A new folder is made on this device, and the
+  others get it with its first file. The last scan notes the empty ones,
+  so the Files page can list them.
+- The mass-change guard (rule 5) is unchanged. A rename of a folder with 50
+  or more files that is over a quarter of the synced folder makes the
+  other devices ask first.
+
+**Found by the random seeds** (2026-12-30): a conflict that came twice, with
+its copy removed from this device in between, made a version of that copy
+that no device had. That bug was older than this change. V: the test
+`a_conflict_that_comes_again_leaves_a_removed_copy_alone` failed before the
+fix.
+
+**Checked** (V, 2026-12-30): 2,700 seeds with moves and 500 without them, no
+failure. Eight of the engine's checks were each switched off once, and a
+simulator test failed each time.
+
+**By hand** (V, 2026-12-30, the emulator): a folder made, a file and a
+folder renamed, a taken name refused, and a folder with two photos moved
+into another, with the same bytes after. The app's file system self-test
+passed all 16 checks there. Not tried: a real phone (U).
+
+**Rejected**:
+
+- A "moved" message in the protocol. It would save nothing, as no file data
+  is sent now, and older versions would not know it.
+- Syncing empty folders. The index would need a second kind of entry, for a
+  case that ends with the first file.
+- A rename that changes capital letters only. On most disks both names are
+  one file, so other devices could not tell the new file from the deleted
+  one. Rename twice instead.
+
+**Would change if**: people ask for empty folders on every device.
+
+---
+
 ## 2026-12-30 D51. Pick several files, and a path to go up
 
 The user asked for easier navigation, "like cloud drives have", and chose

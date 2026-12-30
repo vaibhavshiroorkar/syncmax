@@ -22,6 +22,8 @@ pub struct FileItem {
     /// Folder-relative, with `/`.
     pub path: String,
     pub is_dir: bool,
+    /// A directory without a file in it: only this device has it (D52).
+    pub empty: bool,
     /// Zero for a directory.
     pub size: u64,
     /// When it was last changed, nanoseconds since 1970; 0 for a directory.
@@ -217,15 +219,20 @@ fn page(
     let after = match cursor {
         Cursor::Dirs(after) if words.is_empty() => {
             let mut dirs = ix.list_dirs(dir, None, usize::MAX)?;
+            let mut known: HashSet<String> = dirs.iter().cloned().collect();
             if takes {
-                let here: HashSet<String> = dirs.iter().cloned().collect();
                 let new = ix.arriving_dirs(dir)?;
-                dirs.extend(new.into_iter().filter(|d| !here.contains(d)));
+                dirs.extend(new.into_iter().filter(|d| known.insert(d.clone())));
             }
+            // Noted by the last scan: one may have got its first file since.
+            let empty = e.empty_dirs(dir)?.into_iter();
+            let empty: HashSet<String> = empty.filter(|d| !known.contains(d)).collect();
+            dirs.extend(empty.iter().cloned());
             let (names, more) = cut(dirs, |n| dir_key(n), after.map(|a| dir_key(&a)), limit);
             let next = more.then(|| format!("d:{}", names[names.len() - 1]));
             for name in names {
                 let mut item = dir_item(dir, name);
+                item.empty = empty.contains(&item.name);
                 item.removed = ix.any_absent(&item.path)?;
                 items.push(item);
             }
@@ -299,7 +306,7 @@ fn cut<T>(all: Vec<T>, key: impl Fn(&T) -> Key, after: Option<Key>, n: usize) ->
     (keyed.into_iter().map(|(_, t)| t).collect(), more)
 }
 
-fn base(path: &str) -> &str {
+pub(crate) fn base(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
@@ -312,6 +319,7 @@ fn dir_item(dir: &str, name: String) -> FileItem {
         },
         name,
         is_dir: true,
+        empty: false,
         size: 0,
         mtime: 0,
         local: true,
@@ -357,6 +365,7 @@ fn file_item(e: &Engine<FolderFs>, row: FileRow) -> syncmax_daemon::engine::Resu
         incoming_from: from.map(|n| e.device_name(&n.peer)),
         incoming_deleted: need.is_some_and(|n| n.entry.deleted),
         is_dir: false,
+        empty: false,
         path: en.path,
     })
 }
@@ -377,6 +386,7 @@ fn arriving_item(e: &Engine<FolderFs>, need: NeedRow) -> FileItem {
         incoming_from: Some(e.device_name(&need.peer)),
         incoming_deleted: false,
         is_dir: false,
+        empty: false,
         path: en.path,
     }
 }

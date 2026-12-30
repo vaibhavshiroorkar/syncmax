@@ -1,5 +1,5 @@
 // Where files to add come from on a phone (D41, D43): the camera,
-// the gallery or the file picker. A PC opens its one file dialog at once instead.
+// the gallery or the file picker, or a new folder (D52). A PC opens its one file dialog at once instead.
 
 import 'package:material_ui/material_ui.dart';
 
@@ -7,17 +7,22 @@ import '../host.dart';
 import 'line_icon.dart';
 import 'theme.dart';
 
-/// Ask where to pick from; null if the user closed the sheet.
-Future<PickFrom?> showAddFiles(BuildContext context) =>
-    showModalBottomSheet<PickFrom>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => const AddFilesSheet(),
-    );
+/// Ask where to pick from; null if the user closed the sheet or chose
+/// [onNewFolder].
+Future<PickFrom?> showAddFiles(
+  BuildContext context, {
+  required VoidCallback onNewFolder,
+}) => showModalBottomSheet<PickFrom>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => AddFilesSheet(onNewFolder: onNewFolder),
+);
 
 class AddFilesSheet extends StatelessWidget {
-  const AddFilesSheet({super.key});
+  const AddFilesSheet({super.key, required this.onNewFolder});
+
+  final VoidCallback onNewFolder;
 
   static const _choices = [
     (PickFrom.camera, LinePaths.camera, 'Camera', 'Take a photo'),
@@ -49,6 +54,17 @@ class AddFilesSheet extends StatelessWidget {
               subtitle: Text(hint),
               onTap: () => Navigator.pop(context, from),
             ),
+          ListTile(
+            key: const Key('add-new-folder'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: Space.xl),
+            leading: const LineIcon(LinePaths.folderPlus, size: 24),
+            title: const Text('New folder'),
+            subtitle: const Text('Make a folder in this one'),
+            onTap: () {
+              Navigator.pop(context);
+              onNewFolder();
+            },
+          ),
         ],
       ),
     ),

@@ -50,6 +50,9 @@ pub struct Params {
     /// Delete files from the app, remove them from one device only and
     /// bring them back (D47).
     pub remove_ops: bool,
+    /// Rename and move files and directories from the app, and make new
+    /// directories (D52).
+    pub move_ops: bool,
 }
 
 impl Default for Params {
@@ -67,6 +70,7 @@ impl Default for Params {
             direction_ops: false,
             ignore_ops: false,
             remove_ops: false,
+            move_ops: false,
         }
     }
 }
@@ -295,6 +299,58 @@ fn remove_op(w: &mut World) {
     }
 }
 
+/// Names a random move gives, among them ones in use and ones that differ
+/// in case only.
+const MOVE_TO: [&str; 10] = [
+    "a.txt",
+    "dir",
+    "Dir",
+    "dir/sub",
+    "new",
+    "new/dir",
+    "dir/new",
+    "sub",
+    "z.txt",
+    "new/z.txt",
+];
+
+/// Move one or two files or directories, or make a directory.
+fn move_op(w: &mut World) {
+    let d = w.rng.random_range(0..w.devices.len());
+    let to = MOVE_TO[w.rng.random_range(0..MOVE_TO.len())];
+    if w.rng.random_bool(0.2) {
+        w.make_dir(d, to);
+        return;
+    }
+    let mut from: Vec<String> = Vec::new();
+    w.engine(d)
+        .index()
+        .for_each_file(|r| {
+            if !r.entry.deleted {
+                let p = r.entry.path;
+                from.extend(p.match_indices('/').map(|(i, _)| p[..i].to_string()));
+                from.push(p);
+            }
+        })
+        .expect("read the index");
+    from.sort();
+    from.dedup();
+    if from.is_empty() {
+        return;
+    }
+    let mut pick = || from[w.rng.random_range(0..from.len())].clone();
+    let (one, two) = (pick(), pick());
+    let mut items = vec![(one, to.to_string())];
+    if two != items[0].0 && w.rng.random_bool(0.3) {
+        items.push((two, MOVE_TO[w.rng.random_range(0..MOVE_TO.len())].into()));
+    }
+    // Mostly after a scan: a change it did not see yet is refused.
+    if w.rng.random_bool(0.7) {
+        w.scan(d);
+    }
+    w.move_items(d, &items);
+}
+
 fn ignore_nothing() -> syncmax_engine::IgnoreSettings {
     syncmax_engine::IgnoreSettings {
         patterns: Vec::new(),
@@ -458,7 +514,9 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
-        if (p.app_ops || p.direction_ops || p.ignore_ops || p.remove_ops) && step == p.steps / 2 {
+        if (p.app_ops || p.direction_ops || p.ignore_ops || p.remove_ops || p.move_ops)
+            && step == p.steps / 2
+        {
             // Links are down most of the random phase, so little history
             // or conflict exists to act on. Sync once halfway; the second
             // half then restores and resolves among ongoing edits.
@@ -470,6 +528,8 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
             ignore_op(&mut w);
         } else if p.remove_ops && w.rng.random_bool(0.08) {
             remove_op(&mut w);
+        } else if p.move_ops && w.rng.random_bool(0.08) {
+            move_op(&mut w);
         } else if p.cloud == CloudMode::Off {
             random_step(&mut w, &c, p);
         } else {

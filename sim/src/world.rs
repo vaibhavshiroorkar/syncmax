@@ -259,6 +259,7 @@ impl World {
         d: usize,
         f: impl FnOnce(&mut Engine<MemFs>, Mtime) -> syncmax_engine::Result<ScanReport>,
     ) -> Option<bool> {
+        let before = self.engine(d).index().local_seq().unwrap();
         let r = self.call(d, |e, now| match f(e, now) {
             Ok(r) => Ok(Some(r)),
             Err(syncmax_engine::Error::Refused(_)) => Ok(None),
@@ -276,7 +277,14 @@ impl World {
                 self.stats.app_refused += 1;
                 Some(false)
             }
-            Call::Crashed => None,
+            Call::Crashed => {
+                // What it recorded before the crash is the user's change too.
+                let rows = self.engine(d).index().files_since(before, usize::MAX >> 1);
+                for r in rows.unwrap().into_iter().filter(|r| !r.private) {
+                    self.obs.scanned.insert(row_of(&r.entry));
+                }
+                None
+            }
         }
     }
 
@@ -284,6 +292,24 @@ impl World {
     /// peer answers. Returns as [`World::app_call`] does.
     pub fn start_removal(&mut self, d: usize, paths: &[String]) -> Option<bool> {
         self.app_call(d, |e, _| e.start_removal(paths).map(|_| Default::default()))
+    }
+
+    /// Rename or move items from the app (D52). Returns as
+    /// [`World::app_call`] does.
+    pub fn move_items(&mut self, d: usize, items: &[(String, String)]) -> Option<bool> {
+        let held = |w: &Self| {
+            let mut all: Vec<_> = w.devices[d].fs.user_files().into_values().collect();
+            all.sort();
+            all
+        };
+        let before = held(self);
+        let r = self.app_call(d, |e, now| e.move_items(items, now).map(|m| m.report));
+        assert!(before == held(self), "a move changed content: {items:?}");
+        r
+    }
+
+    pub fn make_dir(&mut self, d: usize, path: &str) -> Option<bool> {
+        self.app_call(d, |e, _| e.make_dir(path).map(|()| Default::default()))
     }
 
     pub fn bring_back(&mut self, d: usize, paths: &[String]) -> Option<bool> {

@@ -354,6 +354,8 @@ pub struct FileInfo {
     /// Folder-relative, with `/`.
     pub path: String,
     pub is_dir: bool,
+    /// A directory without a file in it: only this device has it (D52).
+    pub empty: bool,
     /// Zero for a directory.
     pub size: i64,
     /// When it was last changed, milliseconds since 1970; 0 for a directory.
@@ -381,6 +383,13 @@ pub struct FileInfo {
 pub struct RemovedInfo {
     pub files: u32,
     /// Files that stayed here, each with why.
+    pub refused: Vec<RefusedFile>,
+}
+
+/// What moving items did (D52).
+pub struct MovedInfo {
+    pub items: u32,
+    /// Items that stayed where they were, each with why.
     pub refused: Vec<RefusedFile>,
 }
 
@@ -750,12 +759,34 @@ impl SyncmaxApp {
         let r = self.0.remove_here(&folder_id, &paths)?;
         Ok(RemovedInfo {
             files: r.files as u32,
-            refused: r
-                .refused
-                .into_iter()
-                .map(|(path, why)| RefusedFile { path, why })
-                .collect(),
+            refused: refused(r.refused),
         })
+    }
+
+    /// Give a file or directory another name in the same directory (D52).
+    pub fn rename_item(&self, folder_id: String, path: String, name: String) -> Result<()> {
+        Ok(self.0.rename_item(&folder_id, &path, &name)?)
+    }
+
+    /// Move files and directories into `dir` ("" for the top) of the same
+    /// folder (D52).
+    pub fn move_items(
+        &self,
+        folder_id: String,
+        paths: Vec<String>,
+        dir: String,
+    ) -> Result<MovedInfo> {
+        let m = self.0.move_items(&folder_id, &paths, &dir)?;
+        Ok(MovedInfo {
+            items: m.items as u32,
+            refused: refused(m.refused),
+        })
+    }
+
+    /// Make a directory in `dir` ("" for the top); returns its path (D52).
+    /// It is on this device only until it holds a file.
+    pub fn make_dir(&self, folder_id: String, dir: String, name: String) -> Result<String> {
+        Ok(self.0.make_dir(&folder_id, &dir, &name)?)
     }
 
     /// Fetch files removed from this device again (D47). Returns how many
@@ -990,11 +1021,19 @@ fn pair_result(o: syncmax_app::Outcome) -> PairResult {
     }
 }
 
+fn refused(files: Vec<(String, String)>) -> Vec<RefusedFile> {
+    files
+        .into_iter()
+        .map(|(path, why)| RefusedFile { path, why })
+        .collect()
+}
+
 fn file_info(f: syncmax_app::FileItem) -> FileInfo {
     FileInfo {
         name: f.name,
         path: f.path,
         is_dir: f.is_dir,
+        empty: f.empty,
         size: f.size as i64,
         modified_ms: f.mtime / 1_000_000,
         local: f.local,

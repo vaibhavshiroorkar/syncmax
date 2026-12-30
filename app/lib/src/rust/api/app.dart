@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `added`, `device`, `file_info`, `folder`, `open_picked`, `opener`, `pair_result`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
+// These functions are ignored because they are not marked as `pub`: `added`, `device`, `file_info`, `folder`, `open_picked`, `opener`, `pair_result`, `refused`, `rules_from`, `rules_info`, `settings_from`, `settings_info`, `side`, `sync_result`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `from`, `from`
 
 /// The port a desktop listens on (fixed, so paired phones find it again).
@@ -163,6 +163,22 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required int limit,
   });
 
+  /// Make a directory in `dir` ("" for the top); returns its path (D52).
+  /// It is on this device only until it holds a file.
+  Future<String> makeDir({
+    required String folderId,
+    required String dir,
+    required String name,
+  });
+
+  /// Move files and directories into `dir` ("" for the top) of the same
+  /// folder (D52).
+  Future<MovedInfo> moveItems({
+    required String folderId,
+    required List<String> paths,
+    required String dir,
+  });
+
   /// The news since the last call, of the kinds Settings has on (G5).
   Future<List<NoticeInfo>> newNotices();
 
@@ -217,6 +233,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<DeviceInfo> renameDevice({required String name});
 
   Future<void> renameFolder({required String folderId, required String name});
+
+  /// Give a file or directory another name in the same directory (D52).
+  Future<void> renameItem({
+    required String folderId,
+    required String path,
+    required String name,
+  });
 
   Future<void> resolve({
     required String folderId,
@@ -505,6 +528,9 @@ class FileInfo {
   final String path;
   final bool isDir;
 
+  /// A directory without a file in it: only this device has it (D52).
+  final bool empty;
+
   /// Zero for a directory.
   final PlatformInt64 size;
 
@@ -538,6 +564,7 @@ class FileInfo {
     required this.name,
     required this.path,
     required this.isDir,
+    required this.empty,
     required this.size,
     required this.modifiedMs,
     required this.local,
@@ -555,6 +582,7 @@ class FileInfo {
       name.hashCode ^
       path.hashCode ^
       isDir.hashCode ^
+      empty.hashCode ^
       size.hashCode ^
       modifiedMs.hashCode ^
       local.hashCode ^
@@ -574,6 +602,7 @@ class FileInfo {
           name == other.name &&
           path == other.path &&
           isDir == other.isDir &&
+          empty == other.empty &&
           size == other.size &&
           modifiedMs == other.modifiedMs &&
           local == other.local &&
@@ -874,6 +903,27 @@ enum KeepSide {
 
   /// Both; the copy gets a plain name next to the original.
   both,
+}
+
+/// What moving items did (D52).
+class MovedInfo {
+  final int items;
+
+  /// Items that stayed where they were, each with why.
+  final List<RefusedFile> refused;
+
+  const MovedInfo({required this.items, required this.refused});
+
+  @override
+  int get hashCode => items.hashCode ^ refused.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is MovedInfo &&
+          runtimeType == other.runtimeType &&
+          items == other.items &&
+          refused == other.refused;
 }
 
 /// News for a notification (G5). A later one with the same tag replaces it.

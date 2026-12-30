@@ -1,6 +1,6 @@
 //! Scanning: compare the disk with the index and record local changes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 
 use syncmax_chunker::{chunk_stream, list_hash, splice_between};
@@ -12,10 +12,22 @@ use crate::{Engine, Result, ScanReport};
 
 /// Files recorded per index transaction, so a huge first scan does not hold
 /// every chunk list in memory at once.
-const BATCH: usize = 256;
+pub(crate) const BATCH: usize = 256;
 
 pub(crate) fn empty_list_hash() -> [u8; 32] {
     list_hash(std::iter::empty())
+}
+
+/// Add every directory `path` is in to `full`.
+fn mark_parents(path: &str, full: &mut HashSet<String>) {
+    let mut rel = path;
+    while let Some((parent, _)) = rel.rsplit_once('/') {
+        if full.contains(parent) {
+            return;
+        }
+        full.insert(parent.to_string());
+        rel = parent;
+    }
 }
 
 /// How a peer can build a new local version's chunk list: a splice against
@@ -63,16 +75,22 @@ impl<F: Fs> Engine<F> {
         self.rescan = false;
         let mut disk: BTreeMap<String, FileMeta> = BTreeMap::new();
         let ig = &self.ignores;
-        let (mut dirs, mut files) = (0, 0);
+        let mut files = 0;
+        let mut dirs: Vec<String> = Vec::new();
+        let mut skipped: Vec<String> = Vec::new();
+        // Directories with a file somewhere in them, ignored or not.
+        let mut full: HashSet<String> = HashSet::new();
         // Ignored paths are not read at all, and a skipped directory
         // counts once, however much it holds (D28).
         self.fs.walk_except(
             &mut |dir| {
                 let skip = ig.dir_ignored(dir);
-                dirs += u64::from(skip);
+                let list = if skip { &mut skipped } else { &mut dirs };
+                list.push(dir.to_string());
                 skip
             },
             &mut |m| {
+                mark_parents(&m.path, &mut full);
                 if ig.is_ignored(&m.path) {
                     files += 1;
                 } else {
@@ -80,7 +98,12 @@ impl<F: Fs> Engine<F> {
                 }
             },
         )?;
-        self.ignored = dirs + files;
+        self.ignored = skipped.len() as u64 + files;
+        for dir in &skipped {
+            mark_parents(dir, &mut full);
+        }
+        dirs.retain(|d| !full.contains(d));
+        self.empty_dirs = dirs.into_iter().collect();
         let mut changed: Vec<(FileMeta, Option<FileRow>)> = Vec::new();
         let mut gone: Vec<FileRow> = Vec::new();
         let ig = &self.ignores;
@@ -186,15 +209,22 @@ impl<F: Fs> Engine<F> {
     /// so the index has another one until the next scan. The bytes do, and
     /// the date found is kept.
     pub(crate) fn same_on_disk(&self, row: &FileRow) -> Result<bool> {
-        let path = &row.entry.path;
-        if self.disk_matches(path, Some(row))? {
-            return Ok(true);
+        if !row.here() {
+            // Nothing there is what the index says.
+            return Ok(self.fs.stat(&row.entry.path)?.is_none());
         }
-        let Some(meta) = self.fs.stat(path)? else {
-            return Ok(false);
+        Ok(self.unchanged_on_disk(row)?.is_some())
+    }
+
+    /// [`Engine::same_on_disk`] for a file that is here: what is there, or
+    /// None if it is another file or none.
+    pub(crate) fn unchanged_on_disk(&self, row: &FileRow) -> Result<Option<FileMeta>> {
+        let path = &row.entry.path;
+        let Some(meta) = self.fs.stat(path)?.filter(|m| m.size == row.entry.size) else {
+            return Ok(None);
         };
-        if !row.here() || meta.size != row.entry.size {
-            return Ok(false);
+        if meta.mtime == row.entry.mtime {
+            return Ok(Some(meta));
         }
         let list = self.chunk_file(path)?;
         // Written to while it was read: the scan will sort it out.
@@ -204,7 +234,7 @@ impl<F: Fs> Engine<F> {
         if same {
             self.ix.set_file_mtime(path, meta.mtime)?;
         }
-        Ok(same)
+        Ok(same.then_some(meta))
     }
 
     fn chunk_file(&self, path: &str) -> io::Result<Vec<ChunkRef>> {

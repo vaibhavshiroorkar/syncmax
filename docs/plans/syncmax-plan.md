@@ -68,9 +68,9 @@ reviewer can check:
 - Calls and SMS from the PC (Phone Link territory, and iOS forbids most of it).
 - Teams, admin consoles and permissions beyond "read-only share".
 - A web app for browsing files (share links are the exception).
-- A full file manager in the app (rename, move, delete). Adding files is in (D34). The app
-  lists a folder's files and hands them to Explorer or the Files app
-  (D24).
+- A full file manager in the app. It adds (D34), deletes (D47), renames and
+  moves files (D52) inside a synced folder. Copies, zips and files outside
+  its folders stay with Explorer or the Files app (D24).
 - Speaking AirDrop or Quick Share protocols; we hand off to the OS share sheet.
 
 ## Releases and features

@@ -27,6 +27,8 @@ pub const CHECKS: &[(&str, Check)] = &[
     ("missing files", missing),
     ("non-ASCII names", unicode),
     ("several temps placed in one call", place_many),
+    ("empty folders are made, seen and removed", empty_dirs),
+    ("a folder moves whole and never replaces", move_dir),
 ];
 
 /// Run every check on `fs`, which must be an empty folder. Returns the
@@ -322,4 +324,94 @@ fn place_many(fs: &dyn Fs) -> Result<(), String> {
         fs.stat("placed/bad.txt").map_err(io("stat"))?.is_none(),
         "bytes that failed the check were placed",
     )
+}
+
+/// The directories a walk meets.
+fn walk_dirs(fs: &dyn Fs) -> Result<Vec<String>, String> {
+    let mut dirs = Vec::new();
+    fs.walk_except(
+        &mut |d| {
+            dirs.push(d.to_string());
+            false
+        },
+        &mut |_| {},
+    )
+    .map_err(io("walk"))?;
+    Ok(dirs)
+}
+
+fn already_exists(r: io::Result<()>, what: &str) -> Result<(), String> {
+    match r {
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        other => Err(format!("{what}: expected AlreadyExists, got {other:?}")),
+    }
+}
+
+fn empty_dirs(fs: &dyn Fs) -> Result<(), String> {
+    fs.make_dir("new/inner").map_err(io("make"))?;
+    ensure(fs.is_dir("new/inner").map_err(io("is_dir"))?, "not made")?;
+    ensure(
+        !fs.is_dir("keep.txt").map_err(io("is_dir"))?,
+        "a file counts as a folder",
+    )?;
+    ensure(
+        !fs.is_dir("nope").map_err(io("is_dir"))?,
+        "a missing folder is there",
+    )?;
+    let seen = walk_dirs(fs)?;
+    ensure(
+        seen.iter().any(|d| d == "new/inner"),
+        &format!("the walk met {seen:?}"),
+    )?;
+    already_exists(fs.make_dir("new/inner"), "make over a folder")?;
+    already_exists(fs.make_dir("keep.txt"), "make over a file")?;
+    put(fs, "new/file", b"1")?;
+    let gone = |d: &str| fs.remove_empty_dir(d).map_err(io("remove"));
+    ensure(gone("new/inner")?, "an empty folder stayed")?;
+    ensure(!gone("new/inner")?, "a missing folder was removed")?;
+    ensure(!gone("new")?, "a folder with a file in it was removed")?;
+    ensure(read(fs, "new/file")? == b"1", "the file in it is gone")
+}
+
+fn move_dir(fs: &dyn Fs) -> Result<(), String> {
+    put(fs, "trip/a.txt", b"a")?;
+    put(fs, "trip/sub/b.txt", b"b")?;
+    fs.make_dir("trip/none").map_err(io("make"))?;
+    put(fs, "other/keep", b"mine")?;
+    already_exists(fs.move_dir_noreplace("trip", "other"), "onto a folder")?;
+    already_exists(fs.move_dir_noreplace("trip", "keep.txt"), "onto a file")?;
+    let whole = |at: &str| -> Result<(), String> {
+        ensure(read(fs, &format!("{at}/a.txt"))? == b"a", "a.txt differs")?;
+        ensure(
+            read(fs, &format!("{at}/sub/b.txt"))? == b"b",
+            "b.txt differs",
+        )?;
+        let none = format!("{at}/none");
+        ensure(fs.is_dir(&none).map_err(io("is_dir"))?, "empty folder lost")
+    };
+    whole("trip")?;
+    ensure(read(fs, "other/keep")? == b"mine", "the target changed")?;
+    // A new name, another folder, and both at once.
+    for (from, to) in [
+        ("trip", "trip 2"),
+        ("trip 2", "far/away/trip 2"),
+        ("far/away/trip 2", "other/Goa"),
+    ] {
+        let before = fs.stat(&format!("{from}/a.txt")).map_err(io("stat"))?;
+        fs.move_dir_noreplace(from, to).map_err(io(to))?;
+        whole(to)?;
+        ensure(
+            !fs.is_dir(from).map_err(io("is_dir"))?,
+            "the old one stayed",
+        )?;
+        let after = fs.stat(&format!("{to}/a.txt")).map_err(io("stat"))?;
+        ensure(
+            before.map(|m| m.mtime) == after.map(|m| m.mtime),
+            "a file in it got another date",
+        )?;
+    }
+    match fs.move_dir_noreplace("nope", "nope 2") {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => Err(format!("moved a missing folder: {other:?}")),
+    }
 }

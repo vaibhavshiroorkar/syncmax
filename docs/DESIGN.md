@@ -244,6 +244,12 @@ sibling file):
   takes the place of a row's menu button and fills with a check. A picked
   row or picture gets the `accentSoft` tint, and a tile's picture shrinks
   to 88%.
+- A name is asked for in a dialog with one field (D52). A rename selects
+  the name without its extension. A refusal shows under the field in the
+  danger color, and the dialog stays open.
+- Move opens a page with folders only: `folder` icon, name, chevron. One
+  button along the bottom names the folder it moves to, and is off where
+  the items already are.
 - The path above a subfolder's list is `labelLarge`, soft but for the last
   part, with 16 px chevrons between.
 - A file shown in the app (D40) keeps the page color and the app bar with

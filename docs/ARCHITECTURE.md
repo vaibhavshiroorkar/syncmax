@@ -226,6 +226,17 @@ apart are left to the devices that have them. A delete elsewhere ends the
 mark. The cloud peer is never asked, so a device that syncs with a cloud
 only cannot remove files this way.
 
+### Rename and move from the app (D52)
+
+V, checked by `sim/tests/moves.rs` and by random seeds with `--move-ops`.
+To the other devices a move is a new file and a delete. The engine refuses
+a move, before anything changes, if the new file would not reach them: its
+bytes are not here, its new name is ignored, taken or impossible, or a
+change to it is waiting. The disk moves first, then the index records all
+new files and after them the deletes. A crash in between is repaired by
+the next scan. Nothing is replaced, so this device keeps no history copy;
+the others keep one, as for any delete.
+
 ### Ignored paths (D28)
 
 V, checked by `sim/tests/ignores.rs` and the simulator's audit of every

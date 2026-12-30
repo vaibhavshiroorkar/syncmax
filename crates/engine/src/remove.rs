@@ -82,7 +82,11 @@ impl<F: Fs> Engine<F> {
         if !self.marker_ok()? {
             return Err(refused("the folder is stopped"));
         }
-        let rows = self.rows_at(paths)?;
+        // A directory may hold no file (D52).
+        let rows = match self.rows_at(paths) {
+            Err(Error::Refused(_)) if paths.iter().any(|p| self.holds_empty_dirs(p)) => Vec::new(),
+            rows => rows?,
+        };
         for row in rows.iter().filter(|r| r.here()) {
             // Keeps the date found, which the check below goes by.
             self.same_on_disk(row)?;
@@ -109,6 +113,9 @@ impl<F: Fs> Engine<F> {
                 Ok(())
             })?;
             gone.push(e);
+        }
+        for p in paths {
+            self.drop_empty_dirs(p);
         }
         Ok(self.local_report(gone))
     }

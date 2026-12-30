@@ -443,9 +443,10 @@ cloud drives have?" The user chose the first two (D51).
 
 - [x] A path at the top to jump back up (`Syncmax > Photos > Goa`).
 - [x] Select several files: delete, remove, download, share.
-- [ ] New folder, rename, move. The plan has these as a non-goal for 1.0
-      (plans/syncmax-plan.md), so they need the user's yes. They change
-      files, so simulator tests come first.
+- [x] New folder, rename, move (D52, 0.2.21, after the user's yes). Left:
+      a rename that changes capital letters only is refused (rename
+      twice), and renaming a big folder makes the other devices ask first
+      (rule 5).
 - [ ] On the PC, a tree of folders on the left.
 
 ## Small things seen on 2026-12-28
