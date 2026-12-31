@@ -542,10 +542,6 @@ The pages were written at 0.2.14 and match the changelog up to 0.2.17.
 frees space, and a folder's Settings stops syncing it (seen 2026-12-29).
 The guide tells them apart; two names in the app would be clearer.
 
-Follow-up (suggestion): attach the APK to each release under a fixed name
-too, as the Windows zip has (D42). The Android button could then download
-it at once. Today it opens the latest release's page.
-
 ## Releases (suggestions, not started)
 
 - A real Android signing key. v0.2.0 is signed with this PC's debug key,
