@@ -550,15 +550,20 @@ a:hover {
   letter-spacing: 0;
 }
 
+.toc h3 {
+  margin: 1.1rem 0 0.35rem;
+  font: 600 0.875rem/1.4 var(--text);
+  letter-spacing: 0;
+}
+
 .toc ul {
-  margin-top: 0.4rem;
   padding: 0;
   list-style: none;
 }
 
 .toc a {
   display: block;
-  padding-block: 0.36rem;
+  padding-block: 0.3rem;
   color: var(--ink-soft);
   text-decoration: none;
 }
@@ -570,8 +575,11 @@ a:hover {
 
 /* Marks the section being read. Browsers without these rules skip them.
    No bold here or in the menu: wider letters would move what is beside them. */
-.toc ul {
+.toc {
   scroll-target-group: auto;
+}
+
+.toc ul {
   border-left: 2px solid var(--line);
 }
 
@@ -595,19 +603,39 @@ a:hover {
   grid-column: 2;
 }
 
+/* Three clear steps: a thick line and a large name for a group, a thin line
+   for a topic, only a heading inside one. */
+.part {
+  margin-top: 6rem;
+  padding-top: 1.5rem;
+  border-top: 3px solid var(--ink);
+  font-size: 2.125rem;
+  line-height: 1.2;
+}
+
+.part:first-child {
+  margin-top: 0;
+}
+
+.part + section {
+  margin-top: 2.25rem;
+}
+
 .answers section + section {
-  margin-top: 2.75rem;
-  padding-top: 2.5rem;
+  margin-top: 3.75rem;
+  padding-top: 3rem;
   border-top: 1px solid var(--edge);
 }
 
-.answers h2 {
+.answers h3 {
   font-size: 1.5rem;
   line-height: 1.25;
 }
 
-.answers h3 {
-  margin-top: 1.5rem;
+.answers h4 {
+  margin: 2rem 0 0;
+  font-family: var(--display);
+  font-weight: 700;
   font-size: 1.0625rem;
   letter-spacing: 0;
 }
@@ -618,7 +646,7 @@ a:hover {
   margin-top: 0.7rem;
 }
 
-.answers h3 + * {
+.answers h4 + * {
   margin-top: 0.3rem;
 }
 

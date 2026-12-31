@@ -31,27 +31,39 @@
 
       <nav class="toc" aria-labelledby="toc">
         <h2 id="toc">On this page</h2>
+        <h3>Set up</h3>
         <ul>
           <li><a href="#windows">Install on Windows</a></li>
           <li><a href="#android">Install on Android</a></li>
           <li><a href="#pair">Pair two devices</a></li>
           <li><a href="#folder">Choose a folder</a></li>
+        </ul>
+        <h3>Use it every day</h3>
+        <ul>
           <li><a href="#when">When it syncs</a></li>
           <li><a href="#history">Get an earlier version back</a></li>
           <li><a href="#conflicts">When both sides change a file</a></li>
           <li><a href="#arrange">Rename and move files</a></li>
           <li><a href="#delete">Delete files</a></li>
           <li><a href="#leave-out">Leave things out</a></li>
-          <li><a href="#not-syncing">Why it is not syncing</a></li>
+        </ul>
+        <h3>Devices and privacy</h3>
+        <ul>
           <li><a href="#remove">Remove a device</a></li>
           <li><a href="#privacy">Who can see your files</a></li>
+        </ul>
+        <h3>Fix a problem</h3>
+        <ul>
+          <li><a href="#not-syncing">Why it is not syncing</a></li>
           <li><a href="#problem">Report a problem</a></li>
         </ul>
       </nav>
 
       <div class="answers">
+        <h2 class="part" id="part-setup">Set up</h2>
+
         <section aria-labelledby="windows">
-          <h2 id="windows">Install on Windows</h2>
+          <h3 id="windows">Install on Windows</h3>
           <p>You need 64-bit Windows 10 or 11.</p>
           <ol>
             <li><a href="https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-windows-x64.zip">Download the zip file</a> and unzip it anywhere.</li>
@@ -63,7 +75,7 @@
         </section>
 
         <section aria-labelledby="android">
-          <h2 id="android">Install on Android</h2>
+          <h3 id="android">Install on Android</h3>
           <p>You need Android 7 or later on a 64-bit phone.</p>
           <ol>
             <li>On the phone, <a href="https://github.com/vaibhavshiroorkar/syncmax/releases/latest/download/syncmax-android-arm64.apk">download the app</a>.</li>
@@ -74,16 +86,16 @@
         </section>
 
         <section aria-labelledby="pair">
-          <h2 id="pair">Pair two devices</h2>
+          <h3 id="pair">Pair two devices</h3>
           <p>Both devices must be on the same network.</p>
-          <h3>A PC and a phone</h3>
+          <h4>A PC and a phone</h4>
           <ol>
             <li>On the PC, choose <b>Add folder</b> if you have none yet.</li>
             <li>On the PC, choose <b>Pair a phone</b>, then <b>Show the code</b>.</li>
             <li>On the phone, tap <b>Join a PC folder</b>, then <b>Scan with the camera</b>.</li>
             <li>Choose where the folder goes on the phone. An empty folder is the simplest.</li>
           </ol>
-          <h3>Two PCs</h3>
+          <h4>Two PCs</h4>
           <ol>
             <li>On the first PC, choose <b>Pair a phone</b>, then <b>Show the code</b>. The code is also there as text under the picture.</li>
             <li>On the second PC, choose <b>Use a code</b>, paste the text, then choose <b>Use this code</b>.</li>
@@ -93,15 +105,17 @@
         </section>
 
         <section aria-labelledby="folder">
-          <h2 id="folder">Choose a folder</h2>
+          <h3 id="folder">Choose a folder</h3>
           <p>On a PC, choose <b>Add folder</b> and type a name. It goes in <code>Documents\Syncmax</code>, and is made if missing. To sync a folder you already have, use <b>Choose another folder</b>.</p>
           <p>On a phone, <b>Add folder</b> opens Android's own folder picker. Syncmax syncs only the folders you pick there.</p>
           <p>Pairing shares one folder. For another folder, pair again and pick that one.</p>
           <p class="mind">Start with a folder you have a copy of. Do not use a folder that another service already syncs, such as OneDrive or Dropbox.</p>
         </section>
 
+        <h2 class="part" id="part-use">Use it every day</h2>
+
         <section aria-labelledby="when">
-          <h2 id="when">When it syncs</h2>
+          <h3 id="when">When it syncs</h3>
           <p>Changes go across as soon as they happen, while both devices are on the same network and Syncmax is running.</p>
           <ul>
             <li><b>On a PC</b>, closing the window leaves Syncmax running in the notification area. Open Syncmax again to get the window back. To start it with Windows, turn on <b>Start Syncmax when you sign in to Windows</b> in Settings.</li>
@@ -111,7 +125,7 @@
         </section>
 
         <section aria-labelledby="history">
-          <h2 id="history">Get an earlier version back</h2>
+          <h3 id="history">Get an earlier version back</h3>
           <ol>
             <li>On the folder's card, choose <b>History</b>.</li>
             <li>Find the file and the version you want.</li>
@@ -122,7 +136,7 @@
         </section>
 
         <section aria-labelledby="conflicts">
-          <h2 id="conflicts">When both sides change a file</h2>
+          <h3 id="conflicts">When both sides change a file</h3>
           <p>If two devices change the same file before they sync, both versions are kept. The one changed last keeps the name. The other gets a longer name next to it, such as <code>notes (conflict, My PC, 2026-12-14 1032).txt</code>.</p>
           <p>Choose <b>Conflicts</b> on the folder's card, then:</p>
           <ul>
@@ -133,7 +147,7 @@
         </section>
 
         <section aria-labelledby="arrange">
-          <h2 id="arrange">Rename and move files</h2>
+          <h3 id="arrange">Rename and move files</h3>
           <p>On the folder's card, choose <b>Files</b>. You need Syncmax 0.2.21 or later on the device where you do this.</p>
           <ul>
             <li>On a PC, the <b>folders on the left</b> take you anywhere, from version 0.2.23. Click a name to go there, or the arrow to look inside.</li>
@@ -146,22 +160,22 @@
         </section>
 
         <section aria-labelledby="delete">
-          <h2 id="delete">Delete files</h2>
+          <h3 id="delete">Delete files</h3>
           <p>On the folder's card, choose <b>Files</b>, then open the menu of a file or folder. In the grid on a PC, right-click it. The menu has two ways to get rid of it.</p>
           <p>For several at once, press and hold the first one on a phone, then tap the others. On a PC, hold <b>Ctrl</b> and click them. The same two choices are then at the bottom. In the phone's grid, this is also the way for a single file.</p>
-          <h3>Delete everywhere</h3>
+          <h4>Delete everywhere</h4>
           <p>The file goes from all your devices. Each device that had it keeps a copy in <b>History</b> for 30 days, unless you changed that, so the space is not free at once.</p>
           <p class="mind"><b>Deleting in another app, such as File Explorer,</b> also deletes the file everywhere. The device where you did it then keeps no copy in History. The others do.</p>
-          <h3>Remove from this device</h3>
+          <h4>Remove from this device</h4>
           <p>This frees the space here and keeps the file on your other devices. It stays in the list with a cloud. Tap it to download it again.</p>
           <p>Another device that has the file must be connected, with Syncmax 0.2.17 or later. Syncmax asks it first, and keeps the file here if no device has it. This device keeps no copy in History, so the other device may then hold the only one.</p>
           <p>The folder's <b>Settings</b> has a button with the same name. That one stops syncing the whole folder here: see <a href="#remove">Remove a device</a>.</p>
-          <h3 id="many">Many files at once</h3>
+          <h4 id="many">Many files at once</h4>
           <p>If a device would lose or replace over 1,000 files, or 50 or more that make up over a quarter of the folder, it stops and says <b>Waiting for approval</b>. Choose <b>Review changes</b> to see the files, then <b>Let them through</b> or <b>Not now</b>.</p>
         </section>
 
         <section aria-labelledby="leave-out">
-          <h2 id="leave-out">Leave things out</h2>
+          <h3 id="leave-out">Leave things out</h3>
           <p>Open the folder's <b>Settings</b> and find <b>Ignored files</b>. Matching files stay on this device and are not synced. Leaving a file out deletes nothing.</p>
           <ul>
             <li><code>*.tmp</code> leaves out every file that ends in .tmp.</li>
@@ -171,8 +185,38 @@
           <p>Each device has its own list, so add the pattern on both if both have such files. <b>Skip system files</b> is on from the start and covers files such as Thumbs.db.</p>
         </section>
 
+        <h2 class="part" id="part-devices">Devices and privacy</h2>
+
+        <section aria-labelledby="remove">
+          <h3 id="remove">Remove a device</h3>
+          <h4>You have the device</h4>
+          <p>On that device, open the folder's <b>Settings</b> and choose <b>Remove from this device</b>. Sync stops there, and the files stay on every device. This is not the <b>Remove from this device</b> in a file's menu, which frees space.</p>
+          <p>Files shown with a cloud are not on that device. If you want them there, download them first.</p>
+          <p>To remove Syncmax's own data as well, open the app's <b>Settings</b> and choose <b>Erase this device</b>. Your files still stay: delete them yourself if you are giving the device away.</p>
+          <h4>You lost the device</h4>
+          <p>Syncmax cannot remove another device for you yet, and it cannot erase files on it. You can stop sharing with it. First restore any old versions you need, because these steps take them out of History. Also download any files shown with a cloud. Then, on each device you still have:</p>
+          <ol>
+            <li>Open the folder's <b>Settings</b> and choose <b>Remove from this device</b>. Your files stay.</li>
+            <li>On one PC, choose <b>Add folder</b>, then <b>Choose another folder</b>, and pick the same folder. This starts a new share.</li>
+            <li>Pair your other devices with it again.</li>
+          </ol>
+          <p>The lost device keeps the files it already had.</p>
+        </section>
+
+        <section aria-labelledby="privacy">
+          <h3 id="privacy">Who can see your files</h3>
+          <ul>
+            <li><b>On the way:</b> your devices connect directly, over an encrypted link. This version uses no relay and no Syncmax server.</li>
+            <li><b>On your devices:</b> files in the folder are ordinary files. Anyone who can use the device can open them. Syncmax's keys are ordinary files too, kept in your user account on a PC and in the app's private storage on a phone.</li>
+            <li><b>What Syncmax sends out:</b> once a day it asks GitHub for the latest version. GitHub sees your internet address, and nothing about your files. You can turn this off under <b>About</b> in Settings.</li>
+          </ul>
+          <p>There is no account, and Syncmax collects no usage data. The security design has had no outside review yet. The details are in <a href="https://github.com/vaibhavshiroorkar/syncmax/blob/main/docs/SECURITY.md">SECURITY.md</a>.</p>
+        </section>
+
+        <h2 class="part" id="part-problems">Fix a problem</h2>
+
         <section aria-labelledby="not-syncing">
-          <h2 id="not-syncing">Why it is not syncing</h2>
+          <h3 id="not-syncing">Why it is not syncing</h3>
           <p>Look at the words on the folder's card first.</p>
           <dl>
             <dt>Waiting for (a device's name)</dt>
@@ -190,7 +234,7 @@
             <dt>Not shared yet</dt>
             <dd>No other device has this folder. <a href="#pair">Pair one</a>.</dd>
           </dl>
-          <h3>It worked before, and now it only waits</h3>
+          <h4>It worked before, and now it only waits</h4>
           <p>Devices remember the network address a PC had when you paired. If your router gives the PC a new address, they cannot find it. You can:</p>
           <ul>
             <li>reserve the PC's old address in your router's settings, or</li>
@@ -198,34 +242,8 @@
           </ul>
         </section>
 
-        <section aria-labelledby="remove">
-          <h2 id="remove">Remove a device</h2>
-          <h3>You have the device</h3>
-          <p>On that device, open the folder's <b>Settings</b> and choose <b>Remove from this device</b>. Sync stops there, and the files stay on every device. This is not the <b>Remove from this device</b> in a file's menu, which frees space.</p>
-          <p>Files shown with a cloud are not on that device. If you want them there, download them first.</p>
-          <p>To remove Syncmax's own data as well, open the app's <b>Settings</b> and choose <b>Erase this device</b>. Your files still stay: delete them yourself if you are giving the device away.</p>
-          <h3>You lost the device</h3>
-          <p>Syncmax cannot remove another device for you yet, and it cannot erase files on it. You can stop sharing with it. First restore any old versions you need, because these steps take them out of History. Also download any files shown with a cloud. Then, on each device you still have:</p>
-          <ol>
-            <li>Open the folder's <b>Settings</b> and choose <b>Remove from this device</b>. Your files stay.</li>
-            <li>On one PC, choose <b>Add folder</b>, then <b>Choose another folder</b>, and pick the same folder. This starts a new share.</li>
-            <li>Pair your other devices with it again.</li>
-          </ol>
-          <p>The lost device keeps the files it already had.</p>
-        </section>
-
-        <section aria-labelledby="privacy">
-          <h2 id="privacy">Who can see your files</h2>
-          <ul>
-            <li><b>On the way:</b> your devices connect directly, over an encrypted link. This version uses no relay and no Syncmax server.</li>
-            <li><b>On your devices:</b> files in the folder are ordinary files. Anyone who can use the device can open them. Syncmax's keys are ordinary files too, kept in your user account on a PC and in the app's private storage on a phone.</li>
-            <li><b>What Syncmax sends out:</b> once a day it asks GitHub for the latest version. GitHub sees your internet address, and nothing about your files. You can turn this off under <b>About</b> in Settings.</li>
-          </ul>
-          <p>There is no account, and Syncmax collects no usage data. The security design has had no outside review yet. The details are in <a href="https://github.com/vaibhavshiroorkar/syncmax/blob/main/docs/SECURITY.md">SECURITY.md</a>.</p>
-        </section>
-
         <section aria-labelledby="problem">
-          <h2 id="problem">Report a problem</h2>
+          <h3 id="problem">Report a problem</h3>
           <p>In Settings, under <b>Help</b>, choose <b>Diagnostic report</b> and save it. It has no names, paths or keys in it. Then choose <b>Report a bug</b> and attach it.</p>
           <p>Bug reports are public. Do not attach the log itself: it has file and folder names in it.</p>
         </section>
