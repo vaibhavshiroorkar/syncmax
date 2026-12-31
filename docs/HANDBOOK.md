@@ -93,6 +93,10 @@ where from: Camera, Gallery or Files (D43).
 On a PC you can also drag files and folders from Explorer onto the Files
 page or a folder card (V, D46). They are copied; the originals stay.
 
+V, D55. On a PC the Files page shows the folders as a tree on the left, if
+the window is at least 900 px wide. Click a name to go there, or the arrow
+to look inside. With the keyboard, Right opens a folder and Left closes it.
+
 V, D52. New folder makes a folder in the one shown: a button on a PC, and in
 the Add sheet on a phone. Your other devices get it with its first file.
 Rename and "Move to..." are in the menu of a file or folder. Pick several

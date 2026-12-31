@@ -48,6 +48,16 @@ pub struct FileItem {
     pub incoming_deleted: bool,
 }
 
+/// A subdirectory in the folder tree (D55).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirItem {
+    pub name: String,
+    /// Folder-relative, with `/`.
+    pub path: String,
+    /// It has subdirectories of its own.
+    pub has_dirs: bool,
+}
+
 /// The order of the files in a list. Subdirectories always come first, by
 /// name. Names ignore case, as Explorer does.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,10 +154,7 @@ impl App {
         cursor: Option<&str>,
         limit: usize,
     ) -> Result<FilePage> {
-        let dir = dir.trim_matches('/').to_string();
-        if dir.split('/').any(|p| p == ".." || p == ".") || dir.contains("//") {
-            return Err(Error::State(format!("not a folder-relative path: {dir:?}")));
-        }
+        let dir = relative(dir)?;
         let cursor = Cursor::parse(cursor)?;
         let limit = limit.clamp(1, MAX_PAGE);
         let sort = query.sort;
@@ -162,6 +169,28 @@ impl App {
             Box::new(move |e| page(e, &dir, sort, &words, cursor, limit)),
         )
     }
+
+    /// The subdirectories of each of `dirs`, in the order of a files list.
+    /// None for one that is not there. All in one look at the index, so the
+    /// answers fit together.
+    pub fn list_dirs(&self, folder: &str, dirs: &[String]) -> Result<Vec<Vec<DirItem>>> {
+        let dirs = dirs
+            .iter()
+            .map(|d| relative(d))
+            .collect::<Result<Vec<_>>>()?;
+        self.look_engine(
+            folder,
+            Box::new(move |e| dirs.iter().map(|d| tree_level(e, d)).collect()),
+        )
+    }
+}
+
+fn relative(dir: &str) -> Result<String> {
+    let dir = dir.trim_matches('/');
+    if dir.split('/').any(|p| p == ".." || p == ".") || dir.contains("//") {
+        return Err(Error::State(format!("not a folder-relative path: {dir:?}")));
+    }
+    Ok(dir.to_string())
 }
 
 const GONE: &str = "this file is no longer in the folder";
@@ -204,6 +233,54 @@ impl App {
     }
 }
 
+/// A send-only folder takes no changes, so nothing is on its way.
+fn takes(e: &Engine<FolderFs>) -> bool {
+    e.direction() != crate::Direction::SendOnly
+}
+
+/// The names of all subdirectories of `dir`, and which of them are empty.
+fn dirs_in(
+    e: &Engine<FolderFs>,
+    dir: &str,
+) -> syncmax_daemon::engine::Result<(Vec<String>, HashSet<String>)> {
+    let ix = e.index();
+    let mut dirs = ix.list_dirs(dir, None, usize::MAX)?;
+    let mut known: HashSet<String> = dirs.iter().cloned().collect();
+    if takes(e) {
+        let new = ix.arriving_dirs(dir)?;
+        dirs.extend(new.into_iter().filter(|d| known.insert(d.clone())));
+    }
+    // Noted by the last scan: one may have got its first file since.
+    let empty = e.empty_dirs(dir)?.into_iter();
+    let empty: HashSet<String> = empty.filter(|d| !known.contains(d)).collect();
+    dirs.extend(empty.iter().cloned());
+    Ok((dirs, empty))
+}
+
+fn has_dirs(e: &Engine<FolderFs>, dir: &str) -> syncmax_daemon::engine::Result<bool> {
+    let ix = e.index();
+    Ok(!ix.list_dirs(dir, None, 1)?.is_empty()
+        || (takes(e) && !ix.arriving_dirs(dir)?.is_empty())
+        || !e.empty_dirs(dir)?.is_empty())
+}
+
+fn tree_level(e: &Engine<FolderFs>, dir: &str) -> syncmax_daemon::engine::Result<Vec<DirItem>> {
+    let (mut names, _) = dirs_in(e, dir)?;
+    names.sort_by_cached_key(|n| dir_key(n));
+    names
+        .into_iter()
+        .map(|name| {
+            let path = join(dir, &name);
+            let has_dirs = has_dirs(e, &path)?;
+            Ok(DirItem {
+                name,
+                path,
+                has_dirs,
+            })
+        })
+        .collect()
+}
+
 fn page(
     e: &Engine<FolderFs>,
     dir: &str,
@@ -213,21 +290,11 @@ fn page(
     limit: usize,
 ) -> syncmax_daemon::engine::Result<FilePage> {
     let ix = e.index();
-    // A send-only folder takes no changes, so nothing is on its way.
-    let takes = e.direction() != crate::Direction::SendOnly;
+    let takes = takes(e);
     let mut items = Vec::new();
     let after = match cursor {
         Cursor::Dirs(after) if words.is_empty() => {
-            let mut dirs = ix.list_dirs(dir, None, usize::MAX)?;
-            let mut known: HashSet<String> = dirs.iter().cloned().collect();
-            if takes {
-                let new = ix.arriving_dirs(dir)?;
-                dirs.extend(new.into_iter().filter(|d| known.insert(d.clone())));
-            }
-            // Noted by the last scan: one may have got its first file since.
-            let empty = e.empty_dirs(dir)?.into_iter();
-            let empty: HashSet<String> = empty.filter(|d| !known.contains(d)).collect();
-            dirs.extend(empty.iter().cloned());
+            let (dirs, empty) = dirs_in(e, dir)?;
             let (names, more) = cut(dirs, |n| dir_key(n), after.map(|a| dir_key(&a)), limit);
             let next = more.then(|| format!("d:{}", names[names.len() - 1]));
             for name in names {
@@ -310,13 +377,17 @@ pub(crate) fn base(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
+fn join(dir: &str, name: &str) -> String {
+    if dir.is_empty() {
+        name.to_string()
+    } else {
+        format!("{dir}/{name}")
+    }
+}
+
 fn dir_item(dir: &str, name: String) -> FileItem {
     FileItem {
-        path: if dir.is_empty() {
-            name.clone()
-        } else {
-            format!("{dir}/{name}")
-        },
+        path: join(dir, &name),
         name,
         is_dir: true,
         empty: false,

@@ -528,6 +528,36 @@ class FakeApp implements SyncmaxApp {
     );
   }
 
+  /// What the folder tree asked for, one entry per call. Apart from
+  /// [calls]: the tree is on every wide Files page.
+  final treeCalls = <List<String>>[];
+
+  /// If set, the tree's answers wait for it.
+  Completer<void>? treeWaits;
+  Object? treeError;
+
+  @override
+  Future<List<List<DirInfo>>> listDirs({
+    required String folderId,
+    required List<String> dirs,
+  }) async {
+    treeCalls.add(dirs);
+    await treeWaits?.future;
+    if (treeError != null) throw treeError!;
+    bool dir(FileInfo f) => f.isDir;
+    return [
+      for (final d in dirs)
+        [
+          for (final f in (files[d] ?? const <FileInfo>[]).where(dir))
+            DirInfo(
+              name: f.name,
+              path: f.path,
+              hasDirs: files[f.path]?.any(dir) ?? false,
+            ),
+        ],
+    ];
+  }
+
   @override
   Future<List<VersionInfo>> history({required String folderId}) async =>
       versions;
@@ -1023,6 +1053,7 @@ FolderInfo withSettings(
   int? historyBytes,
   String? state,
   int? inFlight,
+  int? needs,
 }) => FolderInfo(
   mark: _mark++,
   state: state ?? f.state,
@@ -1049,7 +1080,7 @@ FolderInfo withSettings(
   location: f.location,
   hasStatus: f.hasStatus,
   idle: f.idle,
-  needs: f.needs,
+  needs: needs ?? f.needs,
   inFlight: inFlight ?? f.inFlight,
   held: f.held,
   guardWaiting: f.guardWaiting,

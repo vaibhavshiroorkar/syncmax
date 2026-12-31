@@ -57,7 +57,12 @@ void main() {
     final c = await show(tester, top);
     expect(rustCalls(c), ['list Documents "" -']);
     final names = tester
-        .widgetList<Text>(find.byType(Text))
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byKey(const Key('files-list')),
+            matching: find.byType(Text),
+          ),
+        )
         .map((t) => t.data)
         .where((t) => const ['Photos', 'Reports', 'notes.txt'].contains(t))
         .toList();
@@ -71,17 +76,17 @@ void main() {
     );
   });
 
-  testWidgets('a subfolder opens as its own page; Back goes up', (
+  testWidgets('on a phone a subfolder opens as its own page; Back goes up', (
     tester,
   ) async {
-    final c = await show(tester, top);
+    final c = await show(tester, top, phone: true);
     await tester.tap(find.byKey(const Key('file-Reports')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('crumb-')), findsOneWidget);
     await tester.tap(find.byKey(const Key('file-Reports/2026')));
     await tester.pumpAndSettle();
     expect(find.text('budget.xlsx'), findsOneWidget);
-    expect(rustCalls(c).last, 'list Documents "Reports/2026" -');
+    expect(rustCalls(c).last, 'list Camera "Reports/2026" -');
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('plan.docx'), findsOneWidget);
@@ -159,7 +164,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('old-plan.docx'),
       200,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const Key('files-list')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
     expect(rustCalls(c), [
@@ -168,6 +178,20 @@ void main() {
       'list Documents "" 4',
     ]);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('a page is not loaded before the scrolling gets near it', (
+    tester,
+  ) async {
+    final files = [for (var i = 0; i < 900; i++) fileItem('r$i.txt')];
+    final c = await show(tester, top, pageSize: 100, files: {'': files});
+    expect(rustCalls(c), ['list Documents "" -']);
+    await tester.drag(
+      find.byKey(const Key('files-list')),
+      const Offset(0, -20000),
+    );
+    await tester.pumpAndSettle();
+    expect(rustCalls(c), ['list Documents "" -', 'list Documents "" 100']);
   });
 
   group('order, search and tiles (D39)', () {
@@ -183,12 +207,19 @@ void main() {
       await tester.tap(find.byKey(const Key('file-Reports')));
       await tester.pumpAndSettle();
       expect(rustCalls(c).last, 'list Documents "Reports" - newest');
-      // Changed there, the page below follows.
+    });
+
+    testWidgets('on a phone the page below follows another order', (
+      tester,
+    ) async {
+      final c = await show(tester, top, phone: true);
+      await tester.tap(find.byKey(const Key('file-Reports')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('files-sort')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('sort-type')));
       await tester.pumpAndSettle();
-      expect(rustCalls(c), contains('list Documents "" - type'));
+      expect(rustCalls(c), contains('list Camera "" - type'));
     });
 
     testWidgets('search waits for a pause, then says where files are', (

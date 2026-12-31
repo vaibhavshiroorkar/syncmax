@@ -13,6 +13,7 @@ import 'add_files_sheet.dart';
 import 'arrange.dart';
 import 'drop_area.dart';
 import 'files_parts.dart';
+import 'folder_tree.dart';
 import 'history_page.dart';
 import 'line_icon.dart';
 import 'motion.dart';
@@ -29,11 +30,15 @@ const filesPageSize = 200;
 /// travels in one message, which Android limits to 1 MB for the whole app.
 const shareLimit = 100;
 
+/// A window at least this wide has room for the folder tree.
+const _treeFrom = 900.0;
+
 /// One directory of a synced folder as the index knows it: subfolders
 /// first, then files. Photos and text open here (D40), the rest in their
 /// default app; a file's menu shows it in Explorer (or the Files app) or
-/// opens its history. A subfolder opens as a new page, so Back goes up a
-/// level. A search lists the matching files at any depth below, in the
+/// opens its history. Back goes up a level: on a phone a subfolder opens as
+/// a new page, on a PC in the same one, beside the folder tree (D55). A
+/// search lists the matching files at any depth below, in the
 /// same order and look (D39).
 ///
 /// Add files copies picked files into the directory shown (D34), and so
@@ -57,14 +62,44 @@ class FilesPage extends StatefulWidget {
   final AppController c;
   final FolderInfo folder;
 
-  /// Folder-relative, with `/`; '' for the folder's top.
+  /// Where it opens: folder-relative, with `/`; '' for the folder's top.
   final String dir;
 
   @override
   State<FilesPage> createState() => _FilesPageState();
 }
 
-class _FilesPageState extends State<FilesPage> {
+class _FilesPageState extends State<FilesPage>
+    with SingleTickerProviderStateMixin {
+  /// The directory shown.
+  late String _dir = widget.dir;
+
+  /// The directory of [items]: another one until the first page is there.
+  late String _listed = widget.dir;
+
+  /// How far a directory was loaded and scrolled when the page left it.
+  final _left = <String, ({double offset, int count})>{};
+  var _scroll = ScrollController();
+
+  /// Fades in what another directory holds.
+  late final _arrive = AnimationController(
+    vsync: this,
+    duration: Motion.exit,
+    value: 1,
+  );
+
+  /// Null on a phone.
+  late final TreeModel? _tree = _onePage
+      ? TreeModel(
+          c: widget.c,
+          folder: widget.folder,
+          mark: () => _mark,
+          current: _dir,
+        )
+      : null;
+
+  bool get _onePage => !widget.c.host.isPhone;
+
   final items = <FileInfo>[];
 
   /// Where the next page starts; null once the list is complete.
@@ -129,6 +164,9 @@ class _FilesPageState extends State<FilesPage> {
     widget.c.looks.removeListener(_changed);
     HardwareKeyboard.instance.removeHandler(_key);
     _typing?.cancel();
+    _tree?.dispose();
+    _arrive.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -161,7 +199,7 @@ class _FilesPageState extends State<FilesPage> {
   Future<FileListing> _ask(String? cursor, {int limit = filesPageSize}) =>
       widget.c.app.listFiles(
         folderId: widget.folder.id,
-        dir: widget.dir,
+        dir: _dir,
         sort: sort,
         search: search,
         cursor: cursor,
@@ -231,6 +269,12 @@ class _FilesPageState extends State<FilesPage> {
     }
   }
 
+  /// After a change made here: the folder's status may not tell of it.
+  Future<void> _refresh() async {
+    _tree?.load();
+    await _follow();
+  }
+
   /// The next page. Asked again meanwhile, it is still the same one.
   Future<void> _more({int limit = filesPageSize}) async {
     if (loading) return _fetching;
@@ -241,22 +285,64 @@ class _FilesPageState extends State<FilesPage> {
     final list = _list;
     final first = !started;
     if (first) _seen = _mark;
+    // Back in a directory: as much as it had, to scroll to the same place.
+    final left = _listed == _dir ? null : _left[_dir];
     setState(() => loading = true);
     try {
-      final page = await _ask(next, limit: limit);
-      if (!mounted || list != _list) return;
+      final got = <FileInfo>[];
+      var at = next;
+      do {
+        final missing = (left?.count ?? 0) - got.length;
+        final page = await _ask(at, limit: math.max(limit, missing));
+        if (!mounted || list != _list) return;
+        got.addAll(page.items);
+        at = page.next;
+      } while (at != null && got.length < (left?.count ?? 0));
       setState(() {
         if (first) items.clear();
-        items.addAll(page.items);
-        next = page.next;
+        _show(left?.offset ?? 0);
+        items.addAll(got);
+        next = at;
         started = true;
         error = null;
       });
     } catch (e) {
-      if (mounted && list == _list) setState(() => error = errorText(e));
+      if (mounted && list == _list) {
+        setState(() {
+          if (_listed != _dir) items.clear();
+          _show(0);
+          error = errorText(e);
+        });
+      }
     } finally {
       if (mounted && list == _list) setState(() => loading = false);
     }
+  }
+
+  /// The list is now of [_dir], [offset] down.
+  void _show(double offset) {
+    if (_listed == _dir) return;
+    _listed = _dir;
+    final old = _scroll;
+    _scroll = ScrollController(initialScrollOffset: offset);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    if (!Motion.off(context)) _arrive.forward(from: 0);
+  }
+
+  /// Show another directory in this page. Ends the search and the
+  /// selection, which are about the one before.
+  void _go(String dir) {
+    if (dir == _dir) return;
+    if (_listed == _dir && search.isEmpty && _scroll.hasClients) {
+      _left[_dir] = (offset: _scroll.offset, count: items.length);
+    }
+    _typing?.cancel();
+    typed = '';
+    search = '';
+    _anchor = null;
+    _dir = dir;
+    _tree?.show(dir);
+    _reload();
   }
 
   /// List again from the start. What shows stays until the answer comes.
@@ -317,14 +403,10 @@ class _FilesPageState extends State<FilesPage> {
       from = chosen;
     }
     try {
-      final line = await widget.c.addFiles(
-        widget.folder,
-        widget.dir,
-        from: from,
-      );
+      final line = await widget.c.addFiles(widget.folder, _dir, from: from);
       if (line == null) return;
       messenger.showSnackBar(SnackBar(content: Text(line)));
-      await _follow();
+      await _refresh();
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
     }
@@ -332,15 +414,10 @@ class _FilesPageState extends State<FilesPage> {
 
   Future<void> _newFolder() async {
     final messenger = ScaffoldMessenger.of(context);
-    final made = await askNewFolder(
-      context,
-      widget.c,
-      widget.folder,
-      widget.dir,
-    );
+    final made = await askNewFolder(context, widget.c, widget.folder, _dir);
     if (made == null) return;
     messenger.showSnackBar(SnackBar(content: Text(madeText(made))));
-    if (mounted) await _follow();
+    if (mounted) await _refresh();
   }
 
   Future<void> _rename(FileInfo f) async {
@@ -369,7 +446,7 @@ class _FilesPageState extends State<FilesPage> {
     }
     if (!mounted) return;
     if (_picking) _unpick();
-    await _follow();
+    await _refresh();
   }
 
   Future<void> _move(List<FileInfo> files) async {
@@ -380,13 +457,13 @@ class _FilesPageState extends State<FilesPage> {
           c: widget.c,
           folder: widget.folder,
           files: files,
-          start: widget.dir,
+          start: _dir,
         ),
       ),
     );
     // Also after a cancel: a folder may have been made there.
     if (!mounted) return;
-    if (to == null) return _follow();
+    if (to == null) return _refresh();
     await _change(() async {
       final r = await widget.c.app.moveItems(
         folderId: widget.folder.id,
@@ -520,10 +597,16 @@ class _FilesPageState extends State<FilesPage> {
     );
   }
 
-  /// Up to a directory above. Each level is a page of its own, with the
-  /// one above it below in the stack.
-  void _goUp(int levels) =>
+  /// Up to a directory above. On a phone each level is a page of its own,
+  /// with the one above it below in the stack.
+  void _goUp(int levels) {
+    if (_onePage) {
+      final parts = _dir.split('/');
+      _go(parts.take(parts.length - levels).join('/'));
+    } else {
       Navigator.popUntil(context, (route) => route.isFirst || levels-- == 0);
+    }
+  }
 
   /// Run [change], say how it went, and show the list as it is then. Ends
   /// the selection, which comes back if [change] is refused.
@@ -541,7 +624,7 @@ class _FilesPageState extends State<FilesPage> {
       }
     }
     messenger.showSnackBar(SnackBar(content: Text(line)));
-    if (mounted) await _follow();
+    if (mounted) await _refresh();
   }
 
   Future<void> _delete(List<FileInfo> files) async {
@@ -606,7 +689,9 @@ class _FilesPageState extends State<FilesPage> {
       return;
     }
     if (!f.local) return;
-    if (f.isDir) {
+    if (f.isDir && _onePage) {
+      _go(f.path);
+    } else if (f.isDir) {
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -699,9 +784,7 @@ class _FilesPageState extends State<FilesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.dir.isEmpty
-        ? widget.folder.name
-        : baseName(widget.dir);
+    final title = _dir.isEmpty ? widget.folder.name : baseName(_dir);
     final manager = widget.c.host.isPhone ? 'Files app' : 'Explorer';
     final page = Scaffold(
       appBar: _picking
@@ -746,7 +829,7 @@ class _FilesPageState extends State<FilesPage> {
                     onPressed: () => _os(
                       () => widget.c.host.open(
                         widget.folder.location,
-                        widget.dir,
+                        _dir,
                         dir: true,
                       ),
                     ),
@@ -768,6 +851,9 @@ class _FilesPageState extends State<FilesPage> {
             final page = Space.page(box.maxWidth);
             final side = EdgeInsets.symmetric(horizontal: page.left);
             final list = CustomScrollView(
+              // Another directory is another list, with a place of its own.
+              key: ValueKey(_listed),
+              controller: _scroll,
               slivers: [
                 SliverPadding(
                   padding: page.copyWith(bottom: Space.s),
@@ -775,58 +861,91 @@ class _FilesPageState extends State<FilesPage> {
                 ),
                 SliverPadding(
                   padding: side,
-                  sliver: SliverToBoxAdapter(child: _head()),
+                  sliver: SliverToBoxAdapter(
+                    child: FadeTransition(opacity: _arrive, child: _head()),
+                  ),
                 ),
                 SliverPadding(
                   padding: side,
-                  sliver: grid
-                      ? _tiles(box.maxWidth - 2 * page.left, manager)
-                      : SliverList.builder(
-                          itemCount: items.length,
-                          findChildIndexCallback: _indexOf,
-                          itemBuilder: (context, i) => _row(items[i], manager),
-                        ),
+                  sliver: SliverFadeTransition(
+                    opacity: _arrive,
+                    sliver: grid
+                        ? _tiles(box.maxWidth - 2 * page.left, manager)
+                        : SliverList.builder(
+                            itemCount: items.length,
+                            findChildIndexCallback: _indexOf,
+                            itemBuilder: (context, i) =>
+                                _row(items[i], manager),
+                          ),
+                  ),
                 ),
                 SliverPadding(
                   padding: side.copyWith(bottom: page.bottom),
-                  // Built only once it is about to show.
-                  sliver: SliverList.builder(
-                    itemCount: next == null ? 0 : 1,
-                    itemBuilder: (context, _) => _tail(),
+                  // A sliver is built however far below the screen it is,
+                  // so this one looks where it is.
+                  sliver: SliverLayoutBuilder(
+                    builder: (context, at) => SliverToBoxAdapter(
+                      child: next == null
+                          ? null
+                          : _tail(near: at.remainingCacheExtent > 0),
+                    ),
                   ),
                 ),
               ],
             );
             return Column(
               children: [
-                if (widget.dir.isNotEmpty)
-                  Padding(
-                    // The first name lines up with the list.
-                    padding: side - const EdgeInsets.only(left: Space.s),
-                    child: Crumbs(
-                      top: widget.folder.name,
-                      dir: widget.dir,
-                      onUp: _goUp,
-                    ),
+                EasedHeight(
+                  child: _dir.isEmpty
+                      ? const SizedBox(width: double.infinity)
+                      : Padding(
+                          // The first name lines up with the list.
+                          padding: side - const EdgeInsets.only(left: Space.s),
+                          child: Crumbs(
+                            top: widget.folder.name,
+                            dir: _dir,
+                            onUp: _goUp,
+                          ),
+                        ),
+                ),
+                Expanded(
+                  child: KeyedSubtree(
+                    key: const Key('files-list'),
+                    child: list,
                   ),
-                Expanded(child: list),
+                ),
               ],
             );
           },
         ),
       ),
     );
+    final drop = DropArea(
+      c: widget.c,
+      folder: widget.folder,
+      dir: _dir,
+      child: page,
+    );
+    final tree = _tree;
     return PopScope(
-      canPop: !_picking,
+      canPop: !_picking && (!_onePage || _dir.isEmpty),
       onPopInvokedWithResult: (popped, _) {
-        if (!popped) _unpick();
+        if (popped) return;
+        _picking ? _unpick() : _goUp(1);
       },
-      child: DropArea(
-        c: widget.c,
-        folder: widget.folder,
-        dir: widget.dir,
-        child: page,
-      ),
+      child: tree == null
+          ? drop
+          : LayoutBuilder(
+              builder: (context, box) => Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (box.maxWidth >= _treeFrom)
+                    FolderTree(model: tree, onGo: _go),
+                  // Keeps its state when the tree comes or goes.
+                  Expanded(key: const ValueKey('files'), child: drop),
+                ],
+              ),
+            ),
     );
   }
 
@@ -926,9 +1045,9 @@ class _FilesPageState extends State<FilesPage> {
     children: [
       SearchField(
         key: const Key('files-search'),
-        hint: widget.dir.isEmpty
+        hint: _dir.isEmpty
             ? 'Search this folder'
-            : 'Search in ${baseName(widget.dir)}',
+            : 'Search in ${baseName(_dir)}',
         onChanged: _type,
       ),
       const SizedBox(height: Space.s),
@@ -1068,14 +1187,16 @@ class _FilesPageState extends State<FilesPage> {
   /// one shown.
   String? _where(FileInfo f) {
     if (search.isEmpty) return null;
-    final below = widget.dir.isEmpty ? 0 : widget.dir.length + 1;
+    final below = _dir.isEmpty ? 0 : _dir.length + 1;
     final slash = f.path.lastIndexOf('/');
     return slash < below ? null : f.path.substring(below, slash);
   }
 
-  /// The end of what is loaded: fetch the next page, unless the last try
-  /// failed (the error shows at the top).
-  Widget _tail() {
+  /// The end of what is loaded: fetch the next page once this is [near] the
+  /// screen, unless the last try failed (the error shows at the top).
+  Widget _tail({required bool near}) {
+    // Room to scroll to.
+    if (!near) return const SizedBox(height: 2 * Space.xl);
     if (error != null) {
       return Center(
         child: TextButton(
@@ -1100,13 +1221,15 @@ class _FilesPageState extends State<FilesPage> {
       );
     }
     if (!started) {
-      return items.isEmpty ? const LoadingBar() : const SizedBox.shrink();
+      return items.isEmpty && _listed == _dir
+          ? const LoadingBar()
+          : const SizedBox.shrink();
     }
     if (items.isEmpty) {
       return EmptyHint(
         search.isNotEmpty
             ? 'No file here matches "$search".'
-            : widget.dir.isEmpty
+            : _dir.isEmpty
             ? 'Nothing here yet. Files show up once the folder is scanned '
                   'or synced.'
             : 'This folder is empty. Your other devices get it with its first '

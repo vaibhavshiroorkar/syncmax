@@ -160,6 +160,10 @@ fn a_new_folder_is_listed_filled_and_deleted() {
     assert!(why(make("", "Dir")).contains("already"));
     assert!(names(&p.pc, &p.folder, "").contains(&("2026".into(), true)));
     assert_eq!(names(&p.pc, &p.folder, "2026"), [("May".into(), true)]);
+    let tree = p.pc.list_dirs(&p.folder, &paths(&["", "2026"])).unwrap();
+    let rows = tree.iter().flatten().map(|d| (d.path.as_str(), d.has_dirs));
+    let expected = [("2026", true), ("dir", false), ("2026/May", false)];
+    assert_eq!(rows.collect::<Vec<_>>(), expected);
 
     let into = |paths_: &[&str], dir: &str| p.pc.move_items(&p.folder, &paths(paths_), dir);
     assert!(why(into(&["a.txt"], "")).contains("Already in this folder"));

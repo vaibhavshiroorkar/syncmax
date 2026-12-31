@@ -106,6 +106,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceInfo dco_decode_device_info(dynamic raw);
 
   @protected
+  DirInfo dco_decode_dir_info(dynamic raw);
+
+  @protected
   double dco_decode_f_64(dynamic raw);
 
   @protected
@@ -151,6 +154,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ConflictInfo> dco_decode_list_conflict_info(dynamic raw);
 
   @protected
+  List<DirInfo> dco_decode_list_dir_info(dynamic raw);
+
+  @protected
   List<FileInfo> dco_decode_list_file_info(dynamic raw);
 
   @protected
@@ -158,6 +164,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeldFile> dco_decode_list_held_file(dynamic raw);
+
+  @protected
+  List<List<DirInfo>> dco_decode_list_list_dir_info(dynamic raw);
 
   @protected
   List<NoticeInfo> dco_decode_list_notice_info(dynamic raw);
@@ -342,6 +351,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DeviceInfo sse_decode_device_info(SseDeserializer deserializer);
 
   @protected
+  DirInfo sse_decode_dir_info(SseDeserializer deserializer);
+
+  @protected
   double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
@@ -389,6 +401,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<DirInfo> sse_decode_list_dir_info(SseDeserializer deserializer);
+
+  @protected
   List<FileInfo> sse_decode_list_file_info(SseDeserializer deserializer);
 
   @protected
@@ -396,6 +411,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<HeldFile> sse_decode_list_held_file(SseDeserializer deserializer);
+
+  @protected
+  List<List<DirInfo>> sse_decode_list_list_dir_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<NoticeInfo> sse_decode_list_notice_info(SseDeserializer deserializer);
@@ -607,6 +627,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_device_info(DeviceInfo self, SseSerializer serializer);
 
   @protected
+  void sse_encode_dir_info(DirInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
@@ -658,6 +681,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_dir_info(List<DirInfo> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_file_info(List<FileInfo> self, SseSerializer serializer);
 
   @protected
@@ -668,6 +694,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_held_file(List<HeldFile> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_list_dir_info(
+    List<List<DirInfo>> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_notice_info(

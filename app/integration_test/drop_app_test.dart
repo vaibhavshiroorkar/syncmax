@@ -1,8 +1,9 @@
 // Files dropped on the window (D46), through the real UI and the real Rust
 // core: what the Windows runner sends in, files in the folder out. Needs no
-// port, so it can run next to an installed Syncmax:
+// port, so it can run next to an installed Syncmax,
+// with a home of its own (else it shows that one's window and ends, D53):
 //
-//   flutter test integration_test/drop_app_test.dart -d windows
+//   SYNCMAX_HOME=/tmp/home flutter test integration_test/drop_app_test.dart -d windows
 
 import 'dart:io';
 

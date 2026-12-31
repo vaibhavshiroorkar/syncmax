@@ -447,7 +447,8 @@ cloud drives have?" The user chose the first two (D51).
       a rename that changes capital letters only is refused (rename
       twice), and renaming a big folder makes the other devices ask first
       (rule 5).
-- [ ] On the PC, a tree of folders on the left.
+- [x] On the PC, a tree of folders on the left (D55, 0.2.23). Left:
+      dropping files or picked items onto a folder of the tree.
 
 ## Small things seen on 2026-12-28
 

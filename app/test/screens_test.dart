@@ -428,6 +428,8 @@ void main() {
             );
           }
           await tester.pump(const Duration(milliseconds: 300));
+          // What came in with that frame shows in the next.
+          await tester.pump(const Duration(milliseconds: 300));
           expect(tester.takeException(), isNull);
           if (shots) {
             await expectLater(

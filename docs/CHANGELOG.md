@@ -8,6 +8,20 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.23 (2026-12-31)
+
+- A folder tree beside the files on the PC (D55). Click a name to go
+  there, or the arrow to look inside without leaving. It opens up to the
+  folder you are in and follows changes by itself. A window narrower than
+  900 px has no tree. V: `app/test/files_tree_test.dart`,
+  `crates/app/tests/files.rs`.
+- On the PC, a folder you come back to is scrolled as you left it.
+- Fixed: a big folder loaded its whole list at once when it opened. It now
+  loads 200 items at a time as you scroll, as it was meant to (D24). V: a
+  test that failed before the fix.
+- Fixed: a photo opened near the end of what was loaded could fail to load
+  the next ones. V: `app/test/viewer_test.dart`.
+
 ## 0.2.22 (2026-12-30)
 
 - Fixed: opening Syncmax on Windows while it was already open, such as in

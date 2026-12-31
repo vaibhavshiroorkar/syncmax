@@ -4,7 +4,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use syncmax_app::{App, FileItem, FileQuery, FileSort, StdOpener};
+use syncmax_app::{App, DirItem, FileItem, FileQuery, FileSort, StdOpener};
 
 fn names(items: &[FileItem]) -> Vec<&str> {
     items.iter().map(|i| i.name.as_str()).collect()
@@ -76,8 +76,24 @@ fn a_folder_lists_its_directories_then_files_in_pages() {
     // seam.
     assert_eq!(whole(&app, &folder, "", 1), top);
 
+    let open = ["", "Reports", "Photos", "Nowhere"].map(String::from);
+    let tree = app.list_dirs(&folder, &open).unwrap();
+
     // Daemon stopped: the app opens the engine itself.
     assert!(app.stop().unwrap());
+    assert_eq!(app.list_dirs(&folder, &open).unwrap(), tree);
+    let level = |i: usize| {
+        let row = |d: &DirItem| (d.path.clone(), d.has_dirs);
+        tree[i].iter().map(row).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        level(0),
+        [("Photos".into(), false), ("Reports".into(), true)]
+    );
+    assert_eq!(level(1), [("Reports/2026".into(), false)]);
+    assert_eq!(tree[1][0].name, "2026");
+    assert!(level(2).is_empty() && level(3).is_empty());
+    assert!(app.list_dirs(&folder, &["../x".into()]).is_err());
     let reports = whole(&app, &folder, "Reports", 1);
     assert_eq!(names(&reports), ["2026", "plan.docx"]);
     assert_eq!(reports[0].path, "Reports/2026");

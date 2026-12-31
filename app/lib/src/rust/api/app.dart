@@ -150,6 +150,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// many folders this device left.
   Future<int> leaveAllFolders();
 
+  /// The subdirectories of each of `dirs`, for the folder tree (D55).
+  /// Empty for one that is not there.
+  Future<List<List<DirInfo>>> listDirs({
+    required String folderId,
+    required List<String> dirs,
+  });
+
   /// Up to `limit` items of directory `dir` ("" for the top) in a folder,
   /// subdirectories first, from the index. With words in `search`, the
   /// files at any depth under `dir` that have them all in their path.
@@ -499,6 +506,35 @@ class DeviceInfo {
           name == other.name &&
           listens == other.listens &&
           port == other.port;
+}
+
+/// A subdirectory in the folder tree (D55).
+class DirInfo {
+  final String name;
+
+  /// Folder-relative, with `/`.
+  final String path;
+
+  /// It has subdirectories of its own.
+  final bool hasDirs;
+
+  const DirInfo({
+    required this.name,
+    required this.path,
+    required this.hasDirs,
+  });
+
+  @override
+  int get hashCode => name.hashCode ^ path.hashCode ^ hasDirs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DirInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          path == other.path &&
+          hasDirs == other.hasDirs;
 }
 
 /// What `read_file` read; `cut` if the file is longer.

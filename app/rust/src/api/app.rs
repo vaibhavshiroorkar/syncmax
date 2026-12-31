@@ -405,6 +405,15 @@ pub struct FileListing {
     pub next: Option<String>,
 }
 
+/// A subdirectory in the folder tree (D55).
+pub struct DirInfo {
+    pub name: String,
+    /// Folder-relative, with `/`.
+    pub path: String,
+    /// It has subdirectories of its own.
+    pub has_dirs: bool,
+}
+
 /// A file the user picked to add to a folder (D34): a path on a PC, or on
 /// Android a file descriptor the host opened from the picker, which this
 /// call then owns and closes.
@@ -744,6 +753,25 @@ impl SyncmaxApp {
             items: p.items.into_iter().map(file_info).collect(),
             next: p.next,
         })
+    }
+
+    /// The subdirectories of each of `dirs`, for the folder tree (D55).
+    /// Empty for one that is not there.
+    pub fn list_dirs(&self, folder_id: String, dirs: Vec<String>) -> Result<Vec<Vec<DirInfo>>> {
+        let all = self.0.list_dirs(&folder_id, &dirs)?;
+        Ok(all
+            .into_iter()
+            .map(|level| {
+                level
+                    .into_iter()
+                    .map(|d| DirInfo {
+                        name: d.name,
+                        path: d.path,
+                        has_dirs: d.has_dirs,
+                    })
+                    .collect()
+            })
+            .collect())
     }
 
     /// Delete files, or directories with everything in them, on every

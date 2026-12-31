@@ -115,7 +115,8 @@ class _PhotoPageState extends State<PhotoPage> {
   @override
   void initState() {
     super.initState();
-    _moreIfNear();
+    // The list below redraws as it loads, which it cannot during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _moreIfNear());
   }
 
   @override
@@ -128,7 +129,7 @@ class _PhotoPageState extends State<PhotoPage> {
   /// hold long runs of other files, so one swipe asks for a few pages at
   /// most, and the next swipe goes on.
   Future<void> _moreIfNear() async {
-    if (_asking || _complete) return;
+    if (!mounted || _asking || _complete) return;
     _asking = true;
     for (var i = 0; i < 5 && at >= photos.length - 2; i++) {
       final got = await widget.more();

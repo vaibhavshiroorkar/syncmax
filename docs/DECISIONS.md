@@ -9,6 +9,45 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2026-12-31 D55. A folder tree on the PC
+
+The last part of the file explorer the user asked for (D51, D52): "On the
+PC, a tree of folders on the left", as cloud drives have.
+
+**Decision** (V: `app/test/files_tree_test.dart`,
+`crates/app/tests/files.rs`, `crates/app/tests/moves.rs`, and the real
+Windows app in `app/integration_test/tree_app_test.dart`, 2026-12-31).
+
+- The tree is on the left of the Files page, from a window width of 900 px.
+  Phones have none: the path at the top does that job there.
+- A click on a name shows that folder. The arrow opens and closes a folder
+  in the tree and leaves the list alone.
+- The way to the folder shown is always opened, also when you got there
+  through the list.
+- On a PC the Files page is now one page for all its folders. Before, each
+  folder was a page of its own, and a tree would slide away with every
+  click. Back still goes up a level, then leaves. Phones keep a page per
+  folder, which Android's Back gesture expects.
+- A search and a selection end when you go to another folder. The page
+  remembers how far each folder was scrolled.
+- `App::list_dirs` answers all open folders in one look at the index, so
+  one answer never holds a renamed folder twice. It is asked only when the
+  folder's status changes, after a change made on the page, or when a
+  folder is opened.
+- Cost (V, a throwaway program on this PC, 2026-12-31, index in memory):
+  365 folders of 300 photos take about 50 ms with their arrows, and 3,000
+  folders of 2 files 70 to 120 ms.
+
+**Rejected**:
+
+- Taking the folders from `list_files`: with other orders than by name it
+  reads every file of a folder, and it needs a call per open folder.
+- Loading the whole tree at once: a folder may hold very many folders, and
+  most are never opened.
+- Dropping files onto the tree: not asked for, noted in PENDING.
+
+---
+
 ## 2026-12-30 D54. The Android file has one name in every release
 
 The user asked why Download for Android opens GitHub instead of downloading.

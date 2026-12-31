@@ -162,6 +162,11 @@ pages of one folder, not sections, so there is still no sidebar or
 drawer. It takes the pattern when it grows a second section (PENDING, UI
 follow-ups).
 
+The Files page on a PC has a folder tree in that place (D55): 260 px wide,
+side color, a line on its right. Its rows are 36 high, not 52, since a tree
+is long. The current one is a pill in accent soft, weight 600. Rows ease in
+and out as a folder opens and closes.
+
 The History page's filter is the family's search field (48 high, pill
 radius `Radii.search`, fill, no border). Its icons `info`, `search`,
 `file` and `close` are Readmax's (V, `readmax/src/ui/Icon.tsx` lines
