@@ -118,6 +118,39 @@ void main() {
     expect(crumb(''), findsNothing);
   });
 
+  for (final phone in [false, true]) {
+    testWidgets('nothing moves from folder to folder '
+        '(${phone ? 'phone' : 'PC'})', (tester) async {
+      await show(
+        tester,
+        top,
+        phone: phone,
+        size: phone ? const Size(400, 800) : const Size(1280, 900),
+      );
+      List<Rect> places(String first) => [
+        for (final k in ['search', 'sort', 'view'])
+          tester.getRect(find.byKey(Key('files-$k'))),
+        tester.getRect(find.byKey(Key('file-$first'))).topLeft & Size.zero,
+      ];
+      final before = places('Photos');
+      await tester.tap(find.byKey(const Key('file-Reports')));
+      await tester.pumpAndSettle();
+      expect(places('Reports/2026'), before);
+      await tester.tap(find.byKey(const Key('file-Reports/2026')));
+      // Also not for a moment.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      if (!phone) {
+        expect(
+          tester.getRect(find.byKey(const Key('files-search'))),
+          before.first,
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(places('Reports/2026/budget.xlsx'), before);
+    });
+  }
+
   testWidgets('a file opens in its app, and its menu shows it or its history', (
     tester,
   ) async {

@@ -258,16 +258,7 @@ class _MovePageState extends State<MovePage> {
           return ListView(
             padding: page,
             children: [
-              if (dir.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: Space.m),
-                  child: Text(
-                    widget.folder.name,
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                )
-              else
-                Crumbs(top: widget.folder.name, dir: dir, onUp: _up),
+              Crumbs(top: widget.folder.name, dir: dir, onUp: _up),
               const SizedBox(height: Space.s),
               ..._list(),
             ],

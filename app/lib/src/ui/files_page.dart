@@ -895,18 +895,14 @@ class _FilesPageState extends State<FilesPage>
             );
             return Column(
               children: [
-                EasedHeight(
-                  child: _dir.isEmpty
-                      ? const SizedBox(width: double.infinity)
-                      : Padding(
-                          // The first name lines up with the list.
-                          padding: side - const EdgeInsets.only(left: Space.s),
-                          child: Crumbs(
-                            top: widget.folder.name,
-                            dir: _dir,
-                            onUp: _goUp,
-                          ),
-                        ),
+                Padding(
+                  // The first name lines up with the list.
+                  padding: side - const EdgeInsets.only(left: Space.s),
+                  child: Crumbs(
+                    top: widget.folder.name,
+                    dir: _dir,
+                    onUp: _goUp,
+                  ),
                 ),
                 Expanded(
                   child: KeyedSubtree(

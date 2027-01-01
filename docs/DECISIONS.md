@@ -9,6 +9,26 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D56. The path is always on the Files page
+
+The user: "I don't like the UI moving around". The path row was only in
+subfolders, so the whole page moved down by its height on the way in, and
+up on the way out.
+
+**Decision** (V: `app/test/files_test.dart`, PC and phone, and
+`app/test/files_arrange_test.dart`): the path row is always there. At the
+folder's top it is the folder's name alone. "Move to..." does the same.
+
+**Rejected**:
+
+- An empty gap at the top: it looks like something is missing.
+- The path in the title's place: long paths do not fit beside the buttons.
+
+**Cost**: one row less for the list at the folder's top, where the title
+says the same name.
+
+---
+
 ## 2026-12-31 D55. A folder tree on the PC
 
 The last part of the file explorer the user asked for (D51, D52): "On the

@@ -255,8 +255,9 @@ sibling file):
 - Move opens a page with folders only: `folder` icon, name, chevron. One
   button along the bottom names the folder it moves to, and is off where
   the items already are.
-- The path above a subfolder's list is `labelLarge`, soft but for the last
-  part, with 16 px chevrons between.
+- The path above the list is `labelLarge`, soft but for the last part, with
+  16 px chevrons between. It is there at the folder's top too, so nothing
+  moves from folder to folder (D56).
 - A file shown in the app (D40) keeps the page color and the app bar with
   its name and details; Share (`share` icon) and Open in another app
   (`external`) are at the right. A photo fills the rest of the window, and all of

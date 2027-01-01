@@ -7,6 +7,7 @@ import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/arrange.dart';
 import 'package:syncmax/src/ui/files_page.dart';
+import 'package:syncmax/src/ui/files_parts.dart';
 import 'package:syncmax/src/ui/theme.dart';
 import 'package:syncmax/src/words.dart';
 
@@ -216,6 +217,24 @@ void main() {
     expect(find.text('Moved 1 folder and 1 file to May.'), findsOne);
     expect(key('file-a.jpg'), findsNothing);
     expect(find.text('2 selected'), findsNothing);
+  });
+
+  testWidgets('the list to move to stays where it is in every folder', (
+    tester,
+  ) async {
+    await show(tester);
+    await menu(tester, 'a.jpg', 'move');
+    Offset at(String k) => tester.getTopLeft(key(k));
+    Offset name() => tester.getTopLeft(
+      find.descendant(
+        of: find.byType(Crumbs),
+        matching: find.text('Documents'),
+      ),
+    );
+    final (first, path) = (at('move-to-Trips'), name());
+    await tap(tester, 'move-to-Trips');
+    expect(at('move-to-Trips/May'), first);
+    expect(name(), path);
   });
 
   testWidgets('a folder made while moving is where it goes', (tester) async {

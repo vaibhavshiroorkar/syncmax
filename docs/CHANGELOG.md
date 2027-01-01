@@ -8,6 +8,14 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.24 (2027-01-02)
+
+- Fixed: the Files page moved down when you went into a folder and back up
+  when you left it. The path is now always there, also at the folder's
+  top, so search, order and the list stay where they are (D56). The same
+  in "Move to...". V: tests in `app/test/files_test.dart` and
+  `app/test/files_arrange_test.dart` that failed before the fix.
+
 ## 0.2.23 (2026-12-31)
 
 - A folder tree beside the files on the PC (D55). Click a name to go

@@ -9,6 +9,8 @@ import 'theme.dart';
 
 /// Where the page is in its folder: `Documents > Reports > 2026`. Each
 /// part but the last leads there. A long path starts scrolled to its end.
+/// At the folder's top it is only the folder's name, and as high, so that
+/// nothing below it moves from folder to folder (D56).
 class Crumbs extends StatelessWidget {
   const Crumbs({
     super.key,
@@ -20,17 +22,22 @@ class Crumbs extends StatelessWidget {
   /// The folder's name.
   final String top;
 
-  /// Folder-relative, with `/`; not ''.
+  /// Folder-relative, with `/`; '' for the folder's top.
   final String dir;
 
   /// Called with how many levels to go up.
   final ValueChanged<int> onUp;
 
+  static const _style = ButtonStyle(
+    padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: Space.s)),
+  );
+
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme.labelLarge!;
     final soft = MaxColors.of(context).inkSoft;
-    final parts = dir.split('/');
+    final parts = dir.isEmpty ? const <String>[] : dir.split('/');
+    final here = parts.isEmpty ? top : parts.last;
     final up = [
       for (var i = 0; i < parts.length; i++)
         (
@@ -51,20 +58,22 @@ class Crumbs extends StatelessWidget {
                 message: 'Go to ${p.name}',
                 child: TextButton(
                   key: Key('crumb-${p.dir}'),
-                  style: const ButtonStyle(
-                    padding: WidgetStatePropertyAll(
-                      EdgeInsets.symmetric(horizontal: Space.s),
-                    ),
-                  ),
+                  style: _style,
                   onPressed: () => onUp(p.levels),
                   child: Text(p.name, style: text.copyWith(color: soft)),
                 ),
               ),
               LineIcon(LinePaths.chevronRight, size: 16, color: soft),
             ],
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.s),
-              child: Text(parts.last, style: text),
+            // A button too, so that the row is as high with no other in it.
+            Semantics(
+              label: here,
+              excludeSemantics: true,
+              child: TextButton(
+                style: _style,
+                onPressed: null,
+                child: Text(here, style: text),
+              ),
             ),
           ],
         ),
