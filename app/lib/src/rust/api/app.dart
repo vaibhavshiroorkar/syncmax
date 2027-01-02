@@ -239,6 +239,13 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
     required int limit,
   });
 
+  /// Take a device out of a folder, on every device in it (D62). It
+  /// keeps its files.
+  Future<void> removeDevice({
+    required String folderId,
+    required String deviceId,
+  });
+
   Future<void> removeFolder({required String folderId});
 
   /// Remove files from this device only (D47). Waits until another
@@ -339,14 +346,15 @@ class ActivityInfo {
   /// When this device recorded it, milliseconds since 1970.
   final PlatformInt64 atMs;
 
-  /// "added", "changed", "moved", "deleted", "restored", "paired", or
-  /// "joined" for a device that paired with another one (D61).
+  /// "added", "changed", "moved", "deleted" or "restored" for a file. For
+  /// a device: "paired", "joined" if it paired with another one (D61),
+  /// "removed", or "left" if `device` took this one out (D62).
   final String action;
 
   /// Folder-relative with `/`; empty for a pairing.
   final String path;
 
-  /// Where a moved file was before.
+  /// Where a moved file was before; who removed a device.
   final String? from;
   final bool isDir;
 

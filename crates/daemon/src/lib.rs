@@ -97,6 +97,9 @@ pub fn folder_add(
         path: location.to_path_buf(),
         paused: false,
         rules: None,
+        since: 0,
+        removed: Default::default(),
+        left: None,
     };
     cfg.folders.push(fc.clone());
     folder::create(&daemon::spec(

@@ -7,7 +7,7 @@
 //! The caller holds the home lock for as long as `run` runs, and decides
 //! when it stops: Ctrl-C for the CLI, the Quit menu for the app.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -41,6 +41,8 @@ const MEMBERS_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often a dialer asks again over a link that stays up. Devices that
 /// can be dialed are told of news at once; a phone has to ask.
 const MEMBERS_EVERY: Duration = Duration::from_secs(10 * 60);
+/// How long after a removal each start still tries to tell that device.
+const TELL_FOR: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// Where pairing links go while the daemon runs. The app puts a sender
 /// here while it shows a pairing code; with none set, pairing is refused.
@@ -82,6 +84,8 @@ struct Routes {
     folders: HashMap<FolderId, Sender<Ev>>,
     gates: HashMap<FolderId, Arc<Gate>>,
     shared: Mutex<HashMap<DeviceId, Vec<FolderId>>>,
+    /// The dial loops that run, so a device let in again gets one only.
+    dialing: Mutex<HashSet<(DeviceId, FolderId)>>,
     link_no: AtomicU64,
     pair_inbox: PairInbox,
 }
@@ -94,11 +98,40 @@ impl Routes {
 
     fn route(&self, peer: &DeviceId, opening: &[u8]) -> Option<(FolderId, Sender<Ev>)> {
         let folder = FolderId::from_slice(opening)?;
-        let shared = self.shared.lock().expect("shared lock");
-        if !shared.get(peer)?.contains(&folder) {
+        if !self.shares(peer, &folder) {
             return None;
         }
         Some((folder, self.folders.get(&folder)?.clone()))
+    }
+
+    fn shares(&self, peer: &DeviceId, folder: &FolderId) -> bool {
+        let shared = self.shared.lock().expect("shared lock");
+        shared.get(peer).is_some_and(|f| f.contains(folder))
+    }
+
+    /// Stop sharing `folder` with `peer`: its links close, and its dial
+    /// loop ends at its next turn.
+    fn cut(&self, peer: DeviceId, folder: FolderId) {
+        let mut shared = self.shared.lock().expect("shared lock");
+        if let Some(f) = shared.get_mut(&peer) {
+            f.retain(|f| *f != folder);
+        }
+        drop(shared);
+        let _ = self.folders[&folder].send(Ev::Cut {
+            peer,
+            why: "taken out of the folder",
+        });
+    }
+
+    /// True if the dial loop of `peer` must go on. Under the set's lock, so
+    /// a device let in meanwhile keeps this loop or starts its own.
+    fn keeps_dialing(&self, peer: DeviceId, folder: FolderId) -> bool {
+        let mut dialing = self.dialing.lock().expect("dialing lock");
+        let on = self.shares(&peer, &folder);
+        if !on {
+            dialing.remove(&(peer, folder));
+        }
+        on
     }
 
     fn spawn(&self, job: impl Future<Output = ()> + Send + 'static) {
@@ -228,6 +261,7 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         folders,
         gates,
         shared: Mutex::new(shared),
+        dialing: Mutex::new(HashSet::new()),
         link_no: AtomicU64::new(0),
         pair_inbox: opts.pair_inbox,
     });
@@ -243,10 +277,12 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
         let ids = routes.shared.lock().expect("shared lock")[&peer].clone();
         for f in ids {
             if routes.folders.contains_key(&f) {
-                tasks.spawn(dial_loop(node.clone(), routes.clone(), peer, addr, f));
+                start_dialing(&node, &routes, peer, addr, f);
             }
         }
     }
+
+    tell_removed(&node, &routes, &cfg)?;
 
     if let Some(calls) = &opts.calls {
         *calls.lock().expect("folder calls lock") = by_conf_id;
@@ -354,6 +390,10 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
             continue;
         }
         let Some((folder, tx)) = routes.route(&link.remote, &link.opening) else {
+            if members && let Some(folder) = was_removed(&routes, &link) {
+                routes.spawn(answer_members(node.clone(), routes.clone(), link, folder));
+                continue;
+            }
             syncmax_types::log!(
                 "refused a device not paired for that folder",
                 "{}",
@@ -375,6 +415,20 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
     }
 }
 
+/// Keep a link to `peer` for `folder`, unless a loop does that already.
+fn start_dialing(
+    node: &Node,
+    routes: &Arc<Routes>,
+    peer: DeviceId,
+    addr: SocketAddr,
+    folder: FolderId,
+) {
+    let mut dialing = routes.dialing.lock().expect("dialing lock");
+    if dialing.insert((peer, folder)) {
+        routes.spawn(dial_loop(node.clone(), routes.clone(), peer, addr, folder));
+    }
+}
+
 async fn dial_loop(
     node: Node,
     routes: Arc<Routes>,
@@ -386,7 +440,7 @@ async fn dial_loop(
     let mut backoff = BACKOFF_MIN;
     // Log the first failure of each outage, not every retry.
     let mut quiet = false;
-    loop {
+    while routes.keeps_dialing(peer, folder) {
         if routes.held(&folder) {
             tokio::time::sleep(PAUSED_POLL).await;
             backoff = BACKOFF_MIN;
@@ -402,10 +456,13 @@ async fn dial_loop(
                 backoff = BACKOFF_MIN;
                 quiet = false;
                 let link_no = routes.link_no.fetch_add(1, Ordering::Relaxed);
+                // On its own: a device that refuses this link may still have
+                // to say that it took this one out.
+                spawn_ask(&node, &routes, peer, addr, folder);
                 let ask = async {
                     loop {
-                        ask_members(&node, &routes, peer, addr, folder).await;
                         tokio::time::sleep(MEMBERS_EVERY).await;
+                        ask_members(&node, &routes, peer, addr, folder).await;
                     }
                 };
                 tokio::select! {
@@ -492,7 +549,7 @@ async fn ask_members(
     folder: FolderId,
 ) {
     let swap = async {
-        let mine = members::list(&routes.home.load()?, &folder.to_string());
+        let mine = members::list(&routes.home.load()?, &folder.to_string(), peer);
         let mut link = node
             .dial(peer, addr, MEMBERS_ALPN, folder.as_bytes())
             .await?;
@@ -513,12 +570,49 @@ async fn ask_members(
     }
 }
 
+fn spawn_ask(
+    node: &Node,
+    routes: &Arc<Routes>,
+    peer: DeviceId,
+    addr: SocketAddr,
+    folder: FolderId,
+) {
+    let (node, r) = (node.clone(), routes.clone());
+    routes.spawn(async move { ask_members(&node, &r, peer, addr, folder).await });
+}
+
+/// The folder a refused link asks about, if its device was taken out of it
+/// (D62): then it may hear that, and nothing else.
+fn was_removed(routes: &Routes, link: &Link) -> Option<FolderId> {
+    let folder = FolderId::from_slice(&link.opening)?;
+    match members::is_removed(&routes.home, &folder.to_string(), link.remote) {
+        Ok(out) => out.then_some(folder),
+        Err(e) => {
+            syncmax_types::log!("could not look up a device", "{e}");
+            None
+        }
+    }
+}
+
+/// Try to tell devices taken out lately, for those that do not dial here.
+fn tell_removed(node: &Node, routes: &Arc<Routes>, cfg: &Config) -> Result<()> {
+    let recent = folder::now() - TELL_FOR.as_nanos() as i64;
+    for f in &cfg.folders {
+        for (id, gone) in f.removed.iter().filter(|(_, g)| g.at > recent) {
+            if let (Ok(peer), Some(addr)) = (id.parse(), gone.addr) {
+                spawn_ask(node, routes, peer, addr, f.folder_id()?);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The other side of [`ask_members`], for a link that [`Routes::route`]
-/// let in.
+/// or [`was_removed`] let in.
 async fn answer_members(node: Node, routes: Arc<Routes>, mut link: Link, folder: FolderId) {
     let swap = async {
         let theirs = link.reader.recv_max(members::MAX_LIST).await?;
-        let mine = members::list(&routes.home.load()?, &folder.to_string());
+        let mine = members::list(&routes.home.load()?, &folder.to_string(), link.remote);
         link.send(&mine).await?;
         // The asker closes once it has the list.
         link.closer().closed().await;
@@ -547,7 +641,14 @@ fn take_members(node: &Node, routes: &Arc<Routes>, from: DeviceId, folder: Folde
             return;
         }
     };
-    let mut names = learned.names;
+    for peer in &learned.cut {
+        syncmax_types::log!("a device was taken out of a folder", "{}", peer.short());
+        routes.cut(*peer, folder);
+    }
+    for (peer, addr) in &learned.tell {
+        spawn_ask(node, routes, *peer, *addr, folder);
+    }
+    let mut names = learned.names.clone();
     for j in &learned.joined {
         syncmax_types::log!(
             "a device joined a folder",
@@ -568,24 +669,24 @@ fn take_members(node: &Node, routes: &Arc<Routes>, from: DeviceId, folder: Folde
     }
     for j in &learned.joined {
         if let Some(addr) = j.dial {
-            let (node, routes) = (node.clone(), routes.clone());
-            let (peer, r) = (j.device, routes.clone());
-            r.spawn(dial_loop(node, routes, peer, addr, folder));
+            start_dialing(node, routes, j.device, addr, folder);
         }
     }
-    if !learned.joined.is_empty() {
-        tell_others(node, routes, from, folder, &learned.joined);
+    if !learned.joined.is_empty() || !learned.cut.is_empty() {
+        tell_others(node, routes, from, folder, &learned);
     }
 }
 
-/// Tell the devices known before this news, if they can be dialed. The
-/// new ones are asked once their links are up.
+/// Tell the devices known before this news. The new ones are asked once
+/// their links are up. A phone cannot be dialed: for a removal its link is
+/// closed, and it asks as it connects again. Who joined can wait until it
+/// asks by itself.
 fn tell_others(
     node: &Node,
     routes: &Arc<Routes>,
     from: DeviceId,
     folder: FolderId,
-    new: &[members::Joined],
+    news: &members::Learned,
 ) {
     let cfg = match routes.home.load() {
         Ok(c) => c,
@@ -596,14 +697,21 @@ fn tell_others(
     };
     let id = folder.to_string();
     for p in cfg.peers.iter().filter(|p| p.folders.contains(&id)) {
-        let (Ok(peer), Some(addr)) = (p.device_id(), p.addr) else {
+        let Ok(peer) = p.device_id() else {
             continue;
         };
-        if peer == from || new.iter().any(|j| j.device == peer) {
+        if peer == from || news.joined.iter().any(|j| j.device == peer) {
             continue;
         }
-        let (node, routes) = (node.clone(), routes.clone());
-        let r = routes.clone();
-        r.spawn(async move { ask_members(&node, &routes, peer, addr, folder).await });
+        match p.addr {
+            Some(addr) => spawn_ask(node, routes, peer, addr, folder),
+            None if !news.cut.is_empty() => {
+                let _ = routes.folders[&folder].send(Ev::Cut {
+                    peer,
+                    why: "news of a removal",
+                });
+            }
+            None => {}
+        }
     }
 }

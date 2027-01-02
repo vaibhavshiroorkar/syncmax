@@ -57,6 +57,32 @@ pub struct FolderConf {
     /// for Wi-Fi unless the user says otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rules: Option<Rules>,
+    /// When this device was let in, by the clock of the device that did it.
+    /// Zero if it made the folder, or joined before 0.2.31.
+    #[serde(default)]
+    pub since: i64,
+    /// Devices taken out of the folder, by id (D62). Passed on, so a list
+    /// that still names one does not bring it back.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub removed: BTreeMap<String, Gone>,
+    /// Set when another device took this one out. Never passed on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Gone>,
+}
+
+/// A device that was taken out of a folder (D62).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gone {
+    pub name: String,
+    /// The device that did it: id and name.
+    pub by: String,
+    pub by_name: String,
+    /// Nanoseconds since 1970. The later of this and [`PeerConf::since`]
+    /// counts.
+    pub at: i64,
+    /// Where the removed device could be dialed, to tell it.
+    #[serde(default)]
+    pub addr: Option<SocketAddr>,
 }
 
 impl FolderConf {
@@ -85,6 +111,9 @@ pub struct PeerConf {
     /// The same for a folder where another device told of it (D61).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub joined: BTreeMap<String, i64>,
+    /// When it was let into each folder, as all its devices know it (D62).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub since: BTreeMap<String, i64>,
 }
 
 /// A cloud store some folders sync through (M3).

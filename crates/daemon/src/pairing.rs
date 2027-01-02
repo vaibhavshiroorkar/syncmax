@@ -96,6 +96,12 @@ fn find_folder<'a>(cfg: &'a Config, name: Option<&str>) -> Result<&'a FolderConf
     .ok_or_else(|| Error::Config("name the folder to share".into()))
 }
 
+/// When a device let in now counts as let in: after any removal known here.
+fn let_in_at(fc: &FolderConf, device: &DeviceId) -> i64 {
+    let gone = fc.removed.get(&device.to_string());
+    now().max(gone.map_or(0, |g| g.at.saturating_add(1)))
+}
+
 /// A grant of `fc` to `peer`, signed by this device.
 fn make_grant(
     key: &DeviceKey,
@@ -109,7 +115,7 @@ fn make_grant(
             device,
             name: name.to_string(),
             added_by: key.id(),
-            added_at: now(),
+            added_at: let_in_at(fc, &device),
         }
         .sign(key)
     };
@@ -132,8 +138,18 @@ fn record(
     let _writing = home.writing();
     let mut cfg = home.load()?;
     let me = home.key()?.id();
+    // Zero for the device that gave the folder: only the others know when
+    // it was let in, and their lists tell.
+    let mut since = 0;
     let fc = match (offer, p.grant) {
-        (Offer::Give(name), None) => find_folder(&cfg, name.as_deref())?.clone(),
+        (Offer::Give(name), None) => {
+            let fc = find_folder(&cfg, name.as_deref())?.clone();
+            since = let_in_at(&fc, &p.peer);
+            for f in cfg.folders.iter_mut().filter(|f| f.id == fc.id) {
+                f.removed.remove(&p.peer.to_string());
+            }
+            fc
+        }
         (Offer::Take(_) | Offer::TakeInto(_), Some(g)) => {
             let id = g.folder.to_string();
             if cfg.folders.iter().any(|f| f.id == id) {
@@ -149,6 +165,13 @@ fn record(
                 path: offer.place(&g.folder_name)?,
                 paused: false,
                 rules: None,
+                since: g
+                    .records
+                    .iter()
+                    .find(|r| r.record.device == me)
+                    .map_or(0, |r| r.record.added_at),
+                removed: Default::default(),
+                left: None,
             };
             if let Some(dest) = home.set_aside(&fc.id, now())? {
                 syncmax_types::log!(
@@ -175,6 +198,7 @@ fn record(
             paired: [(fc.id.clone(), now())].into(),
             folders: vec![fc.id.clone()],
             joined: Default::default(),
+            since: [(fc.id.clone(), since)].into(),
         },
     );
     home.save(&cfg)?;
@@ -308,6 +332,7 @@ fn add_peer(peers: &mut Vec<PeerConf>, p: PeerConf) {
                 }
             }
             q.paired.extend(p.paired);
+            q.since.extend(p.since);
             q.addr = p.addr.or(q.addr);
             q.dial = p.dial;
             q.name = p.name;

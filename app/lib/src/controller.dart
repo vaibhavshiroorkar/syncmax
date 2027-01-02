@@ -462,6 +462,13 @@ class AppController extends ChangeNotifier {
     await _guard(_schedule);
   }
 
+  /// Take a device out of a folder, everywhere (D62).
+  Future<void> removeDevice(FolderInfo f, PeerInfo p) async {
+    await app.removeDevice(folderId: f.id, deviceId: p.id);
+    await refresh();
+    await _guard(_schedule);
+  }
+
   /// Turn auto sync off or back on for one folder (D25).
   Future<void> setPaused(FolderInfo f, bool paused) async {
     await app.setPaused(folderId: f.id, paused: paused);

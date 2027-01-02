@@ -332,6 +332,10 @@ String activityText(List<ActivityInfo> g) {
   final a = g.first;
   if (a.action == 'paired') return 'Paired with ${a.device}';
   if (a.action == 'joined') return '${a.device} joined the folder';
+  if (a.action == 'left') return '${a.device} removed this device';
+  if (a.action == 'removed') {
+    return a.here ? 'You removed ${a.device}' : '${a.from} removed ${a.device}';
+  }
   final name = baseName(a.path);
   final what = g.length == 1
       ? (a.isDir ? 'folder $name' : name)

@@ -78,6 +78,10 @@ their own, with any PC in it. The devices tell each other who is in the
 folder and sync directly, so no single PC has to be on. Two phones sync
 through a PC.
 
+V, D62. Settings, Folder lists who shares the folder. Remove takes a device
+out on every device that hears of it; it keeps its files. Not possible with
+a cloud store on the folder.
+
 V, D31. Settings, History sets how long this device keeps replaced
 and deleted versions (30 days by default) and an optional size limit.
 Empty history removes them all here; the files stay. With the daemon

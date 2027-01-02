@@ -55,12 +55,13 @@ pub struct ActivityView {
     pub id: i64,
     /// When this device recorded it, milliseconds since 1970.
     pub at_ms: i64,
-    /// "added", "changed", "moved", "deleted", "restored", "paired", or
-    /// "joined" for a device that paired with another one (D61).
+    /// "added", "changed", "moved", "deleted" or "restored" for a file. For
+    /// a device: "paired", "joined" if it paired with another one (D61),
+    /// "removed", or "left" if `device` took this one out (D62).
     pub action: String,
-    /// Empty for a pairing.
+    /// Empty for a device.
     pub path: String,
-    /// Where a moved file was before.
+    /// Where a moved file was before; who removed a device.
     pub from: Option<String>,
     /// It is about a folder (D57), not a file.
     pub dir: bool,
@@ -111,25 +112,39 @@ impl App {
 
     fn pairings(&self, folder: &str) -> Result<Vec<ActivityView>> {
         let cfg = self.home.load()?;
-        let peers = cfg.peers.into_iter().zip(1..);
-        Ok(peers
-            .filter_map(|(p, n)| {
-                let (action, at) = match p.paired.get(folder) {
-                    Some(at) => ("paired", *at),
-                    None => ("joined", *p.joined.get(folder)?),
-                };
-                Some(ActivityView {
-                    id: -n,
-                    at_ms: at / 1_000_000,
-                    action: action.into(),
-                    path: String::new(),
-                    from: None,
-                    dir: false,
-                    device: p.name,
-                    here: false,
-                })
-            })
-            .collect())
+        let me = self.home.key()?.id().to_string();
+        let row = |action: &str, at: i64, device: String| ActivityView {
+            id: 0,
+            at_ms: at / 1_000_000,
+            action: action.into(),
+            path: String::new(),
+            from: None,
+            dir: false,
+            device,
+            here: false,
+        };
+        let mut rows = Vec::new();
+        for p in cfg.peers {
+            if let Some(at) = p.paired.get(folder) {
+                rows.push(row("paired", *at, p.name));
+            } else if let Some(at) = p.joined.get(folder) {
+                rows.push(row("joined", *at, p.name));
+            }
+        }
+        for f in cfg.folders.into_iter().filter(|f| f.id == folder) {
+            for g in f.removed.into_values() {
+                rows.push(ActivityView {
+                    here: g.by == me,
+                    from: Some(g.by_name),
+                    ..row("removed", g.at, g.name)
+                });
+            }
+            rows.extend(f.left.map(|g| row("left", g.at, g.by_name)));
+        }
+        for (r, n) in rows.iter_mut().zip(1..) {
+            r.id = -n;
+        }
+        Ok(rows)
     }
 
     /// Change how much history this device keeps for `folder` (D31) and

@@ -163,3 +163,105 @@ fn phones_learn_the_pcs_but_not_each_other() {
     let r = p.app.sync_once(LIMIT, wait_for_pc).unwrap();
     assert!(r.synced && r.seconds < 15.0, "{r:?}");
 }
+
+impl Device {
+    fn folder_id(&self) -> String {
+        self.app.folders().unwrap()[0].id.clone()
+    }
+
+    fn remove(&self, name: &str) {
+        let f = &self.app.folders().unwrap()[0];
+        let p = f.peers.iter().find(|p| p.name == name).unwrap();
+        self.app.remove_device(&f.id, &p.id).unwrap();
+    }
+
+    fn logged(&self, action: &str, device: &str) -> bool {
+        let q = syncmax_app::ActivityQuery {
+            limit: 50,
+            ..Default::default()
+        };
+        let log = self.app.activity(&self.folder_id(), q).unwrap();
+        log.iter().any(|l| l.action == action && l.device == device)
+    }
+}
+
+fn three(tmp: &tempfile::TempDir, c_listens: bool) -> (Device, Device, Device) {
+    let a = host(tmp);
+    let (b, c) = (
+        Device::new(tmp, "b", true),
+        Device::new(tmp, "c", c_listens),
+    );
+    join(&a, &b);
+    join(&a, &c);
+    wait("all know each other", || {
+        a.knows() == ["b", "c"] && b.knows() == ["a", "c"] && c.knows() == ["a", "b"]
+    });
+    wait("the first files", || {
+        b.has("start.txt") && c.has("start.txt")
+    });
+    (a, b, c)
+}
+
+/// D62: after a removal nothing goes to the device or comes from it, on
+/// any device, and it keeps its files.
+fn a_removal_reaches_everyone(c_listens: bool) {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b, c) = three(&tmp, c_listens);
+    a.remove("c");
+    wait("b hears of it", || b.knows() == ["a"]);
+    wait("c hears of it", || c.knows().is_empty());
+    assert_eq!(a.knows(), ["b"]);
+    b.write("after.txt");
+    c.write("from-c.txt");
+    wait("a and b sync on", || a.has("after.txt"));
+    std::thread::sleep(Duration::from_secs(4));
+    assert!(!c.has("after.txt") && c.has("start.txt"));
+    assert!(!a.has("from-c.txt") && !b.has("from-c.txt"));
+    assert!(a.logged("removed", "c") && b.logged("removed", "c"));
+    assert!(c.logged("left", "a"), "it says who removed it");
+}
+
+#[test]
+fn a_removed_pc_is_out_everywhere() {
+    a_removal_reaches_everyone(true);
+}
+
+#[test]
+fn a_removed_phone_is_out_everywhere() {
+    a_removal_reaches_everyone(false);
+}
+
+#[test]
+fn a_device_that_was_off_hears_of_a_removal_and_cannot_undo_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b, c) = three(&tmp, true);
+    b.app.stop().unwrap();
+    // c is off too, so nobody can tell it; b's list still names it.
+    c.app.stop().unwrap();
+    a.remove("c");
+    b.app.start().unwrap();
+    wait("b hears of it", || b.knows() == ["a"]);
+    std::thread::sleep(Duration::from_secs(3));
+    assert_eq!(a.knows(), ["b"], "b's old list brings nobody back");
+    a.write("after.txt");
+    c.app.start().unwrap();
+    wait("c hears of it", || c.knows().is_empty());
+    assert!(!c.has("after.txt"));
+}
+
+#[test]
+fn a_removed_device_can_be_let_in_again() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (a, b, mut c) = three(&tmp, true);
+    a.remove("c");
+    wait("all heard", || b.knows() == ["a"] && c.knows().is_empty());
+    c.app.remove_folder(&c.folder_id()).unwrap();
+    c.dir = tmp.path().join("c-again");
+    join(&b, &c);
+    wait("all know each other again", || {
+        a.knows() == ["b", "c"] && b.knows() == ["a", "c"] && c.knows() == ["a", "b"]
+    });
+    b.app.stop().unwrap();
+    a.write("after.txt");
+    wait("c syncs with a", || c.has("after.txt"));
+}

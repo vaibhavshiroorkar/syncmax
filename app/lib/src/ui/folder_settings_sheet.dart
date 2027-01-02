@@ -1005,13 +1005,30 @@ class _Folder extends StatelessWidget {
         for (final p in f.peers)
           Padding(
             padding: const EdgeInsets.only(top: Space.s),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Text(
-                  '${p.name} (${p.id.substring(0, p.id.length.clamp(0, 8))})',
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${p.name} (${p.id.substring(0, p.id.length.clamp(0, 8))})',
+                      ),
+                      Text(_status(p), style: text.bodySmall),
+                    ],
+                  ),
                 ),
-                Text(_status(p), style: text.bodySmall),
+                TextButton(
+                  key: Key('device-remove-${p.id}'),
+                  onPressed: f.syncingOnce
+                      ? null
+                      : () => showDialog<void>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => _RemoveDevice(c: c, f: f, p: p),
+                        ),
+                  child: const Text('Remove'),
+                ),
               ],
             ),
           ),
@@ -1040,6 +1057,81 @@ class _Folder extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Asks before a device is taken out of a folder (D62).
+class _RemoveDevice extends StatefulWidget {
+  const _RemoveDevice({required this.c, required this.f, required this.p});
+
+  final AppController c;
+  final FolderInfo f;
+  final PeerInfo p;
+
+  @override
+  State<_RemoveDevice> createState() => _RemoveDeviceState();
+}
+
+class _RemoveDeviceState extends State<_RemoveDevice> {
+  bool busy = false;
+  String? error;
+
+  Future<void> _remove() async {
+    setState(() => busy = true);
+    try {
+      await widget.c.removeDevice(widget.f, widget.p);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        error = errorText(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        scrollable: true,
+        title: Text('Remove ${widget.p.name} from ${widget.f.name}?'),
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'It gets nothing new from this folder and cannot change it. '
+              'It keeps the files it already has.',
+            ),
+            const SizedBox(height: Space.m),
+            const Text(
+              'Your other devices are told when they connect. Until then, or '
+              'with a Syncmax older than 0.2.31, they still sync with it.',
+            ),
+            if (error != null) ...[
+              const SizedBox(height: Space.m),
+              Text(
+                error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: busy ? null : () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const Key('device-confirm'),
+            onPressed: busy ? null : _remove,
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
     );
   }
 }

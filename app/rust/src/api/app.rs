@@ -317,12 +317,13 @@ pub struct ActivityInfo {
     pub id: i64,
     /// When this device recorded it, milliseconds since 1970.
     pub at_ms: i64,
-    /// "added", "changed", "moved", "deleted", "restored", "paired", or
-    /// "joined" for a device that paired with another one (D61).
+    /// "added", "changed", "moved", "deleted" or "restored" for a file. For
+    /// a device: "paired", "joined" if it paired with another one (D61),
+    /// "removed", or "left" if `device` took this one out (D62).
     pub action: String,
     /// Folder-relative with `/`; empty for a pairing.
     pub path: String,
-    /// Where a moved file was before.
+    /// Where a moved file was before; who removed a device.
     pub from: Option<String>,
     pub is_dir: bool,
     /// The device that did it, or that was paired.
@@ -632,6 +633,12 @@ impl SyncmaxApp {
 
     pub fn remove_folder(&self, folder_id: String) -> Result<()> {
         Ok(self.0.remove_folder(&folder_id)?)
+    }
+
+    /// Take a device out of a folder, on every device in it (D62). It
+    /// keeps its files.
+    pub fn remove_device(&self, folder_id: String, device_id: String) -> Result<()> {
+        Ok(self.0.remove_device(&folder_id, &device_id)?)
     }
 
     pub fn folders(&self) -> Result<Vec<FolderInfo>> {

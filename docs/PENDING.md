@@ -458,9 +458,56 @@ What exists today is V: read in the code on 2027-01-02.
 - [x] 2. **Details in the preview** (0.2.27).
 - [x] 3. **The PC gets a phone's folder** (D59, 0.2.28).
 - [x] 4. **A full activity log** (D60, 0.2.29).
-- [x] 5. **Several people in one folder** (D61, 0.2.30). Left: removing a
-      person (a new folder key, SECURITY.md row 8), and dropping a device
-      that left from the others' lists.
+- [x] 5. **Several people in one folder** (D61, 0.2.30), and
+      taking a device out (D62, 0.2.31). Left: a new folder key, so it
+      also works for folders with a cloud store (SECURITY.md row 8).
+
+## Asked on 2027-01-02, second list (planned, not started)
+
+The user: "add all these in plan since we don't have enough usage to
+complete it right now". Nothing here is built. The order is a proposal:
+small fixes to what is there first, then new abilities.
+
+Cleaner home and steadier screens:
+
+- [ ] 1. **Cleaner folder cards on the home screen.** Take Open folder off
+      the card; it stays in the files page. The conflict icon moves into
+      the files page too. To settle: how home still hints that a folder
+      has conflicts, since they need the user (a word in the status line,
+      say).
+- [ ] 2. **Nothing shifts on an action.** Go through every page and press
+      everything: no row, button or text may move because of a tap, a
+      message or a status change. Keep a list of what moved. Add a widget
+      test for each fix that compares positions before and after.
+- [ ] 3. **The More menu opens next to its button**, on phone and PC, and
+      stays on the screen near an edge.
+- [ ] 4. **Toggles have a wrong-looking colour for a moment.** Find the
+      cause first (U: perhaps the colour animation between on and off, or
+      the disabled colour while saving). Check light and dark.
+- [ ] 5. **Clearer sections in all settings**: dividers and headings, the
+      same in the folder's Settings and the app's Settings.
+- [ ] 6. **Show the devices of a folder that are active now.** The folder's
+      Settings already lists all its devices with their state. To do: show
+      the connected ones where the user looks first (the files page).
+
+Files:
+
+- [ ] 7. **One Delete, and it deletes everywhere.** Take "Remove from this
+      device" out of a file's menu, the pick bar and the viewer. Whoever
+      wants to keep a file downloads a copy first (item 8), so build that
+      one before. This replaces the two options of D47. To settle: files
+      already removed from one device must still show and download. The
+      folder's own "Remove from this device" in Settings stays: it is the
+      only way to stop syncing a folder.
+- [ ] 8. **Download to the Downloads folder**: saves a copy outside the
+      synced folder, for one file or several. Android: MediaStore
+      Downloads needs no permission from Android 10 on; Android 7 to 9
+      need another way (A: not checked here). A taken name gets a number
+      (D58).
+- [ ] 9. **Hold longer to drag and drop.** A hold still selects, as now;
+      going on holding, then moving, drags the file or the selection onto
+      a folder, which moves it (D52). Also covers dropping onto the tree,
+      left over from D55.
 
 ## Small things seen on 2026-12-28
 

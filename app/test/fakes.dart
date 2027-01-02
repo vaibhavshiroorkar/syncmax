@@ -52,6 +52,16 @@ ActivityInfo activity(
 );
 
 final sampleLog = [
+  activity(-5, 'left', '', device: 'OLD-PC', when: Duration.zero),
+  activity(
+    -4,
+    'removed',
+    '',
+    device: 'TABLET',
+    from: 'LAPTOP',
+    when: Duration.zero,
+  ),
+  activity(-3, 'removed', '', device: 'PHONE', here: true, when: Duration.zero),
   activity(9, 'moved', 'Trips/plan.txt', from: 'plan.txt', here: true),
   activity(8, 'moved', 'ideas.txt', from: 'notes.txt', here: true),
   for (var i = 7; i > 4; i--)
@@ -781,6 +791,18 @@ class FakeApp implements SyncmaxApp {
   @override
   Future<void> removeFolder({required String folderId}) async {
     shown = shown.where((f) => f.id != folderId).toList();
+  }
+
+  /// What [removeDevice] fails with, if it does.
+  String? removeDeviceFails;
+
+  @override
+  Future<void> removeDevice({
+    required String folderId,
+    required String deviceId,
+  }) async {
+    if (removeDeviceFails case final why?) throw Exception(why);
+    calls.add('remove device $folderId $deviceId');
   }
 
   @override

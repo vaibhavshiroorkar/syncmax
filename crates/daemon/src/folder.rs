@@ -62,6 +62,11 @@ pub enum Ev {
         peer: DeviceId,
         link_no: u64,
     },
+    /// Close the link to `peer` now, whichever it is.
+    Cut {
+        peer: DeviceId,
+        why: &'static str,
+    },
     Frame {
         peer: DeviceId,
         link_no: u64,
@@ -359,6 +364,7 @@ impl Worker {
                     self.frame(peer, &data)?;
                 }
             }
+            Ev::Cut { peer, why } => self.drop_peer(peer, why),
             Ev::Changed => self.dirty = Some(Instant::now()),
             Ev::Call(f) => {
                 f(&mut self.engine);

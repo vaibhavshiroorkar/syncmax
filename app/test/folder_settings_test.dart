@@ -81,6 +81,28 @@ void main() {
     expect(find.byType(BottomSheet), findsNothing);
   });
 
+  testWidgets('a device is removed only after a yes, and a refusal shows', (
+    tester,
+  ) async {
+    final c = await home(tester, phone: true);
+    await manage(tester, 'Camera');
+    final key = 'device-remove-${c.folders.first.peers.single.id}';
+    await tapKey(tester, key);
+    expect(find.text('Remove DESK-PC from Camera?'), findsOne);
+    expect(find.textContaining('keeps the files'), findsOne);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(rust(c).calls, isEmpty);
+    await tapKey(tester, key);
+    rust(c).removeDeviceFails = 'Start a new share instead.';
+    await tapKey(tester, 'device-confirm');
+    expect(find.textContaining('Start a new share instead.'), findsOne);
+    rust(c).removeDeviceFails = null;
+    await tapKey(tester, 'device-confirm');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(rust(c).calls.single, startsWith('remove device Camera '));
+  });
+
   testWidgets('offline devices and unshared folders', (tester) async {
     final c = await home(tester);
     await manage(tester, 'Photos');

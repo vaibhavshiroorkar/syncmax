@@ -62,6 +62,9 @@ void main() {
     expect(find.text('Made folder Trips'), findsOne);
     expect(find.text('Paired with Pixel 8'), findsOne);
     expect(find.text('LAPTOP joined the folder'), findsOne);
+    expect(find.text('LAPTOP removed TABLET'), findsOne);
+    expect(find.text('You removed PHONE'), findsOne);
+    expect(find.text('OLD-PC removed this device'), findsOne);
     expect(find.text('Added 3 files'), findsOne);
     expect(find.text('IMG_6.jpg'), findsNothing);
     await tester.tap(find.byKey(const Key('activity-7')));

@@ -39,7 +39,7 @@ A countermeasure stays **assumed** until a test or review proves it.
 | 5 | Cloud or relay adds a device | Pairing: SPAKE2 over an iroh link to the device id in the code, then a BLAKE3 MAC key confirmation; the 80-bit code allows one attempt. The grant's device records are signed by the device that adds them. Membership log signed by an existing member: not built | verified that a wrong code fails on both sides (`crates/net/tests/loopback.rs`); assumed beyond that | pairing M2; membership log design |
 | 6 | Network attacker | QUIC with TLS 1.3, peers authenticated by their key (iroh 1.7). A dial names the peer's id; the daemon refuses a device not paired for the folder it asks for | assumed: no test covers the refusal yet | M2 |
 | 7 | Key theft from disk | Keys in the OS key store (DPAPI, Keychain, Android Keystore, Secret Service). **Gap in M2**: the device key (`device.key`) and the folder keys (`config.json`) are plain files in the home folder, protected only by the user profile's file permissions | assumed | M2 gap; OS key store design |
-| 8 | Removed device reads new data | Folder key rotation on removal; old data it holds stays readable, and the UI says so | assumed | design |
+| 8 | Removed device reads new data | Direct sync: every device that heard of the removal refuses it (D62); one that has not heard, or is older than 0.2.31, still syncs with it. Cloud stores: key rotation is not built, so Remove refuses for a folder that uses one. What it already has stays readable, and the app says so | V for direct sync in `crates/app/tests/members.rs` | 0.2.31; rotation design |
 | 9 | Path traversal or bad names from a peer | Every remote path is checked (no `..`, no absolute path, no empty segment) when it arrives and again before any write; names Windows cannot hold are held back | verified by unit tests in `crates/fs/src/names.rs`; not fuzzed | M2 |
 | 10 | Parser crashes or memory bugs | Rust; frames capped at 16 MiB (verified by `crates/net/tests/loopback.rs`); every decoder of untrusted input fuzzed in CI (not built) | assumed | cap M2; fuzzing design |
 | 11 | Sync bug deletes data | History of every replaced or deleted version for 30 days; mass-change guard; simulator checks "no version lost" | verified for the simulated world: 20,000 seeds with crashes and corrupt chunks pass every invariant (release run, 2026-12-14). Assumed on real disks | M2 |
@@ -60,6 +60,7 @@ A countermeasure stays **assumed** until a test or review proves it.
 | # | Risk | Countermeasure | Confidence | Status |
 |---|---|---|---|---|
 | 23 | A device brings strangers into a folder, or changes what another knows | A list is read only from a device paired for that folder, adds to that folder only, and never changes a known device. Accepted: a listed device syncs like a paired one, so it gets the files. Whoever is in a folder can let others in, which pairing already allowed. At most 64 devices, 128 KiB and 10 s a list | V in `crates/daemon/src/members.rs` and `crates/app/tests/members.rs`. Not fuzzed | 0.2.30 |
+| 24 | A member removes others to take a folder over, or sends a removal from the far future | Accepted for the first: members have equal rights, and pairing again or a new share undoes it. Times over a day ahead are ignored | V for the times in `crates/daemon/src/members.rs` | 0.2.31 |
 
 ## Before 1.0
 

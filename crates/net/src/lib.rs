@@ -40,8 +40,9 @@ const REBIND_EVERY: Duration = Duration::from_millis(20);
 pub const SYNC_ALPN: &[u8] = b"syncmax/sync/1";
 /// Pairing a device. Version 2: either side may give the folder (M4).
 pub const PAIR_ALPN: &[u8] = b"syncmax/pair/2";
-/// Telling who else is in a folder (D61).
-pub const MEMBERS_ALPN: &[u8] = b"syncmax/members/1";
+/// Telling who else is in a folder (D61). Version 2 also tells who was
+/// taken out (D62); version 1 would read those as members.
+pub const MEMBERS_ALPN: &[u8] = b"syncmax/members/2";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

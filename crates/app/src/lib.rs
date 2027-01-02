@@ -233,6 +233,13 @@ impl App {
         self.restarting(|| Ok(syncmax_daemon::folder_remove(&self.home, id)?))
     }
 
+    /// Stop sharing a folder with a device (by id), here and, as the news
+    /// spreads, on every device in the folder (D62). Its files stay.
+    pub fn remove_device(&self, folder: &str, device: &str) -> Result<()> {
+        let _config = self.config.lock().expect("config lock");
+        self.restarting(|| Ok(syncmax_daemon::members::remove(&self.home, folder, device)?))
+    }
+
     pub fn set_direction(&self, folder: &str, mode: Direction) -> Result<()> {
         self.with_engine(
             folder,

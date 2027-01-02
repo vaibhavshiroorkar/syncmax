@@ -8,6 +8,16 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.31 (2027-01-02)
+
+- A device can be taken out of a folder (D62): the folder's Settings,
+  Remove next to the device. Every other device then refuses it, once it
+  has heard. It keeps its files. V: `crates/daemon/src/members.rs`,
+  `crates/app/tests/members.rs`, `app/test/folder_settings_test.dart`.
+- Activity says who removed whom.
+- Devices on 0.2.30 and 0.2.31 do not swap member lists with each other.
+  They sync on with the devices they know.
+
 ## 0.2.30 (2027-01-02)
 
 - Several people in one folder sync directly (D61). Each pairs once, with

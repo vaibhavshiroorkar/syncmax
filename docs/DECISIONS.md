@@ -9,6 +9,41 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D62. Taking a device out of a folder
+
+The user, asked about removing a person: "Build it".
+
+**Decision** (V: `crates/daemon/src/members.rs`, `crates/app/tests/members.rs`).
+
+- Anyone in the folder can take a device out, as anyone can let one in.
+  The removal travels with the member lists. Every device then refuses the
+  one taken out and passes the news on.
+- Each joining and each removal has a time. The later counts, in whatever
+  order they arrive. So an old list brings nobody back, and pairing again
+  does. A removal always gets a time after the joining it ends.
+- The device taken out is told, and then stops sharing that folder. Its
+  files stay. It hears nothing else: no names of others.
+- Lists are now `syncmax/members/2`, since 0.2.30 would read a removal as
+  a new member.
+
+**Why no new folder key.** Direct links check the device, not the key
+(D61), so a new key would change nothing there. Only cloud stores need it.
+With a cloud store on the folder, Remove refuses and says to start a new
+share (SECURITY.md row 8).
+
+**Limits**
+
+- A device that has not heard, or is older than 0.2.31, still syncs with
+  the one taken out, and so passes files both ways.
+- The one taken out can remove others too, at any device that has not
+  heard. Lists have no owner, so nothing ranks one member over another.
+  Against someone hostile, start a new share without them.
+- A removal more than a day ahead of a device's clock is ignored there.
+- A file announced only by the device taken out, and not fetched yet, stays
+  listed as arriving (A: the same as for a device that never comes back).
+
+---
+
 ## 2027-01-02 D61. Devices in a folder tell each other who is in it
 
 The user: "multiple users can sync to a common place if they have the
