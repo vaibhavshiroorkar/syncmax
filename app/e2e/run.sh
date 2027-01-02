@@ -5,8 +5,8 @@
 # at once and passes files between them. Takes 10 to 20 minutes, most of
 # it building; run it in the background. Logs: lab/.work/e2e/.
 #
-# Needs: the AVD running on port 5560 (CLAUDE.md), no other Syncmax on
-# port 45170. Never touches emulator-5554.
+# Needs: the AVD running on port 5560 (CLAUDE.md) and UDP port 45171 free.
+# Never touches emulator-5554.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -64,7 +64,9 @@ PHONE=$!
 # Two `flutter test` runs in one project share the generated test entry
 # point under build/, so the PC half builds only once the phone half runs.
 wait_for 1500 grep -q "phone half: join" "$OUT/phone.log" || die "the phone half never started (phone.log)"
-SYNCMAX_E2E_DIR="$(cygpath -w "$OUT")" \
+# A home of its own, or a Syncmax in use on this PC takes the start (D53).
+mkdir -p "$OUT/home-window"
+SYNCMAX_HOME="$(cygpath -w "$OUT/home-window")" SYNCMAX_E2E_DIR="$(cygpath -w "$OUT")" \
   flutter test integration_test/e2e_pc_test.dart -d windows >"$OUT/pc.log" 2>&1 &
 PC=$!
 trap 'kill $PHONE $PC 2>/dev/null || true; adb logcat -d -s syncmax WM-WorkerWrapper >"$OUT/logcat.txt" || true' EXIT
@@ -87,6 +89,21 @@ say "PC to phone: from-pc.txt is in $PHONE_DIR"
 adb shell "echo made on the phone > $PHONE_DIR/from-phone.txt"
 wait_for 300 test -f "$OUT/pc-folder/from-phone.txt" || die "from-phone.txt never reached the PC"
 say "phone to PC, live: from-phone.txt is on the PC"
+
+# Empty folders (D57), and no file for them on either side.
+phone_dir() { adb shell test -d "$PHONE_DIR/$1"; }
+no_phone_dir() { ! phone_dir "$1"; }
+mkdir -p "$OUT/pc-folder/pc-empty/inner"
+wait_for 300 phone_dir pc-empty/inner || die "the PC's empty folder never reached the phone"
+[ -z "$(adb shell "find $PHONE_DIR/pc-empty -type f")" ] || die "a file came with the empty folder"
+adb shell mkdir "$PHONE_DIR/phone-empty"
+wait_for 300 test -d "$OUT/pc-folder/phone-empty" || die "the phone's empty folder never reached the PC"
+[ -z "$(ls -A "$OUT/pc-folder/phone-empty")" ] || die "something is in the phone's empty folder on the PC"
+adb shell rmdir "$PHONE_DIR/phone-empty"
+wait_for 300 test ! -e "$OUT/pc-folder/phone-empty" || die "the folder deleted on the phone is still on the PC"
+rm -r "$OUT/pc-folder/pc-empty"
+wait_for 300 no_phone_dir pc-empty || die "the folder deleted on the PC is still on the phone"
+say "empty folders: made and deleted on each side, and the other followed"
 
 signal stop
 wait_for 120 phone_has stopped || die "the phone app did not stop its daemon"

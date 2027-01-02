@@ -450,6 +450,35 @@ cloud drives have?" The user chose the first two (D51).
 - [x] On the PC, a tree of folders on the left (D55, 0.2.23). Left:
       dropping files or picked items onto a folder of the tree.
 
+## Asked on 2027-01-02 (in this order, a release each)
+
+What exists today is V: read in the code on 2027-01-02.
+
+- [ ] 1. **Names with (1), (2)**. Added files get `photo (2).jpg` already
+      (`upload.rs`). To do: the same for a move, a rename and a new folder,
+      which refuse a taken name now, and for a restored version and "keep
+      both", which make `photo 2.jpg`. Two different edits of one file stay
+      a conflict copy with the device's name (rule 4).
+- [ ] 2. **Details in the preview**. The preview shows size, date and
+      device in its title. To do: a details button with name, folder, type,
+      size, dates, the device that changed it, and a photo's size in pixels.
+- [ ] 3. **The PC joins a phone's folder**. The engine can do it: a code can
+      ask for a folder instead of giving one (`Offer::Take`), and a PC that
+      shows such a code is joined by the phone. The app has no button for
+      it. A phone only dials, so the PC still shows the code.
+- [ ] 4. **A full activity log**. History holds only replaced and deleted
+      versions. A rename is a delete and a new file there, and adding a file
+      or making a folder leaves no trace. To do: a list of who did what and
+      when: added, changed, renamed, moved, deleted, restored, paired.
+      Needs a design first: how long it is kept, and how other devices learn
+      that two changes were one rename.
+- [ ] 5. **Several people in one folder**. Several devices can join already,
+      each with its own code, and a code works once. They sync through the
+      device that showed it, so it must be on. To do: step 3 of "Pairing,
+      devices and archive" below, so they reach each other. One code per
+      person, each works once (the user's choice, 2027-01-02): a shared
+      code would give the folder to anyone who gets hold of it.
+
 ## Small things seen on 2026-12-28
 
 - While a paired device is away, Syncmax tries to reach it every 2 to 5 s

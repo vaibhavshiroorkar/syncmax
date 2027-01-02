@@ -6,8 +6,7 @@
 // QR (saved as a PNG for the phone), wait for the phone to pair, then wait
 // for the phone's files: one synced live, one by a WorkManager job.
 //
-// Needs SYNCMAX_E2E_DIR (an empty folder). Listens on port 45170 like the
-// real app: quit a running Syncmax first.
+// Needs SYNCMAX_E2E_DIR (an empty folder). Listens on port 45171.
 
 import 'dart:io';
 
@@ -36,13 +35,16 @@ Future<void> main() async {
       ..createSync(recursive: true);
     File(join(folder.path, 'from-pc.txt')).writeAsStringSync('made on the pc');
 
+    // Not the app's own port: a Syncmax in use on this PC holds that one.
+    final app = await openApp(home: join(e2e, 'home-pc'));
+    await app.setUp(name: 'e2e-pc', port: 45171);
     final pc = AppController(
-      await openApp(home: join(e2e, 'home-pc')),
+      app,
       FakeHost(isPhone: false, folder: folder.path, parent: e2e),
       fetchLatest: () async => throw 'no update check in tests',
     );
     await tester.pumpWidget(SyncmaxUi(c: pc, suggestedName: 'e2e-pc'));
-    await tester.tap(find.byKey(const Key('set-up')));
+    await pc.load();
     await pumpUntil(
       tester,
       () => find.byKey(const Key('add-folder')).evaluate().isNotEmpty,

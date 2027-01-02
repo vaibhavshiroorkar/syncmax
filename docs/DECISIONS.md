@@ -44,7 +44,9 @@ ends the folder. V: three of those seeds are a test in
 
 **Checked** (V, 2027-01-02): 1,220 seeds with folder changes on the final
 code, no failure: with moves, removes and app actions, with ignore and
-direction changes, and with a cloud store. Not tried: a real phone (U).
+direction changes, and with a cloud store. The real Windows and Android
+apps made and deleted empty folders on each side, on the emulator
+(`app/e2e/run.sh`). Not tried: a real phone (U).
 
 **Rejected**:
 
