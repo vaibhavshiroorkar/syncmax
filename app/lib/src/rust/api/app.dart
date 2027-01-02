@@ -339,7 +339,8 @@ class ActivityInfo {
   /// When this device recorded it, milliseconds since 1970.
   final PlatformInt64 atMs;
 
-  /// "added", "changed", "moved", "deleted", "restored" or "paired".
+  /// "added", "changed", "moved", "deleted", "restored", "paired", or
+  /// "joined" for a device that paired with another one (D61).
   final String action;
 
   /// Folder-relative with `/`; empty for a pairing.

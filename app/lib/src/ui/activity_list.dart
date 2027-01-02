@@ -19,7 +19,7 @@ List<List<ActivityInfo>> grouped(List<ActivityInfo> rows) {
   const gap = 5 * 60 * 1000;
   bool together(ActivityInfo a, ActivityInfo b) =>
       a.action == b.action &&
-      a.action != 'paired' &&
+      a.path.isNotEmpty &&
       a.isDir == b.isDir &&
       a.device == b.device &&
       dirName(a.path) == dirName(b.path) &&

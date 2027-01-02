@@ -73,6 +73,11 @@ moved, deleted, restored or paired, with the device and time. Each device
 keeps its own log in the folder's index, for 90 days. Old versions are on
 the second tab.
 
+V, D61. Several people can share a folder. Each pairs once, with a code of
+their own, with any PC in it. The devices tell each other who is in the
+folder and sync directly, so no single PC has to be on. Two phones sync
+through a PC.
+
 V, D31. Settings, History sets how long this device keeps replaced
 and deleted versions (30 days by default) and an optional size limit.
 Empty history removes them all here; the files stay. With the daemon

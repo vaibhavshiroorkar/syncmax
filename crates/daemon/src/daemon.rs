@@ -1,6 +1,8 @@
 //! The daemon. Tokio drives iroh; each folder's engine runs on its own
 //! thread (`folder`). A link is one QUIC connection per (peer, folder),
-//! opened with the folder id as its first frame.
+//! opened with the folder id as its first frame. Once it is up, the dialer
+//! also asks who else is in the folder (`members`, D61); a device learned
+//! that way is linked without a restart.
 //!
 //! The caller holds the home lock for as long as `run` runs, and decides
 //! when it stops: Ctrl-C for the CLI, the Quit menu for the app.
@@ -9,13 +11,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use notify::{RecursiveMode, Watcher};
-use syncmax_net::{Link, Node, PAIR_ALPN, SYNC_ALPN};
+use syncmax_net::{Link, MEMBERS_ALPN, Node, PAIR_ALPN, SYNC_ALPN};
 use syncmax_types::{DeviceId, FolderId};
 use tokio::sync::{mpsc, oneshot};
 
@@ -24,7 +27,7 @@ use crate::config::{Config, Home};
 use crate::folder::{self, Ev, Gate, Spec};
 use crate::opener::Opener;
 use crate::rules::Conditions;
-use crate::{Error, Result};
+use crate::{Error, Result, members};
 
 /// Reconnect delays: start short, double, cap low enough that a device
 /// coming back is found within the 5 s target (ARCHITECTURE targets).
@@ -33,6 +36,11 @@ const BACKOFF_MAX: Duration = Duration::from_secs(2);
 const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 /// How often a dial loop looks whether its paused folder was resumed.
 const PAUSED_POLL: Duration = Duration::from_millis(200);
+/// How long an exchange of member lists may take.
+const MEMBERS_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often a dialer asks again over a link that stays up. Devices that
+/// can be dialed are told of news at once; a phone has to ask.
+const MEMBERS_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// Where pairing links go while the daemon runs. The app puts a sender
 /// here while it shows a pairing code; with none set, pairing is refused.
@@ -63,11 +71,17 @@ pub struct RunOptions {
     pub ready: Option<oneshot::Sender<Vec<SocketAddr>>>,
 }
 
+type Job = Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// Folder senders by id, and which folders each peer shares.
 struct Routes {
+    home: Home,
+    me: DeviceId,
+    /// Work for [`run`] to spawn among the tasks it ends when it stops.
+    jobs: mpsc::UnboundedSender<Job>,
     folders: HashMap<FolderId, Sender<Ev>>,
     gates: HashMap<FolderId, Arc<Gate>>,
-    shared: HashMap<DeviceId, Vec<FolderId>>,
+    shared: Mutex<HashMap<DeviceId, Vec<FolderId>>>,
     link_no: AtomicU64,
     pair_inbox: PairInbox,
 }
@@ -80,10 +94,16 @@ impl Routes {
 
     fn route(&self, peer: &DeviceId, opening: &[u8]) -> Option<(FolderId, Sender<Ev>)> {
         let folder = FolderId::from_slice(opening)?;
-        if !self.shared.get(peer)?.contains(&folder) {
+        let shared = self.shared.lock().expect("shared lock");
+        if !shared.get(peer)?.contains(&folder) {
             return None;
         }
         Some((folder, self.folders.get(&folder)?.clone()))
+    }
+
+    fn spawn(&self, job: impl Future<Output = ()> + Send + 'static) {
+        // An error only means that the daemon is stopping.
+        let _ = self.jobs.send(Box::pin(job));
     }
 }
 
@@ -97,6 +117,12 @@ pub fn spec(
 ) -> Result<Spec> {
     let f = &cfg.folders[i];
     let mut names = BTreeMap::new();
+    for (id, name) in &cfg.names {
+        // Only names: a bad id here must not stop the folder.
+        if let Ok(id) = id.parse() {
+            names.insert(id, name.clone());
+        }
+    }
     names.insert(me, cfg.name.clone());
     for p in &cfg.peers {
         names.insert(p.device_id()?, p.name.clone());
@@ -194,10 +220,14 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     }
     let cloud_stop = Arc::new(AtomicBool::new(false));
     let clouds = cloud::start(home, &cfg, &key, &folders, &gates, &cloud_stop)?;
+    let (jobs, mut new_jobs) = mpsc::unbounded_channel();
     let routes = Arc::new(Routes {
+        home: home.clone(),
+        me,
+        jobs,
         folders,
         gates,
-        shared,
+        shared: Mutex::new(shared),
         link_no: AtomicU64::new(0),
         pair_inbox: opts.pair_inbox,
     });
@@ -210,9 +240,10 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     for p in cfg.peers.iter().filter(|p| p.dial) {
         let Some(addr) = p.addr else { continue };
         let peer = p.device_id()?;
-        for f in &routes.shared[&peer] {
-            if routes.folders.contains_key(f) {
-                tasks.spawn(dial_loop(node.clone(), routes.clone(), peer, addr, *f));
+        let ids = routes.shared.lock().expect("shared lock")[&peer].clone();
+        for f in ids {
+            if routes.folders.contains_key(&f) {
+                tasks.spawn(dial_loop(node.clone(), routes.clone(), peer, addr, f));
             }
         }
     }
@@ -226,7 +257,21 @@ pub async fn run(home: &Home, opts: RunOptions, stop: impl Future<Output = ()>) 
     if let Some(ready) = opts.ready {
         let _ = ready.send(node.local_addrs());
     }
-    stop.await;
+    let mut stop = std::pin::pin!(stop);
+    loop {
+        tokio::select! {
+            () = &mut stop => break,
+            Some(job) = new_jobs.recv() => {
+                tasks.spawn(job);
+            }
+            // Take ended tasks off the set, which else only grows.
+            Some(ended) = tasks.join_next() => {
+                if let Err(e) = ended {
+                    syncmax_types::log!("a daemon task failed", "{e}");
+                }
+            }
+        }
+    }
     syncmax_types::log!("stopping");
     cloud_stop.store(true, Ordering::Relaxed);
     let mut failed = None;
@@ -303,7 +348,8 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
             }
             continue;
         }
-        if link.alpn != SYNC_ALPN {
+        let members = link.alpn == MEMBERS_ALPN;
+        if link.alpn != SYNC_ALPN && !members {
             link.closer().close("not accepted");
             continue;
         }
@@ -318,6 +364,10 @@ async fn accept_loop(node: Node, routes: Arc<Routes>) {
         };
         if routes.held(&folder) {
             link.closer().close("paused");
+            continue;
+        }
+        if members {
+            routes.spawn(answer_members(node.clone(), routes.clone(), link, folder));
             continue;
         }
         let link_no = routes.link_no.fetch_add(1, Ordering::Relaxed);
@@ -352,7 +402,16 @@ async fn dial_loop(
                 backoff = BACKOFF_MIN;
                 quiet = false;
                 let link_no = routes.link_no.fetch_add(1, Ordering::Relaxed);
-                serve(link, tx.clone(), link_no).await;
+                let ask = async {
+                    loop {
+                        ask_members(&node, &routes, peer, addr, folder).await;
+                        tokio::time::sleep(MEMBERS_EVERY).await;
+                    }
+                };
+                tokio::select! {
+                    () = serve(link, tx.clone(), link_no) => {}
+                    () = ask => {}
+                }
                 None
             }
             Ok(Err(e)) => Some(e.to_string()),
@@ -421,4 +480,130 @@ async fn serve(link: Link, tx: Sender<Ev>, link_no: u64) {
     let _ = tx.send(Ev::Down { peer, link_no });
     closer.close("done");
     write.abort();
+}
+
+/// Swap member lists for `folder` with `peer` (D61). A failure is only
+/// logged: an older version does not know the protocol, and syncs on.
+async fn ask_members(
+    node: &Node,
+    routes: &Arc<Routes>,
+    peer: DeviceId,
+    addr: SocketAddr,
+    folder: FolderId,
+) {
+    let swap = async {
+        let mine = members::list(&routes.home.load()?, &folder.to_string());
+        let mut link = node
+            .dial(peer, addr, MEMBERS_ALPN, folder.as_bytes())
+            .await?;
+        link.send(&mine).await?;
+        let theirs = link.reader.recv_max(members::MAX_LIST).await?;
+        link.closer().close("done");
+        Ok::<_, Error>(theirs)
+    };
+    match tokio::time::timeout(MEMBERS_TIMEOUT, swap).await {
+        Ok(Ok(Some(list))) => take_members(node, routes, peer, folder, &list),
+        Ok(Ok(None)) => {}
+        Ok(Err(e)) => syncmax_types::log!(
+            "a device did not say who else is in a folder",
+            "{}: {e}",
+            peer.short()
+        ),
+        Err(_) => syncmax_types::log!("asking who else is in a folder took too long"),
+    }
+}
+
+/// The other side of [`ask_members`], for a link that [`Routes::route`]
+/// let in.
+async fn answer_members(node: Node, routes: Arc<Routes>, mut link: Link, folder: FolderId) {
+    let swap = async {
+        let theirs = link.reader.recv_max(members::MAX_LIST).await?;
+        let mine = members::list(&routes.home.load()?, &folder.to_string());
+        link.send(&mine).await?;
+        // The asker closes once it has the list.
+        link.closer().closed().await;
+        Ok::<_, Error>(theirs)
+    };
+    match tokio::time::timeout(MEMBERS_TIMEOUT, swap).await {
+        Ok(Ok(Some(list))) => take_members(&node, &routes, link.remote, folder, &list),
+        Ok(Ok(None)) => {}
+        Ok(Err(e)) => syncmax_types::log!(
+            "a device did not say who else is in a folder",
+            "{}: {e}",
+            link.remote.short()
+        ),
+        Err(_) => syncmax_types::log!("telling who else is in a folder took too long"),
+    }
+}
+
+/// Save what `from`'s list taught, link to the new devices, and pass the
+/// news on.
+fn take_members(node: &Node, routes: &Arc<Routes>, from: DeviceId, folder: FolderId, list: &[u8]) {
+    let id = folder.to_string();
+    let learned = match members::learn(&routes.home, routes.me, &id, from, list) {
+        Ok(l) => l,
+        Err(e) => {
+            syncmax_types::log!("a list of devices was not taken", "{}: {e}", from.short());
+            return;
+        }
+    };
+    let mut names = learned.names;
+    for j in &learned.joined {
+        syncmax_types::log!(
+            "a device joined a folder",
+            "{} {}",
+            j.name,
+            j.device.short()
+        );
+        names.push((j.device, j.name.clone()));
+        let mut shared = routes.shared.lock().expect("shared lock");
+        shared.entry(j.device).or_default().push(folder);
+    }
+    if !names.is_empty() {
+        let _ = routes.folders[&folder].send(Ev::Call(Box::new(move |e| {
+            for (d, name) in names {
+                e.set_device_name(d, name);
+            }
+        })));
+    }
+    for j in &learned.joined {
+        if let Some(addr) = j.dial {
+            let (node, routes) = (node.clone(), routes.clone());
+            let (peer, r) = (j.device, routes.clone());
+            r.spawn(dial_loop(node, routes, peer, addr, folder));
+        }
+    }
+    if !learned.joined.is_empty() {
+        tell_others(node, routes, from, folder, &learned.joined);
+    }
+}
+
+/// Tell the devices known before this news, if they can be dialed. The
+/// new ones are asked once their links are up.
+fn tell_others(
+    node: &Node,
+    routes: &Arc<Routes>,
+    from: DeviceId,
+    folder: FolderId,
+    new: &[members::Joined],
+) {
+    let cfg = match routes.home.load() {
+        Ok(c) => c,
+        Err(e) => {
+            syncmax_types::log!("could not pass on who joined a folder", "{e}");
+            return;
+        }
+    };
+    let id = folder.to_string();
+    for p in cfg.peers.iter().filter(|p| p.folders.contains(&id)) {
+        let (Ok(peer), Some(addr)) = (p.device_id(), p.addr) else {
+            continue;
+        };
+        if peer == from || new.iter().any(|j| j.device == peer) {
+            continue;
+        }
+        let (node, routes) = (node.clone(), routes.clone());
+        let r = routes.clone();
+        r.spawn(async move { ask_members(&node, &routes, peer, addr, folder).await });
+    }
 }

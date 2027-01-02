@@ -317,7 +317,8 @@ pub struct ActivityInfo {
     pub id: i64,
     /// When this device recorded it, milliseconds since 1970.
     pub at_ms: i64,
-    /// "added", "changed", "moved", "deleted", "restored" or "paired".
+    /// "added", "changed", "moved", "deleted", "restored", "paired", or
+    /// "joined" for a device that paired with another one (D61).
     pub action: String,
     /// Folder-relative with `/`; empty for a pairing.
     pub path: String,

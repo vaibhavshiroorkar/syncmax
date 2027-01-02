@@ -55,6 +55,12 @@ A countermeasure stays **assumed** until a test or review proves it.
 | 21 | A pattern change deletes files, or an ignored file leaks to peers or cloud storage | Ignored paths are not scanned, sent or applied; their rows stay; Make the others match skips them. | V in `sim/tests/ignores.rs` and `sim/tests/cloud.rs`, with the simulator's audit of engine calls on ignored paths. | D28 |
 | 22 | A bug report, which is public, gives away names, paths, keys or addresses | The diagnostic report is built from counts, switches and fixed words. A log line keeps its fixed text apart from its private detail, and the report takes only the fixed text and the OS error number. The user reads it before saving, and Syncmax sends it nowhere. The log on the device does hold names. | V in `crates/app/tests/notices.rs`, with a real log full of names, and in `crates/app/src/logfile.rs`. | D37 |
 
+## Member lists (D61)
+
+| # | Risk | Countermeasure | Confidence | Status |
+|---|---|---|---|---|
+| 23 | A device brings strangers into a folder, or changes what another knows | A list is read only from a device paired for that folder, adds to that folder only, and never changes a known device. Accepted: a listed device syncs like a paired one, so it gets the files. Whoever is in a folder can let others in, which pairing already allowed. At most 64 devices, 128 KiB and 10 s a list | V in `crates/daemon/src/members.rs` and `crates/app/tests/members.rs`. Not fuzzed | 0.2.30 |
+
 ## Before 1.0
 
 - External review of the crypto design and the pairing flow.

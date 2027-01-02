@@ -129,6 +129,7 @@ fn record(
     dial: bool,
     opener: Arc<dyn Opener>,
 ) -> Result<Outcome> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     let me = home.key()?.id();
     let fc = match (offer, p.grant) {
@@ -173,6 +174,7 @@ fn record(
             dial,
             paired: [(fc.id.clone(), now())].into(),
             folders: vec![fc.id.clone()],
+            joined: Default::default(),
         },
     );
     home.save(&cfg)?;

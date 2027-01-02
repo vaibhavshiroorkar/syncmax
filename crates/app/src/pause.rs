@@ -35,6 +35,7 @@ impl App {
     fn set_paused_where(&self, paused: bool, pick: impl Fn(&str) -> bool) -> Result<usize> {
         let _config = self.config.lock().expect("config lock");
         let _daemon = self.daemon.lock().expect("daemon lock");
+        let _writing = self.home.writing();
         let mut cfg = self.home.load()?;
         let mut ids = Vec::new();
         for f in cfg.folders.iter_mut().filter(|f| pick(&f.id)) {

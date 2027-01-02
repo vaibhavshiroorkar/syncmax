@@ -55,7 +55,8 @@ pub struct ActivityView {
     pub id: i64,
     /// When this device recorded it, milliseconds since 1970.
     pub at_ms: i64,
-    /// "added", "changed", "moved", "deleted", "restored" or "paired".
+    /// "added", "changed", "moved", "deleted", "restored", "paired", or
+    /// "joined" for a device that paired with another one (D61).
     pub action: String,
     /// Empty for a pairing.
     pub path: String,
@@ -89,7 +90,7 @@ type Look<T> = Box<dyn FnOnce(&Engine<FolderFs>) -> Answer<T> + Send>;
 
 impl App {
     /// What happened in the folder, newest first: its files, and the
-    /// devices paired (left out of a search).
+    /// devices that came (left out of a search).
     pub fn activity(&self, folder: &str, q: ActivityQuery) -> Result<Vec<ActivityView>> {
         let all = q.path.is_none() && q.find.is_none();
         let limit = q.limit as usize;
@@ -113,11 +114,14 @@ impl App {
         let peers = cfg.peers.into_iter().zip(1..);
         Ok(peers
             .filter_map(|(p, n)| {
-                let at = *p.paired.get(folder)?;
+                let (action, at) = match p.paired.get(folder) {
+                    Some(at) => ("paired", *at),
+                    None => ("joined", *p.joined.get(folder)?),
+                };
                 Some(ActivityView {
                     id: -n,
                     at_ms: at / 1_000_000,
-                    action: "paired".into(),
+                    action: action.into(),
                     path: String::new(),
                     from: None,
                     dir: false,

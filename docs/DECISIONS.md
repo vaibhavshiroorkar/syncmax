@@ -9,6 +9,48 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D61. Devices in a folder tell each other who is in it
+
+The user: "multiple users can sync to a common place if they have the
+code". Chosen: one code per person, each works once. A shared code would
+give the folder to anyone who gets hold of it. Several devices could join
+before this, but all synced through the one that showed the codes.
+
+**Decision** (V: `crates/daemon/src/members.rs`, `crates/app/tests/members.rs`).
+
+- The device that dials a link also asks who else is in the folder, over
+  `syncmax/members/1`. Both sides send the folder's devices: id, name and
+  address. No key and no other folder.
+- A list is taken only from a device paired for that folder. It adds
+  devices to that folder, and never changes a known one. A listed device
+  then syncs like a paired one: direct links check the device, not the
+  folder key.
+- News goes on at once to devices that can be dialed. A phone asks on each
+  connection, and every 10 minutes while connected.
+- Of two PCs the smaller id dials, as in pairing. A phone always dials.
+- A bounded run (a phone's background sync) ends once it has waited for
+  the others and every device that is there has everything.
+
+**No signatures.** The plan had a signed membership log. The link already
+proves which device speaks, and whoever has a folder can pair others with
+it anyway, so a signature would only prove who invited. Removing a device
+and lists in cloud storage still need it (SECURITY.md rows 5 and 8).
+
+**Limits**
+
+- Two phones cannot connect to each other. They sync through a PC.
+- Devices must reach each other directly, so in practice on one network
+  (relays are off).
+- A device that left stays on the others' lists, and a newcomer learns it
+  too. It does no harm but keeps being dialed.
+- An address learned is not updated when it changes, as with pairing.
+- A cloud store takes in new devices at the next start.
+- A hostile member could list wrong addresses. Devices then send
+  connection attempts there, but no data: the key check fails. At most 64
+  devices a folder.
+
+---
+
 ## 2027-01-02 D60. An activity log on every device
 
 The user: "history should have full audit log right? including like rename

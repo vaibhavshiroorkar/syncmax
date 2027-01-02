@@ -18,7 +18,8 @@ Planned instead:
    ("Vaibhav's PC is nearby"). Tap it; both screens show the same
    6-digit number; confirm on both. U: whether iroh's local discovery
    is enough or an mDNS step is needed.
-2. **Pair once per group.** A new device joins the group, not one
+2. Partly built on 2027-01-02 (D61): the others learn about a new device,
+   per folder and without signatures. **Pair once per group.** A new device joins the group, not one
    folder: it is offered every folder, and the other devices learn
    about it through the signed membership log (SECURITY.md row 5, not
    built). Security work: tests first.

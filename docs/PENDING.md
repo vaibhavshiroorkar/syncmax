@@ -458,12 +458,9 @@ What exists today is V: read in the code on 2027-01-02.
 - [x] 2. **Details in the preview** (0.2.27).
 - [x] 3. **The PC gets a phone's folder** (D59, 0.2.28).
 - [x] 4. **A full activity log** (D60, 0.2.29).
-- [ ] 5. **Several people in one folder**. Several devices can join already,
-      each with its own code, and a code works once. They sync through the
-      device that showed it, so it must be on. To do: step 3 of "Pairing,
-      devices and archive" below, so they reach each other. One code per
-      person, each works once (the user's choice, 2027-01-02): a shared
-      code would give the folder to anyone who gets hold of it.
+- [x] 5. **Several people in one folder** (D61, 0.2.30). Left: removing a
+      person (a new folder key, SECURITY.md row 8), and dropping a device
+      that left from the others' lists.
 
 ## Small things seen on 2026-12-28
 

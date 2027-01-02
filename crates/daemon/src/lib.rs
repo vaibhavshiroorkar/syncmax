@@ -9,6 +9,7 @@ pub mod cloud;
 pub mod config;
 pub mod daemon;
 pub mod folder;
+pub mod members;
 pub mod opener;
 pub mod pairing;
 pub mod places;
@@ -61,6 +62,7 @@ pub fn init(home: &Home, name: &str, listen: SocketAddr) -> Result<DeviceId> {
     }
     let key = DeviceKey::load_or_create(&home.key_path())?;
     home.save(&Config {
+        names: Default::default(),
         name: name.to_string(),
         listen,
         folders: Vec::new(),
@@ -78,6 +80,7 @@ pub fn folder_add(
     name: Option<&str>,
     opener: Arc<dyn Opener>,
 ) -> Result<FolderConf> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     cfg.check_free(location)?;
     let me = home.key()?.id();
@@ -109,6 +112,7 @@ pub fn folder_add(
 
 /// Change the local label without moving the folder.
 pub fn folder_rename(home: &Home, id: &str, name: &str) -> Result<()> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     let name = name.trim();
     places::check_name(name)?;
@@ -143,6 +147,7 @@ pub fn device_rename(home: &Home, name: &str) -> Result<()> {
             "Use at most {MAX_DEVICE_NAME} characters for the device name."
         )));
     }
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     cfg.name = name.into();
     home.save(&cfg)
@@ -150,6 +155,7 @@ pub fn device_rename(home: &Home, name: &str) -> Result<()> {
 
 /// Detach a folder without opening its storage.
 pub fn folder_remove(home: &Home, id: &str) -> Result<()> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     let i = cfg
         .folders
@@ -172,6 +178,7 @@ pub fn folder_remove(home: &Home, id: &str) -> Result<()> {
 /// name (None if there is one). A running daemon reads it at its next
 /// start; the app also flips the running folder's gate (D25).
 pub fn folder_set_paused(home: &Home, name: Option<&str>, paused: bool) -> Result<FolderConf> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     let i = folder_index(&cfg, name)?;
     cfg.folders[i].paused = paused;
@@ -186,6 +193,7 @@ pub fn folder_set_rules(
     name: Option<&str>,
     rules: rules::Rules,
 ) -> Result<FolderConf> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     let i = folder_index(&cfg, name)?;
     cfg.folders[i].rules = Some(rules);
@@ -244,6 +252,7 @@ pub fn folder_index(cfg: &Config, name: Option<&str>) -> Result<usize> {
 /// Sync a folder through a cloud store as well (M3). Adding a second
 /// folder to a store keeps its settings, which must match.
 pub fn cloud_add(home: &Home, c: CloudConf, folder: Option<&str>) -> Result<CloudConf> {
+    let _writing = home.writing();
     let mut cfg = home.load()?;
     let fid = cfg.folders[folder_index(&cfg, folder)?].id.clone();
     let known = ["fs", "webdav", "s3", "gdrive", "onedrive"];

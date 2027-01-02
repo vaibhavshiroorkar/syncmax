@@ -40,6 +40,8 @@ const REBIND_EVERY: Duration = Duration::from_millis(20);
 pub const SYNC_ALPN: &[u8] = b"syncmax/sync/1";
 /// Pairing a device. Version 2: either side may give the folder (M4).
 pub const PAIR_ALPN: &[u8] = b"syncmax/pair/2";
+/// Telling who else is in a folder (D61).
+pub const MEMBERS_ALPN: &[u8] = b"syncmax/members/1";
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -103,7 +105,11 @@ impl Node {
             .relay_mode(RelayMode::Disabled)
             .clear_address_lookup()
             .net_report_config(NetReportConfig::minimal())
-            .alpns(vec![SYNC_ALPN.to_vec(), PAIR_ALPN.to_vec()])
+            .alpns(vec![
+                SYNC_ALPN.to_vec(),
+                PAIR_ALPN.to_vec(),
+                MEMBERS_ALPN.to_vec(),
+            ])
             .transport_config(
                 QuicTransportConfig::builder()
                     .max_idle_timeout(Some(IDLE.try_into().expect("10 s fits")))

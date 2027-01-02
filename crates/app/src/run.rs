@@ -178,7 +178,8 @@ impl App {
             std::thread::sleep(POLL);
             let all = self.folders()?;
             let folders = run.pick(&all);
-            match settled(&folders, since) {
+            let waited = started.elapsed() >= connect_wait;
+            match settled(&folders, since, waited) {
                 Settled::Nothing => break Ok(run.nothing(&all)),
                 Settled::Yes => {
                     let t = *calm_from.get_or_insert_with(Instant::now);
@@ -257,8 +258,9 @@ enum Settled {
 
 /// Whether every shared folder reported, since `since`, that it is idle,
 /// linked to every peer and caught up with each, and no peer has sent a
-/// frame for [`QUIET`].
-fn settled(folders: &[FolderView], since: i64) -> Settled {
+/// frame for [`QUIET`]. Once a run has `waited`, one linked peer is
+/// enough: in a folder of several people someone is often away (D61).
+fn settled(folders: &[FolderView], since: i64, waited: bool) -> Settled {
     let shared: Vec<&FolderView> = folders.iter().filter(|f| !f.peers.is_empty()).collect();
     if shared.is_empty() {
         return Settled::Nothing;
@@ -267,7 +269,11 @@ fn settled(folders: &[FolderView], since: i64) -> Settled {
         f.updated_at >= since
             && f.idle
             && f.stopped.is_none()
-            && f.peers.iter().all(|p| p.connected && p.caught_up)
+            && f.peers.iter().any(|p| p.connected)
+            && f.peers.iter().all(|p| match p.connected {
+                true => p.caught_up,
+                false => waited,
+            })
             && f.quiet
     });
     if done { Settled::Yes } else { Settled::No }

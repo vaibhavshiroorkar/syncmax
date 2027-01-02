@@ -60,6 +60,7 @@ final sampleLog = [
   activity(3, 'restored', 'old.txt', here: true, when: const Duration(days: 1)),
   activity(2, 'deleted', 'old.txt', when: const Duration(days: 1)),
   activity(1, 'added', 'Trips', dir: true, when: const Duration(days: 2)),
+  activity(-2, 'joined', '', device: 'LAPTOP', when: const Duration(days: 3)),
   activity(-1, 'paired', '', when: const Duration(days: 3)),
 ];
 

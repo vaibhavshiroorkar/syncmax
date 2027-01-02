@@ -8,6 +8,17 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.30 (2027-01-02)
+
+- Several people in one folder sync directly (D61). Each pairs once, with
+  a code of their own, with any PC in the folder; the devices then tell
+  each other who is there. The PC that showed the codes can be off. V:
+  `crates/daemon/src/members.rs`, `crates/app/tests/members.rs`, and by
+  hand with a 0.2.29 device among two new ones, which syncs on.
+- Activity says when a device joined.
+- A phone's background sync ends once the devices that are there have
+  everything. It waited out its time while any device was away.
+
 ## 0.2.29 (2027-01-02)
 
 - History has an Activity page: files and empty folders added, changed,

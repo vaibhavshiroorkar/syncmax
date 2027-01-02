@@ -16,6 +16,7 @@ use std::fs;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use syncmax_crypto::{DeviceKey, FolderKey};
@@ -34,6 +35,10 @@ pub struct Config {
     pub peers: Vec<PeerConf>,
     #[serde(default)]
     pub clouds: Vec<CloudConf>,
+    /// Names, by device id, of devices in a folder that this one cannot
+    /// reach (two phones, D61): the log and conflict copies show them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -61,7 +66,7 @@ impl FolderConf {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PeerConf {
     pub id: String,
     pub name: String,
@@ -77,6 +82,9 @@ pub struct PeerConf {
     /// Empty for pairings from before 0.2.29.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub paired: BTreeMap<String, i64>,
+    /// The same for a folder where another device told of it (D61).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub joined: BTreeMap<String, i64>,
 }
 
 /// A cloud store some folders sync through (M3).
@@ -249,6 +257,13 @@ impl Home {
             )));
         }
         Ok(DeviceKey::load_or_create(&p)?)
+    }
+
+    /// Hold this from loading the config to saving it. The running daemon
+    /// writes it too (D61), and the later save would drop the other's.
+    pub fn writing(&self) -> MutexGuard<'static, ()> {
+        static WRITING: Mutex<()> = Mutex::new(());
+        WRITING.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn load(&self) -> Result<Config> {

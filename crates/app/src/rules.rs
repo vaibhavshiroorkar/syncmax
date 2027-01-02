@@ -35,6 +35,7 @@ impl App {
     pub fn set_rules(&self, folder: &str, rules: Rules) -> Result<()> {
         let _config = self.config.lock().expect("config lock");
         let _daemon = self.daemon.lock().expect("daemon lock");
+        let _writing = self.home.writing();
         let mut cfg = self.home.load()?;
         let f = cfg
             .folders

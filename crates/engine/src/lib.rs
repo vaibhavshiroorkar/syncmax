@@ -233,6 +233,11 @@ impl<F: Fs> Engine<F> {
         &self.fs
     }
 
+    /// A device joined the folder while it runs (D61).
+    pub fn set_device_name(&mut self, d: DeviceId, name: String) {
+        self.cfg.device_names.insert(d, name);
+    }
+
     /// The name people know a device by, or its short id.
     pub fn device_name(&self, d: &DeviceId) -> String {
         self.cfg

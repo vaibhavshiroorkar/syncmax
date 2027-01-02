@@ -331,6 +331,7 @@ String removedText(List<FileInfo> files, RemovedInfo r) {
 String activityText(List<ActivityInfo> g) {
   final a = g.first;
   if (a.action == 'paired') return 'Paired with ${a.device}';
+  if (a.action == 'joined') return '${a.device} joined the folder';
   final name = baseName(a.path);
   final what = g.length == 1
       ? (a.isDir ? 'folder $name' : name)
@@ -359,7 +360,7 @@ String activityText(List<ActivityInfo> g) {
 /// Who did it, when, and where: `On Pixel 8 today 14:02, in Trips`.
 String activityWhere(ActivityInfo a) {
   final when = whenText(a.atMs);
-  if (a.action == 'paired') {
+  if (a.path.isEmpty) {
     return when.replaceFirst(when[0], when[0].toUpperCase());
   }
   final dir = dirName(a.path);
