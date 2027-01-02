@@ -53,6 +53,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  ActivityInfo dco_decode_activity_info(dynamic raw);
+
+  @protected
   AddedFile dco_decode_added_file(dynamic raw);
 
   @protected
@@ -144,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
+  List<ActivityInfo> dco_decode_list_activity_info(dynamic raw);
 
   @protected
   List<AddedFile> dco_decode_list_added_file(dynamic raw);
@@ -298,6 +304,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  ActivityInfo sse_decode_activity_info(SseDeserializer deserializer);
+
+  @protected
   AddedFile sse_decode_added_file(SseDeserializer deserializer);
 
   @protected
@@ -389,6 +398,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
+  List<ActivityInfo> sse_decode_list_activity_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<AddedFile> sse_decode_list_added_file(SseDeserializer deserializer);
@@ -556,6 +570,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_activity_info(ActivityInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_added_file(AddedFile self, SseSerializer serializer);
 
   @protected
@@ -665,6 +682,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_activity_info(
+    List<ActivityInfo> self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_list_added_file(

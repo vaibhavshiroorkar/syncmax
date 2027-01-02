@@ -14,8 +14,9 @@ import 'fakes.dart';
 
 Future<AppController> show(
   WidgetTester tester,
-  Widget Function(AppController c) page,
-) async {
+  Widget Function(AppController c) page, {
+  bool log = false,
+}) async {
   tester.view.physicalSize = const Size(1280, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -32,12 +33,61 @@ Future<AppController> show(
     ),
   );
   await tester.pump();
+  final versions = find.byKey(const Key('history-versions'));
+  if (log) {
+    // Its timer must not outlive the test.
+    addTearDown(() => tester.pumpWidget(const SizedBox()));
+  } else if (versions.evaluate().isNotEmpty) {
+    await tester.tap(versions);
+    await tester.pump();
+  }
   return c;
 }
 
 List<String> calls(AppController c) => (c.app as FakeApp).calls;
 
 void main() {
+  testWidgets('the log tells who did what, and groups what belongs together', (
+    tester,
+  ) async {
+    await show(tester, (c) {
+      (c.app as FakeApp).log = sampleLog;
+      return HistoryPage(c: c, folder: c.folders.first);
+    }, log: true);
+    await tester.pump();
+    expect(find.text('Moved plan.txt to Trips'), findsOne);
+    expect(find.text('Renamed notes.txt to ideas.txt'), findsOne);
+    expect(find.text('On this device, today 09:30'), findsOne);
+    expect(find.text('Changed budget.xlsx'), findsOne);
+    expect(find.text('Made folder Trips'), findsOne);
+    expect(find.text('Paired with Pixel 8'), findsOne);
+    expect(find.text('Added 3 files'), findsOne);
+    expect(find.text('IMG_6.jpg'), findsNothing);
+    await tester.tap(find.byKey(const Key('activity-7')));
+    await tester.pump();
+    expect(find.text('IMG_6.jpg'), findsOne);
+  });
+
+  testWidgets('the log follows changes and a filter by itself', (tester) async {
+    final c = await show(tester, (c) {
+      (c.app as FakeApp).log = [activity(1, 'added', 'a.txt')];
+      return HistoryPage(c: c, folder: c.folders.first);
+    }, log: true);
+    await tester.pump();
+    (c.app as FakeApp).log = [
+      activity(2, 'deleted', 'b.txt'),
+      activity(1, 'added', 'a.txt'),
+    ];
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('Deleted b.txt'), findsOne);
+    await tester.enterText(find.byKey(const Key('activity-filter')), 'A.t');
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Deleted b.txt'), findsNothing);
+    expect(find.text('Added a.txt'), findsOne);
+  });
+
   testWidgets('history groups versions by file, newest first', (tester) async {
     await show(tester, (c) => HistoryPage(c: c, folder: c.folders.first));
     expect(find.text('budget.xlsx'), findsOneWidget);

@@ -7,6 +7,7 @@
 //! - `file_chunks`, `history_chunks`, `need_chunks`: chunk lists, one row
 //!   per chunk, so a chunk can be found by id in any local copy.
 //! - `history`: replaced and deleted versions kept as whole files.
+//! - `activity`: what happened to the files, for the user to read (D60).
 //! - `needs`: remote versions waiting to be applied, decided when applied.
 //! - `peers`: how far this device has read each peer's index.
 //! - `private_base`, `base_chunks`: the version a change kept on this
@@ -14,6 +15,7 @@
 //!
 //! All writes happen inside [`Index::tx`]; a crash rolls the open one back.
 
+mod activity;
 mod codec;
 mod files;
 mod history;
@@ -27,6 +29,7 @@ use rand::Rng;
 use rusqlite::{Connection, OptionalExtension, params};
 use syncmax_types::DeviceId;
 
+pub use activity::{ActivityQuery, ActivityRow};
 pub use files::{BaseRow, Delta, FileRow, Location, Presence};
 pub use history::{DEFAULT_KEEP_DAYS, HistoryRow, HistorySettings};
 pub use list::FileBrief;

@@ -5,8 +5,9 @@
 
 use std::sync::mpsc;
 
-use syncmax_daemon::engine::{Conflict, Engine, HistorySettings, Keep};
+use syncmax_daemon::engine::{ActivityQuery, ActivityRow, Conflict, Engine, HistorySettings, Keep};
 use syncmax_daemon::folder::{Ev, FolderFs};
+use syncmax_types::marked_dir;
 
 use crate::{App, Error, Result};
 
@@ -47,12 +48,86 @@ pub struct ConflictView {
     pub current: Option<SideView>,
 }
 
+/// One line of a folder's log (D60).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActivityView {
+    /// Negative for a pairing, which is not in the folder's log.
+    pub id: i64,
+    /// When this device recorded it, milliseconds since 1970.
+    pub at_ms: i64,
+    /// "added", "changed", "moved", "deleted", "restored" or "paired".
+    pub action: String,
+    /// Empty for a pairing.
+    pub path: String,
+    /// Where a moved file was before.
+    pub from: Option<String>,
+    /// It is about a folder (D57), not a file.
+    pub dir: bool,
+    /// The device that did it, or that was paired.
+    pub device: String,
+    /// This device did it.
+    pub here: bool,
+}
+
+fn activity_view(r: ActivityRow, e: &Engine<FolderFs>) -> ActivityView {
+    let dir = marked_dir(&r.path).map(str::to_string);
+    ActivityView {
+        id: r.id,
+        at_ms: r.at_ms,
+        action: r.action,
+        dir: dir.is_some(),
+        path: dir.unwrap_or(r.path),
+        from: r.from_path,
+        device: e.device_name(&r.origin),
+        here: r.origin == e.config().device,
+    }
+}
+
 type Answer<T> = syncmax_daemon::engine::Result<T>;
 type Call<T> = Box<dyn FnOnce(&mut Engine<FolderFs>) -> Answer<T> + Send>;
 type Look<T> = Box<dyn FnOnce(&Engine<FolderFs>) -> Answer<T> + Send>;
 
 impl App {
-    /// The folder's kept versions, newest first.
+    /// What happened in the folder, newest first: its files, and the
+    /// devices paired (left out of a search).
+    pub fn activity(&self, folder: &str, q: ActivityQuery) -> Result<Vec<ActivityView>> {
+        let all = q.path.is_none() && q.find.is_none();
+        let limit = q.limit as usize;
+        let mut rows: Vec<ActivityView> = self.look_engine(
+            folder,
+            Box::new(move |e| {
+                let rows = e.activity(&q)?;
+                Ok(rows.into_iter().map(|r| activity_view(r, e)).collect())
+            }),
+        )?;
+        if all {
+            rows.extend(self.pairings(folder)?);
+            rows.sort_by_key(|r| std::cmp::Reverse(r.at_ms));
+            rows.truncate(limit);
+        }
+        Ok(rows)
+    }
+
+    fn pairings(&self, folder: &str) -> Result<Vec<ActivityView>> {
+        let cfg = self.home.load()?;
+        let peers = cfg.peers.into_iter().zip(1..);
+        Ok(peers
+            .filter_map(|(p, n)| {
+                let at = *p.paired.get(folder)?;
+                Some(ActivityView {
+                    id: -n,
+                    at_ms: at / 1_000_000,
+                    action: "paired".into(),
+                    path: String::new(),
+                    from: None,
+                    dir: false,
+                    device: p.name,
+                    here: false,
+                })
+            })
+            .collect())
+    }
+
     /// Change how much history this device keeps for `folder` (D31) and
     /// prune to it now. Returns how many kept versions went.
     pub fn set_history_settings(&self, folder: &str, s: HistorySettings) -> Result<u64> {
@@ -71,6 +146,7 @@ impl App {
         self.with_engine(folder, Box::new(|e| e.empty_history().map(|n| n as u64)))
     }
 
+    /// The folder's kept versions, newest first.
     pub fn history(&self, folder: &str) -> Result<Vec<VersionView>> {
         self.with_engine(
             folder,

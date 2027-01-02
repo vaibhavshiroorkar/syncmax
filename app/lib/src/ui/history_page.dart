@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../rust/api/app.dart';
 import '../words.dart';
+import 'activity_list.dart';
 import 'parts.dart';
 import 'theme.dart';
 
-/// A folder's kept versions, one card per file, newest first. Restore puts
-/// a version back at its path; the file there goes to history first.
-/// With [path], only that file's versions (from the files list, D24).
+/// What happened in a folder (D60), and its kept versions, one card per
+/// file, newest first. Restore puts a version back at its path; the file
+/// there goes to history first. With [path], only that file's (from the
+/// files list, D24), its versions first: that is what it is opened for.
 class HistoryPage extends StatefulWidget {
   const HistoryPage({
     super.key,
@@ -20,7 +22,7 @@ class HistoryPage extends StatefulWidget {
   final AppController c;
   final FolderInfo folder;
 
-  /// Show only this file's versions (folder-relative, with `/`).
+  /// Show only this file's (folder-relative, with `/`).
   final String? path;
 
   @override
@@ -28,6 +30,7 @@ class HistoryPage extends StatefulWidget {
 }
 
 class _HistoryPageState extends State<HistoryPage> {
+  late bool log = widget.path == null;
   List<VersionInfo>? versions;
   String? error;
   String filter = '';
@@ -106,44 +109,70 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
       body: PageList(
         children: [
-          if (error != null) ...[
-            Note(danger: true, child: Text(error!)),
-            const SizedBox(height: Space.l),
-          ],
-          if (all == null && error == null) const LoadingBar(),
-          if (all != null && all.isEmpty)
-            EmptyHint(
-              only == null
-                  ? 'Nothing kept yet. When a file here is replaced or '
-                        'deleted, its old version is kept for 30 days and '
-                        'shows up here.'
-                  : 'No kept versions of ${baseName(only)} yet. When it is '
-                        'replaced or deleted, its old version is kept for 30 '
-                        'days and shows up here.',
-            ),
-          if (all != null && all.isNotEmpty) ...[
-            if (only == null) ...[
-              SearchField(
-                key: const Key('history-filter'),
-                hint: 'Filter by file name',
-                onChanged: (t) => setState(() => filter = t),
-              ),
-              const SizedBox(height: Space.l),
+          ChoiceTrack<bool>(
+            value: log,
+            options: const [
+              Choice(true, 'Activity', key: Key('history-activity')),
+              Choice(false, 'Old versions', key: Key('history-versions')),
             ],
-            SectionTitle('Files', count: '${shown!.length}'),
-            if (shown.isEmpty) EmptyHint('No kept file matches "$filter".'),
-            for (final entry in shown.entries) ...[
-              _FileCard(
-                path: entry.key,
-                versions: entry.value,
-                onRestore: _restore,
-              ),
-              const SizedBox(height: Space.m),
-            ],
-          ],
+            onChanged: (v) {
+              setState(() => log = v);
+              // A file deleted meanwhile has a version now.
+              if (!v) _load();
+            },
+          ),
+          const SizedBox(height: Space.l),
+          if (log)
+            ActivityList(c: widget.c, folder: widget.folder, path: only)
+          else
+            ..._versions(all, shown),
         ],
       ),
     );
+  }
+
+  List<Widget> _versions(
+    List<VersionInfo>? all,
+    Map<String, List<VersionInfo>>? shown,
+  ) {
+    final only = widget.path;
+    return [
+      if (error != null) ...[
+        Note(danger: true, child: Text(error!)),
+        const SizedBox(height: Space.l),
+      ],
+      if (all == null && error == null) const LoadingBar(),
+      if (all != null && all.isEmpty)
+        EmptyHint(
+          only == null
+              ? 'Nothing kept yet. When a file here is replaced or '
+                    'deleted, its old version is kept for 30 days and '
+                    'shows up here.'
+              : 'No kept versions of ${baseName(only)} yet. When it is '
+                    'replaced or deleted, its old version is kept for 30 '
+                    'days and shows up here.',
+        ),
+      if (all != null && all.isNotEmpty) ...[
+        if (only == null) ...[
+          SearchField(
+            key: const Key('history-filter'),
+            hint: 'Filter by file name',
+            onChanged: (t) => setState(() => filter = t),
+          ),
+          const SizedBox(height: Space.l),
+        ],
+        SectionTitle('Files', count: '${shown!.length}'),
+        if (shown.isEmpty) EmptyHint('No kept file matches "$filter".'),
+        for (final entry in shown.entries) ...[
+          _FileCard(
+            path: entry.key,
+            versions: entry.value,
+            onRestore: _restore,
+          ),
+          const SizedBox(height: Space.m),
+        ],
+      ],
+    ];
   }
 
   bool _matches(String path) =>

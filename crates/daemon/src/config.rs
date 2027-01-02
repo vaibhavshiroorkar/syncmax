@@ -73,6 +73,10 @@ pub struct PeerConf {
     pub dial: bool,
     /// Folder ids shared with this peer.
     pub folders: Vec<String>,
+    /// When each was paired, by folder id, in nanoseconds since 1970.
+    /// Empty for pairings from before 0.2.29.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub paired: BTreeMap<String, i64>,
 }
 
 /// A cloud store some folders sync through (M3).

@@ -31,6 +31,38 @@ VersionInfo version(
   device: device,
 );
 
+ActivityInfo activity(
+  int id,
+  String action,
+  String path, {
+  String? from,
+  String device = 'Pixel 8',
+  bool dir = false,
+  bool here = false,
+  Duration when = const Duration(hours: 1),
+}) => ActivityInfo(
+  id: id,
+  atMs: ago(when),
+  action: action,
+  path: path,
+  from: from,
+  isDir: dir,
+  device: device,
+  here: here,
+);
+
+final sampleLog = [
+  activity(9, 'moved', 'Trips/plan.txt', from: 'plan.txt', here: true),
+  activity(8, 'moved', 'ideas.txt', from: 'notes.txt', here: true),
+  for (var i = 7; i > 4; i--)
+    activity(i, 'added', 'Trips/IMG_$i.jpg', when: const Duration(hours: 2)),
+  activity(4, 'changed', 'budget.xlsx', when: const Duration(hours: 3)),
+  activity(3, 'restored', 'old.txt', here: true, when: const Duration(days: 1)),
+  activity(2, 'deleted', 'old.txt', when: const Duration(days: 1)),
+  activity(1, 'added', 'Trips', dir: true, when: const Duration(days: 2)),
+  activity(-1, 'paired', '', when: const Duration(days: 3)),
+];
+
 final sampleHistory = [
   version(7, 'Reports/2026/budget.xlsx', 'replaced', const Duration(hours: 1)),
   version(
@@ -575,6 +607,22 @@ class FakeApp implements SyncmaxApp {
         ],
     ];
   }
+
+  /// The log, newest first; [activity] reads it.
+  List<ActivityInfo> log = const [];
+
+  @override
+  Future<List<ActivityInfo>> activity({
+    required String folderId,
+    String? path,
+    String? find,
+    required int limit,
+  }) async => [
+    for (final a in log)
+      if (path == null || a.path == path || a.from == path)
+        if (find == null || a.path.toLowerCase().contains(find.toLowerCase()))
+          a,
+  ].take(limit).toList();
 
   @override
   Future<List<VersionInfo>> history({required String folderId}) async =>

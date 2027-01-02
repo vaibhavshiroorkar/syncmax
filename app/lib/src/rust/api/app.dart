@@ -62,6 +62,15 @@ Future<SyncmaxApp> openApp({required String home}) =>
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>>
 abstract class SyncmaxApp implements RustOpaqueInterface {
+  /// What happened in a folder, newest first (D60): all of it, only to
+  /// the file at `path`, or only where `find` is in a path.
+  Future<List<ActivityInfo>> activity({
+    required String folderId,
+    String? path,
+    String? find,
+    required int limit,
+  });
+
   /// Copy picked files into directory `dir` ("" for the top) of a folder
   /// (D34). A taken name gets a number; nothing is replaced.
   Future<List<AddedFile>> addFiles({
@@ -321,6 +330,66 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// This build's version, such as `0.2.6`. The workspace version; a
   /// release bumps it together with the pubspec's (HANDBOOK, Release).
   String version();
+}
+
+/// One line of a folder's log (D60).
+class ActivityInfo {
+  final PlatformInt64 id;
+
+  /// When this device recorded it, milliseconds since 1970.
+  final PlatformInt64 atMs;
+
+  /// "added", "changed", "moved", "deleted", "restored" or "paired".
+  final String action;
+
+  /// Folder-relative with `/`; empty for a pairing.
+  final String path;
+
+  /// Where a moved file was before.
+  final String? from;
+  final bool isDir;
+
+  /// The device that did it, or that was paired.
+  final String device;
+
+  /// This device did it.
+  final bool here;
+
+  const ActivityInfo({
+    required this.id,
+    required this.atMs,
+    required this.action,
+    required this.path,
+    this.from,
+    required this.isDir,
+    required this.device,
+    required this.here,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      atMs.hashCode ^
+      action.hashCode ^
+      path.hashCode ^
+      from.hashCode ^
+      isDir.hashCode ^
+      device.hashCode ^
+      here.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ActivityInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          atMs == other.atMs &&
+          action == other.action &&
+          path == other.path &&
+          from == other.from &&
+          isDir == other.isDir &&
+          device == other.device &&
+          here == other.here;
 }
 
 /// A file that was added. `ignored`: it matches the folder's ignore

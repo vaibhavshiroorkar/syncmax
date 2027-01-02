@@ -312,6 +312,24 @@ pub struct VersionInfo {
     pub device: String,
 }
 
+/// One line of a folder's log (D60).
+pub struct ActivityInfo {
+    pub id: i64,
+    /// When this device recorded it, milliseconds since 1970.
+    pub at_ms: i64,
+    /// "added", "changed", "moved", "deleted", "restored" or "paired".
+    pub action: String,
+    /// Folder-relative with `/`; empty for a pairing.
+    pub path: String,
+    /// Where a moved file was before.
+    pub from: Option<String>,
+    pub is_dir: bool,
+    /// The device that did it, or that was paired.
+    pub device: String,
+    /// This device did it.
+    pub here: bool,
+}
+
 /// One side of a conflict.
 pub struct SideInfo {
     pub device: String,
@@ -665,6 +683,32 @@ impl SyncmaxApp {
     /// Join with a code that asks for a folder; share `folder`.
     pub fn pair_join_give(&self, code: String, folder: Option<String>) -> Result<PairResult> {
         Ok(pair_result(self.0.pair_join(&code, Offer::Give(folder))?))
+    }
+
+    /// What happened in a folder, newest first (D60): all of it, only to
+    /// the file at `path`, or only where `find` is in a path.
+    pub fn activity(
+        &self,
+        folder_id: String,
+        path: Option<String>,
+        find: Option<String>,
+        limit: u32,
+    ) -> Result<Vec<ActivityInfo>> {
+        let q = syncmax_app::ActivityQuery { path, find, limit };
+        let rows = self.0.activity(&folder_id, q)?;
+        Ok(rows
+            .into_iter()
+            .map(|a| ActivityInfo {
+                id: a.id,
+                at_ms: a.at_ms,
+                action: a.action,
+                path: a.path,
+                from: a.from,
+                is_dir: a.dir,
+                device: a.device,
+                here: a.here,
+            })
+            .collect())
     }
 
     /// A folder's kept versions, newest first.

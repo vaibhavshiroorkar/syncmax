@@ -8,6 +8,15 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.29 (2027-01-02)
+
+- History has an Activity page: files and empty folders added, changed,
+  renamed, moved, deleted and restored, and devices paired, with the device
+  and the time (D60). It starts with this version and keeps 90 days. V:
+  `crates/index/src/activity.rs`, `sim/tests/activity.rs`,
+  `app/test/history_conflicts_test.dart`.
+- Old versions are on the second tab. A file's own history opens there.
+
 ## 0.2.28 (2027-01-02)
 
 - The PC can get a folder from the phone: "Pair a phone", then "Get a phone

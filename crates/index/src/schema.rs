@@ -103,6 +103,18 @@ CREATE TABLE IF NOT EXISTS base_chunks (
     len INTEGER NOT NULL, off INTEGER NOT NULL,
     PRIMARY KEY (owner, idx)) WITHOUT ROWID;
 
+-- What happened here, for the user to read (D60). Not synced.
+CREATE TABLE IF NOT EXISTS activity (
+    id INTEGER PRIMARY KEY,
+    at INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    path TEXT NOT NULL,
+    from_path TEXT,
+    origin BLOB NOT NULL,
+    hash BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_hash ON activity (hash, at);
+
 CREATE TABLE IF NOT EXISTS peers (
     device BLOB PRIMARY KEY,
     index_id INTEGER NOT NULL,

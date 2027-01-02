@@ -171,6 +171,7 @@ fn record(
             name: p.peer_name.clone(),
             addr: p.peer_addr,
             dial,
+            paired: [(fc.id.clone(), now())].into(),
             folders: vec![fc.id.clone()],
         },
     );
@@ -304,6 +305,7 @@ fn add_peer(peers: &mut Vec<PeerConf>, p: PeerConf) {
                     q.folders.push(f);
                 }
             }
+            q.paired.extend(p.paired);
             q.addr = p.addr.or(q.addr);
             q.dial = p.dial;
             q.name = p.name;

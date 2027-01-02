@@ -36,7 +36,9 @@ pub use ignore::{DEFAULT_PATTERNS, IgnoreSettings, Ignores};
 pub use moves::Moved;
 pub use remove::RemovalStatus;
 pub use resolve::{Conflict, Keep};
-pub use syncmax_index::{DEFAULT_KEEP_DAYS, Direction, HistorySettings, Presence};
+pub use syncmax_index::{
+    ActivityQuery, ActivityRow, DEFAULT_KEEP_DAYS, Direction, HistorySettings, Presence,
+};
 use wire::Kind;
 pub use wire::{BadMessage, Frame};
 

@@ -35,7 +35,7 @@ use syncmax_daemon::rules::Conditions;
 
 pub use device::{AppSettings, Theme};
 pub use files::{DirItem, FileBytes, FileItem, FilePage, FileQuery, FileSort, MAX_PAGE};
-pub use history::{ConflictView, SideView, VersionView};
+pub use history::{ActivityView, ConflictView, SideView, VersionView};
 pub use logfile::log_to_file;
 pub use moves::Moved;
 pub use notices::{Notice, NoticeKind};
@@ -47,7 +47,8 @@ pub use startup::{
     startup_at,
 };
 pub use syncmax_daemon::engine::{
-    DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, Guarded, HistorySettings, IgnoreSettings, Keep,
+    ActivityQuery, DEFAULT_KEEP_DAYS, DEFAULT_PATTERNS, Direction, Guarded, HistorySettings,
+    IgnoreSettings, Keep,
 };
 pub use syncmax_daemon::opener::{Opened, Opener, StdOpener};
 pub use syncmax_daemon::pairing::{Offer, Outcome};

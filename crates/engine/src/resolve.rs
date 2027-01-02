@@ -135,6 +135,7 @@ impl<F: Fs> Engine<F> {
             return Err(refused("this version is no longer kept"));
         }
         let chunks = self.ix.history_chunks(id)?;
+        let logged = self.ix.last_activity()?;
         let restored = self.move_from(
             &row.stored,
             row.entry.list_hash,
@@ -144,6 +145,7 @@ impl<F: Fs> Engine<F> {
             "replaced",
             |ix| ix.remove_history(id),
         )?;
+        self.ix.log_restored(&restored.path, logged)?;
         Ok(self.local_report(vec![restored]))
     }
 

@@ -160,6 +160,24 @@ fn a_pc_gets_a_folder_from_a_phone() {
     wait_for(&parent.join("Camera").join("a.jpg"), b"photo");
     std::fs::write(parent.join("Camera").join("b.jpg"), b"from the pc").unwrap();
     wait_for(&camera.join("b.jpg"), b"from the pc");
+
+    // Both logs tell it, from the pairing on (D60).
+    let q = syncmax_app::ActivityQuery {
+        limit: 10,
+        ..Default::default()
+    };
+    for (app, other) in [(&*pc, "phone"), (&phone, "pc")] {
+        let id = &app.folders().unwrap()[0].id;
+        let log = app.activity(id, q.clone()).unwrap();
+        let line = |action: &str, path: &str| {
+            let hit = log.iter().find(|a| a.action == action && a.path == path);
+            hit.map(|a| (a.device.clone(), a.here))
+        };
+        assert_eq!(line("paired", ""), Some((other.into(), false)));
+        let (a, b) = (line("added", "a.jpg"), line("added", "b.jpg"));
+        assert_eq!(a.unwrap().1, other == "pc", "the phone had it");
+        assert_eq!(b.unwrap().1, other == "phone", "the PC added it");
+    }
 }
 
 fn wait_for(path: &std::path::Path, bytes: &[u8]) {

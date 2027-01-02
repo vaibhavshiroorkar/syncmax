@@ -168,6 +168,7 @@ impl Index {
         chunks: &[ChunkRef],
         private: bool,
     ) -> Result<FileRow> {
+        self.log_change(self.get_file(&e.path)?.as_ref(), e)?;
         let seq = self.next_seq()?;
         let sql = format!(
             "INSERT INTO files ({ENTRY_COLS}, seq, source, base_path, base_hash, sp_start, \

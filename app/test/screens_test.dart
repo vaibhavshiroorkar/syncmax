@@ -163,6 +163,11 @@ final screens = <String, Screen>{
   'pair-gets': (c, phone) => PairShowPage(c: c),
   'share-folder': (c, phone) => Scaffold(body: ShareFolderSheet(c: c)),
   'history': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
+  // What happened in the folder (D60).
+  'history-log': (c, phone) {
+    (c.app as FakeApp).log = sampleLog;
+    return HistoryPage(c: c, folder: c.folders.first);
+  },
   'history-empty': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'conflicts': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
   // Many changes held back (rule 5): the card, then the review.
@@ -319,6 +324,7 @@ AppController _withUpdate(AppController c) => c
 /// What to tap once a screen is drawn, to show a part that opens later.
 String? _tapAfter(String screen, AppController c) => switch (screen) {
   'pair' => 'show-code',
+  'history' || 'history-empty' => 'history-versions',
   'pair-gets' => 'pair-gets',
   'add-folder' => 'add-folder',
   'files-add' => 'files-add',

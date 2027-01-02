@@ -3,7 +3,7 @@
 use std::io;
 
 use syncmax_fs::Fs;
-use syncmax_index::HistoryRow;
+use syncmax_index::{ActivityQuery, ActivityRow, HistoryRow};
 use syncmax_types::{Mtime, numbered};
 
 use crate::{BadMessage, Engine, Error, HistorySettings, MIN_KEEP, Result};
@@ -12,6 +12,11 @@ impl<F: Fs> Engine<F> {
     /// Kept versions, newest first; `path` filters to one original path.
     pub fn history(&self, path: Option<&str>) -> Result<Vec<HistoryRow>> {
         Ok(self.ix.history(path)?)
+    }
+
+    /// What happened to the folder's files, newest first (D60).
+    pub fn activity(&self, q: &ActivityQuery) -> Result<Vec<ActivityRow>> {
+        Ok(self.ix.activity(q)?)
     }
 
     /// Move a kept version back into the folder: to its old path if that is
@@ -53,12 +58,14 @@ impl<F: Fs> Engine<F> {
 
     /// Remove versions past the kept days, then the oldest ones while
     /// history is over the size limit, sparing any kept under [`MIN_KEEP`].
-    /// Returns how many went. Prunes nothing while the folder or its
-    /// marker is missing (rule 6): its versions cannot be seen then.
+    /// Returns how many went. Old rows of the log go too (D60). Prunes
+    /// nothing while the folder or its marker is missing (rule 6): its
+    /// versions cannot be seen then.
     pub fn prune_history(&mut self, now: Mtime) -> Result<usize> {
         if !self.marker_ok()? {
             return Ok(0);
         }
+        self.ix.prune_activity()?;
         let mut gone = 0;
         if let Some(days) = self.history.keep_days {
             let cutoff = now.saturating_sub(MIN_KEEP.saturating_mul(Mtime::from(days)));

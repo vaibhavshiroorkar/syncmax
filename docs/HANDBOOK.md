@@ -68,6 +68,11 @@ with lists the other devices and their latest contact. Rename changes
 the label here. Remove from this device stops sync and keeps the files.
 Pair again to rejoin the share. Other devices keep their settings.
 
+V, D60. History opens on Activity: what was added, changed, renamed,
+moved, deleted, restored or paired, with the device and time. Each device
+keeps its own log in the folder's index, for 90 days. Old versions are on
+the second tab.
+
 V, D31. Settings, History sets how long this device keeps replaced
 and deleted versions (30 days by default) and an optional size limit.
 Empty history removes them all here; the files stay. With the daemon

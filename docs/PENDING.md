@@ -457,12 +457,7 @@ What exists today is V: read in the code on 2027-01-02.
 - [x] 1. **Names with (2), (3)** (D58, 0.2.26).
 - [x] 2. **Details in the preview** (0.2.27).
 - [x] 3. **The PC gets a phone's folder** (D59, 0.2.28).
-- [ ] 4. **A full activity log**. History holds only replaced and deleted
-      versions. A rename is a delete and a new file there, and adding a file
-      or making a folder leaves no trace. To do: a list of who did what and
-      when: added, changed, renamed, moved, deleted, restored, paired.
-      Needs a design first: how long it is kept, and how other devices learn
-      that two changes were one rename.
+- [x] 4. **A full activity log** (D60, 0.2.29).
 - [ ] 5. **Several people in one folder**. Several devices can join already,
       each with its own code, and a code works once. They sync through the
       device that showed it, so it must be on. To do: step 3 of "Pairing,

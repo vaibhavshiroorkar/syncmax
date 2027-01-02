@@ -9,6 +9,39 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D60. An activity log on every device
+
+The user: "history should have full audit log right? including like rename
+and stuff?" History only kept replaced and deleted versions.
+
+**Decision** (V: `crates/index/src/activity.rs`, `sim/tests/activity.rs`).
+
+- Each device logs what it records in a folder's index, in the same write
+  as the file's entry. Scans, peers and the app all pass there. Nothing new
+  travels, so older versions do not matter.
+- A rename is a new file and a delete. Two such rows with the same content,
+  by the same device, within two minutes, become one "moved" row.
+- Pairings come from config.json, which now keeps when each folder was
+  paired.
+- It keeps 90 days, and at most 20,000 rows a folder.
+
+**Limits**
+
+- The time is when this device recorded the change, not when it was made.
+- A restore reads "restored" on the device where it was done, "added" or
+  "changed" on the others.
+- `syncmax history restore` on the command line also reads "added": the
+  next scan finds that file like any other.
+- Renaming an empty file or an empty folder shows as a delete and an add:
+  they all have the same content.
+- Copying a file and deleting the first within two minutes reads as a move.
+- "Remove from this device" is not logged: the folder itself stays as it is.
+
+**Cost** (V: measured 2027-01-02, release build, 20,000 new files): 0.02 ms
+a file in the index, on top of 0.03 ms.
+
+---
+
 ## 2027-01-02 D59. The PC can get a folder from the phone
 
 The user: "syncmax pc should have the ability to connect to a mobile folder

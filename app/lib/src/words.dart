@@ -325,3 +325,53 @@ String removedText(List<FileInfo> files, RemovedInfo r) {
       ? '$done $first stays: $why.'
       : '$done $stayed files stay, $first for one: $why.';
 }
+
+/// What some rows of the log say together (D60): `Added notes.txt`,
+/// `Moved 24 files to Trips`.
+String activityText(List<ActivityInfo> g) {
+  final a = g.first;
+  if (a.action == 'paired') return 'Paired with ${a.device}';
+  final name = baseName(a.path);
+  final what = g.length == 1
+      ? (a.isDir ? 'folder $name' : name)
+      : countText(g.length, a.isDir ? 'folder' : 'file');
+  final from = a.from;
+  if (a.action == 'moved' && from != null) {
+    final dir = dirName(a.path);
+    final renamed = baseName(from) != name;
+    if (dir == dirName(from)) {
+      return 'Renamed ${g.length == 1 ? '${baseName(from)} to $name' : what}';
+    }
+    final to = dir.isEmpty ? 'the top folder' : dir;
+    if (g.length > 1) return 'Moved $what to $to';
+    return 'Moved ${baseName(from)} to $to${renamed ? ' as $name' : ''}';
+  }
+  final did = switch (a.action) {
+    'added' => a.isDir ? 'Made' : 'Added',
+    'changed' => 'Changed',
+    'deleted' => 'Deleted',
+    'restored' => 'Restored',
+    _ => a.action,
+  };
+  return '$did $what';
+}
+
+/// Who did it, when, and where: `On Pixel 8 today 14:02, in Trips`.
+String activityWhere(ActivityInfo a) {
+  final when = whenText(a.atMs);
+  if (a.action == 'paired') {
+    return when.replaceFirst(when[0], when[0].toUpperCase());
+  }
+  final dir = dirName(a.path);
+  final who = a.here ? 'this device' : a.device;
+  return 'On $who, $when${dir.isEmpty ? '' : ', in $dir'}';
+}
+
+/// One row of an opened group.
+String activityName(ActivityInfo a) {
+  final from = a.from;
+  final name = baseName(a.path);
+  return from == null || baseName(from) == name
+      ? name
+      : '${baseName(from)} to $name';
+}
