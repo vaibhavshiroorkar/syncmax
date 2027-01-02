@@ -26,6 +26,7 @@ import 'package:syncmax/src/ui/pair_show_page.dart';
 import 'package:syncmax/src/ui/settings_page.dart';
 import 'package:syncmax/src/ui/share_page.dart';
 import 'package:syncmax/src/ui/setup_page.dart';
+import 'package:syncmax/src/ui/share_folder_sheet.dart';
 import 'package:syncmax/src/ui/theme.dart';
 import 'package:syncmax/src/words.dart';
 
@@ -158,6 +159,9 @@ final screens = <String, Screen>{
   'home-empty': (c, phone) => HomePage(c: c..folders = const []),
   'join': (c, phone) => PairJoinPage(c: c, android: phone),
   'pair': (c, phone) => PairShowPage(c: c),
+  // The PC gets a folder from the phone (D59).
+  'pair-gets': (c, phone) => PairShowPage(c: c),
+  'share-folder': (c, phone) => Scaffold(body: ShareFolderSheet(c: c)),
   'history': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'history-empty': (c, phone) => HistoryPage(c: c, folder: c.folders.first),
   'conflicts': (c, phone) => ConflictsPage(c: c, folder: c.folders.first),
@@ -315,6 +319,7 @@ AppController _withUpdate(AppController c) => c
 /// What to tap once a screen is drawn, to show a part that opens later.
 String? _tapAfter(String screen, AppController c) => switch (screen) {
   'pair' => 'show-code',
+  'pair-gets' => 'pair-gets',
   'add-folder' => 'add-folder',
   'files-add' => 'files-add',
   'viewer-details' => 'viewer-details',

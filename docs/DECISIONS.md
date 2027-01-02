@@ -9,6 +9,28 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D59. The PC can get a folder from the phone
+
+The user: "syncmax pc should have the ability to connect to a mobile folder
+instead of always making phone connect to PC".
+
+**Decision** (V: `crates/app/tests/default_folder.rs`).
+
+- The PC's pairing page has two choices: "Share a PC folder" and "Get a
+  phone folder". The second shows a code that asks for a folder. The
+  protocol had this from the start (`Offer::Take`); only the app did not.
+- The PC still shows the code and the phone still scans it. Android stops
+  background listeners, so a phone only dials.
+- The device that scans picks the folder in a sheet, one that syncs or a
+  new one. It asks also when there is only one folder: a scanned code must
+  not share anything by itself.
+- The folder goes in a new one under Documents/Syncmax, as in D26.
+
+A phone on 0.2.27 or older does not ask: it shares its only folder, or
+fails with "name the folder to share" if it has several.
+
+---
+
 ## 2027-01-02 D58. A taken name gets a number
 
 The user: "syncmax should be ready to rename like (1) (2) etc if two files

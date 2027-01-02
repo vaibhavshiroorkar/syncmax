@@ -5,13 +5,14 @@ import '../controller.dart';
 import '../rust/api/app.dart';
 import 'line_icon.dart';
 import 'parts.dart';
+import 'received_folder_place.dart';
 import 'theme.dart';
 
 /// How long a shown code waits for the phone.
 const pairWaitSecs = 300;
 
-/// The PC shares a folder: it shows a QR code and waits for a phone to
-/// scan it. The code works once.
+/// The PC shows a QR code and waits for a phone to scan it. One of the two
+/// shares a folder, and the other gets it. The code works once.
 class PairShowPage extends StatefulWidget {
   const PairShowPage({super.key, required this.c});
 
@@ -22,6 +23,15 @@ class PairShowPage extends StatefulWidget {
 }
 
 class _PairShowPageState extends State<PairShowPage> {
+  /// The phone shares a folder of its own and this PC gets it, not the
+  /// other way round.
+  late bool gets = widget.c.folders.isEmpty;
+
+  /// Where a folder from the phone goes: in a new folder here (D26), or in
+  /// the one the user chose.
+  DefaultParent? _parent;
+  String? _location;
+
   String? folder;
   String? code;
   String? result;
@@ -32,6 +42,38 @@ class _PairShowPageState extends State<PairShowPage> {
     super.initState();
     final names = widget.c.folders.map((f) => f.name).toList();
     folder = names.isNotEmpty ? names.first : null;
+    _loadParent();
+  }
+
+  Future<void> _loadParent() async {
+    try {
+      final p = await widget.c.host.defaultParent();
+      if (mounted) setState(() => _parent = p);
+    } catch (e) {
+      // No default: the page asks for a folder.
+      if (mounted) setState(() => error = errorText(e));
+    }
+  }
+
+  Future<void> _chooseLocation() async {
+    try {
+      final where = await widget.c.host.pickFolder();
+      if (where != null && mounted) setState(() => _location = where);
+    } catch (e) {
+      if (mounted) setState(() => error = errorText(e));
+    }
+  }
+
+  bool get _ready =>
+      gets ? _location != null || _parent != null : folder != null;
+
+  Future<String> _newCode() {
+    final app = widget.c.app;
+    if (!gets) return app.pairShowGive(folder: folder);
+    final location = _location;
+    return location != null
+        ? app.pairShowTake(location: location)
+        : app.pairShowTakeInto(parent: _parent!.path);
   }
 
   Future<void> _show() async {
@@ -41,17 +83,25 @@ class _PairShowPageState extends State<PairShowPage> {
       error = null;
     });
     try {
-      final text = await widget.c.app.pairShowGive(folder: folder);
+      final text = await _newCode();
+      if (!mounted) {
+        // Left before the code was there: nobody will see it.
+        widget.c.app.pairCancel();
+        return;
+      }
       setState(() => code = text);
       final PairResult r = await widget.c.app.pairWait(
         timeoutSecs: pairWaitSecs,
       );
       await widget.c.refresh();
+      if (!mounted) return;
       setState(() {
         code = null;
         result = 'Paired with ${r.peerName}. ${r.folderName} now syncs.';
       });
     } catch (e) {
+      // Leaving the page ends the wait too.
+      if (!mounted) return;
       setState(() {
         code = null;
         error = errorText(e);
@@ -74,19 +124,47 @@ class _PairShowPageState extends State<PairShowPage> {
       appBar: ColumnAppBar(title: const Text('Pair a phone')),
       body: PageList(
         children: [
+          ChoiceTrack<bool>(
+            value: gets,
+            options: const [
+              Choice(false, 'Share a PC folder', key: Key('pair-gives')),
+              Choice(true, 'Get a phone folder', key: Key('pair-gets')),
+            ],
+            onChanged: code != null
+                ? null
+                : (v) => setState(() {
+                    gets = v;
+                    result = null;
+                    error = null;
+                  }),
+          ),
+          const SizedBox(height: Space.xl),
           const _Step(n: 1, text: 'Install Syncmax on the phone.'),
           const _Step(
             n: 2,
-            text: 'In Syncmax on the phone, tap "Join a PC folder".',
+            text: 'In Syncmax on the phone, tap "Pair with a PC".',
           ),
-          const _Step(
+          _Step(
             n: 3,
-            text:
-                'Scan this code. The phone and this PC must be on the '
-                'same network.',
+            text: gets
+                ? 'Scan this code, then choose the phone folder to share. '
+                      'The phone and this PC must be on the same network.'
+                : 'Scan this code. The phone and this PC must be on the '
+                      'same network.',
           ),
           const SizedBox(height: Space.l),
-          if (names.length > 1) ...[
+          if (gets) ...[
+            ReceivedFolderPlace(
+              title: 'Where the phone folder goes',
+              parent: _parent,
+              chosen: _location,
+              onChoose: code == null ? _chooseLocation : null,
+            ),
+            const SizedBox(height: Space.l),
+          ] else if (names.isEmpty) ...[
+            const EmptyHint('No folder syncs on this PC yet. Add one first.'),
+            const SizedBox(height: Space.l),
+          ] else if (names.length > 1) ...[
             _FolderPicker(
               value: folder,
               names: names,
@@ -152,7 +230,7 @@ class _PairShowPageState extends State<PairShowPage> {
               child: FilledButton.icon(
                 key: const Key('show-code'),
                 icon: const LineIcon(LinePaths.qr),
-                onPressed: folder == null ? null : _show,
+                onPressed: _ready ? _show : null,
                 label: Text(result == null ? 'Show the code' : 'Pair another'),
               ),
             ),

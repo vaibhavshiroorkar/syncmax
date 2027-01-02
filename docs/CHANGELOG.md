@@ -8,6 +8,15 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.28 (2027-01-02)
+
+- The PC can get a folder from the phone: "Pair a phone", then "Get a phone
+  folder" (D59). Works also on a PC without folders. The phone asks which
+  folder to share, also when it has only one. V:
+  `crates/app/tests/default_folder.rs`, `app/test/default_folder_test.dart`.
+  Not tested on a real phone.
+- The phone's button is now "Pair with a PC" (was "Join a PC folder").
+
 ## 0.2.27 (2027-01-02)
 
 - An open photo or text file has a Details button (i): name, folder, type,

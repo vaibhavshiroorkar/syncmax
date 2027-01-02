@@ -214,6 +214,10 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   /// `location`.
   Future<String> pairShowTake({required String location});
 
+  /// Show a code that asks the other device for a folder, kept in a new
+  /// folder under `parent`, named after it (D26).
+  Future<String> pairShowTakeInto({required String parent});
+
   /// Wait for the other device to use the shown code.
   Future<PairResult> pairWait({required int timeoutSecs});
 

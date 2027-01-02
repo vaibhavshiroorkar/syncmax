@@ -115,6 +115,65 @@ fn a_shared_folder_is_not_taken_into_one_that_syncs() {
     assert!(err.contains("already syncs here, as \"Shared\""), "{err}");
 }
 
+/// The PC shows a code that asks for a folder, and the phone picks which
+/// of its own to share (D59). After that they sync both ways.
+#[test]
+fn a_pc_gets_a_folder_from_a_phone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (camera, notes) = (tmp.path().join("Camera"), tmp.path().join("Notes"));
+    for dir in [&camera, &notes] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(camera.join("a.jpg"), b"photo").unwrap();
+    let parent = tmp.path().join("pc").join("Syncmax");
+    let pc = Arc::new(App::open(tmp.path().join("home-pc"), Arc::new(StdOpener)).unwrap());
+    let phone = App::open(tmp.path().join("home-phone"), Arc::new(StdOpener)).unwrap();
+    let listen = format!("127.0.0.1:{}", free_port()).parse().unwrap();
+    pc.set_up("pc", Some(listen)).unwrap();
+    phone.set_up("phone", None).unwrap();
+    phone.add_folder(camera.to_str().unwrap(), None).unwrap();
+    phone.add_folder(notes.to_str().unwrap(), None).unwrap();
+
+    // The PC has no folder yet.
+    let code = pc
+        .pair_show(Offer::TakeInto(parent.clone()), Some(LOOPBACK))
+        .unwrap();
+    assert!(!syncmax_app::code_gives(&code).unwrap());
+    let waiter = {
+        let pc = pc.clone();
+        std::thread::spawn(move || pc.pair_wait(LIMIT))
+    };
+    // Two folders, and none named: nothing is shared by a guess.
+    let err = phone.pair_join(&code, Offer::Give(None)).unwrap_err();
+    assert!(err.to_string().contains("name the folder"), "{err}");
+    let out = phone
+        .pair_join(&code, Offer::Give(Some("Camera".into())))
+        .unwrap();
+    assert_eq!(out.folder_name, "Camera");
+    waiter.join().unwrap().unwrap();
+    let folders = pc.folders().unwrap();
+    assert_eq!(folders.len(), 1);
+    assert_eq!(folders[0].location, parent.join("Camera").to_str().unwrap());
+
+    pc.start().unwrap();
+    phone.start().unwrap();
+    wait_for(&parent.join("Camera").join("a.jpg"), b"photo");
+    std::fs::write(parent.join("Camera").join("b.jpg"), b"from the pc").unwrap();
+    wait_for(&camera.join("b.jpg"), b"from the pc");
+}
+
+fn wait_for(path: &std::path::Path, bytes: &[u8]) {
+    let end = std::time::Instant::now() + LIMIT;
+    while std::fs::read(path).ok().as_deref() != Some(bytes) {
+        assert!(
+            std::time::Instant::now() < end,
+            "{} did not come",
+            path.display()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 #[test]
 fn a_taken_folder_goes_under_the_parent_by_its_name() {
     let tmp = tempfile::tempdir().unwrap();

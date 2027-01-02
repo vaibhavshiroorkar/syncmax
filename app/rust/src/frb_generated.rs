@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1111950599;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 573820371;
 
 // Section: executor
 
@@ -1785,6 +1785,61 @@ fn wire__crate__api__app__SyncmaxApp_pair_show_take_impl(
                         let output_ok = crate::api::app::SyncmaxApp::pair_show_take(
                             &*api_that_guard,
                             api_location,
+                        )?;
+                        std::result::Result::Ok(output_ok)
+                    })(),
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__app__SyncmaxApp_pair_show_take_into_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "SyncmaxApp_pair_show_take_into",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<SyncmaxApp>,
+            >>::sse_decode(&mut deserializer);
+            let api_parent = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || {
+                        let mut api_that_guard = None;
+                        let decode_indices_ =
+                            flutter_rust_bridge::for_generated::lockable_compute_decode_order(
+                                vec![flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                    &api_that, 0, false,
+                                )],
+                            );
+                        for i in decode_indices_ {
+                            match i {
+                                0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                                _ => unreachable!(),
+                            }
+                        }
+                        let api_that_guard = api_that_guard.unwrap();
+                        let output_ok = crate::api::app::SyncmaxApp::pair_show_take_into(
+                            &*api_that_guard,
+                            api_parent,
                         )?;
                         std::result::Result::Ok(output_ok)
                     })(),
@@ -4464,60 +4519,66 @@ fn pde_ffi_dispatcher_primary_impl(
         32 => {
             wire__crate__api__app__SyncmaxApp_pair_show_take_impl(port, ptr, rust_vec_len, data_len)
         }
-        33 => wire__crate__api__app__SyncmaxApp_pair_wait_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__app__SyncmaxApp_push_mine_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__app__SyncmaxApp_read_file_impl(port, ptr, rust_vec_len, data_len),
-        36 => {
+        33 => wire__crate__api__app__SyncmaxApp_pair_show_take_into_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        34 => wire__crate__api__app__SyncmaxApp_pair_wait_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__app__SyncmaxApp_push_mine_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__app__SyncmaxApp_read_file_impl(port, ptr, rust_vec_len, data_len),
+        37 => {
             wire__crate__api__app__SyncmaxApp_remove_folder_impl(port, ptr, rust_vec_len, data_len)
         }
-        37 => wire__crate__api__app__SyncmaxApp_remove_here_impl(port, ptr, rust_vec_len, data_len),
-        38 => {
+        38 => wire__crate__api__app__SyncmaxApp_remove_here_impl(port, ptr, rust_vec_len, data_len),
+        39 => {
             wire__crate__api__app__SyncmaxApp_rename_device_impl(port, ptr, rust_vec_len, data_len)
         }
-        39 => {
+        40 => {
             wire__crate__api__app__SyncmaxApp_rename_folder_impl(port, ptr, rust_vec_len, data_len)
         }
-        40 => wire__crate__api__app__SyncmaxApp_rename_item_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__app__SyncmaxApp_resolve_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__app__SyncmaxApp_restore_impl(port, ptr, rust_vec_len, data_len),
-        43 => {
+        41 => wire__crate__api__app__SyncmaxApp_rename_item_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__app__SyncmaxApp_resolve_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__app__SyncmaxApp_restore_impl(port, ptr, rust_vec_len, data_len),
+        44 => {
             wire__crate__api__app__SyncmaxApp_set_all_paused_impl(port, ptr, rust_vec_len, data_len)
         }
-        44 => wire__crate__api__app__SyncmaxApp_set_app_settings_impl(
+        45 => wire__crate__api__app__SyncmaxApp_set_app_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => {
+        46 => {
             wire__crate__api__app__SyncmaxApp_set_direction_impl(port, ptr, rust_vec_len, data_len)
         }
-        46 => wire__crate__api__app__SyncmaxApp_set_history_settings_impl(
+        47 => wire__crate__api__app__SyncmaxApp_set_history_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__app__SyncmaxApp_set_ignores_impl(port, ptr, rust_vec_len, data_len),
-        48 => wire__crate__api__app__SyncmaxApp_set_paused_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__app__SyncmaxApp_set_rules_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__app__SyncmaxApp_set_up_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__app__SyncmaxApp_start_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__app__SyncmaxApp_stop_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__app__SyncmaxApp_sync_folder_now_impl(
+        48 => wire__crate__api__app__SyncmaxApp_set_ignores_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__app__SyncmaxApp_set_paused_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__app__SyncmaxApp_set_rules_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__app__SyncmaxApp_set_up_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__app__SyncmaxApp_start_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__app__SyncmaxApp_stop_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__app__SyncmaxApp_sync_folder_now_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__app__SyncmaxApp_sync_once_impl(port, ptr, rust_vec_len, data_len),
-        55 => wire__crate__api__app__SyncmaxApp_undo_local_impl(port, ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__app__file_thumbnail_impl(port, ptr, rust_vec_len, data_len),
-        63 => wire__crate__api__app__notice_clicks_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
-        65 => wire__crate__api__app__set_start_with_windows_impl(port, ptr, rust_vec_len, data_len),
-        66 => wire__crate__api__app__show_notice_impl(port, ptr, rust_vec_len, data_len),
-        67 => wire__crate__api__app__start_with_windows_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__app__SyncmaxApp_sync_once_impl(port, ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__app__SyncmaxApp_undo_local_impl(port, ptr, rust_vec_len, data_len),
+        63 => wire__crate__api__app__file_thumbnail_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__app__notice_clicks_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__app__open_app_impl(port, ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__app__set_start_with_windows_impl(port, ptr, rust_vec_len, data_len),
+        67 => wire__crate__api__app__show_notice_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__app__start_with_windows_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4534,12 +4595,12 @@ fn pde_ffi_dispatcher_sync_impl(
         19 => wire__crate__api__app__SyncmaxApp_is_running_impl(ptr, rust_vec_len, data_len),
         20 => wire__crate__api__app__SyncmaxApp_is_set_up_impl(ptr, rust_vec_len, data_len),
         27 => wire__crate__api__app__SyncmaxApp_pair_cancel_impl(ptr, rust_vec_len, data_len),
-        56 => wire__crate__api__app__SyncmaxApp_version_impl(ptr, rust_vec_len, data_len),
-        57 => wire__crate__api__app__code_gives_impl(ptr, rust_vec_len, data_len),
-        58 => wire__crate__api__app__default_home_impl(ptr, rust_vec_len, data_len),
-        59 => wire__crate__api__app__default_ignore_patterns_impl(ptr, rust_vec_len, data_len),
-        60 => wire__crate__api__app__default_parent_impl(ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__app__default_port_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__app__SyncmaxApp_version_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__app__code_gives_impl(ptr, rust_vec_len, data_len),
+        59 => wire__crate__api__app__default_home_impl(ptr, rust_vec_len, data_len),
+        60 => wire__crate__api__app__default_ignore_patterns_impl(ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__app__default_parent_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__app__default_port_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

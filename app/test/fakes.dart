@@ -801,8 +801,33 @@ class FakeApp implements SyncmaxApp {
   }
 
   @override
-  Future<String> pairShowGive({String? folder}) async =>
-      'syncmax:1:give:EXAMPLE-ONLY-NOT-A-REAL-CODE-7Q2M9X4K8B';
+  Future<PairResult> pairJoinGive({
+    required String code,
+    String? folder,
+  }) async {
+    calls.add('give $folder');
+    return PairResult(peerName: 'DESK-PC', folderName: folder ?? 'Notes');
+  }
+
+  static const _code = 'syncmax:1:give:EXAMPLE-ONLY-NOT-A-REAL-CODE-7Q2M9X4K8B';
+
+  @override
+  Future<String> pairShowGive({String? folder}) async {
+    calls.add('show give $folder');
+    return _code;
+  }
+
+  @override
+  Future<String> pairShowTake({required String location}) async {
+    calls.add('show take $location');
+    return _code;
+  }
+
+  @override
+  Future<String> pairShowTakeInto({required String parent}) async {
+    calls.add('show take into $parent');
+    return _code;
+  }
 
   @override
   Future<PairResult> pairWait({required int timeoutSecs}) =>

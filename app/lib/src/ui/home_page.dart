@@ -452,17 +452,15 @@ class _Actions extends StatelessWidget {
             key: const Key('pair-phone'),
             icon: const LineIcon(LinePaths.qr),
             label: const Text('Pair a phone'),
-            onPressed: c.folders.isEmpty
-                ? null
-                : () => Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => PairShowPage(c: c)),
-                  ),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => PairShowPage(c: c)),
+            ),
           ),
         OutlinedButton.icon(
           key: const Key('join'),
           icon: const LineIcon(LinePaths.scan),
-          label: Text(phone ? 'Join a PC folder' : 'Use a code'),
+          label: Text(phone ? 'Pair with a PC' : 'Use a code'),
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => PairJoinPage(c: c)),

@@ -8,6 +8,8 @@ import 'package:syncmax/src/controller.dart';
 import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/home_page.dart';
 import 'package:syncmax/src/ui/pair_join_page.dart';
+import 'package:syncmax/src/ui/pair_show_page.dart';
+import 'package:syncmax/src/ui/share_folder_sheet.dart';
 import 'package:syncmax/src/ui/theme.dart';
 
 import 'fakes.dart';
@@ -179,6 +181,81 @@ void main() {
       host(c).picked = r'D:\Work';
       await tapKey(tester, 'join-choose-folder');
       expect(textOf(tester, 'join-where'), r'In D:\Work');
+    });
+
+    testWidgets('a code that asks for a folder shares the one picked', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        (c) => Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              key: const Key('go'),
+              onPressed: () => joinWith(
+                c,
+                'code',
+                gives: false,
+                share: () => askShareFolder(context, c),
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+        phone: true,
+      );
+      // Changed their mind: nothing is shared, also with one folder only.
+      c.folders = [c.folders.first];
+      await tapKey(tester, 'go');
+      expect(find.text('Which folder do you want to share?'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(rust(c).calls, isEmpty);
+
+      await tapKey(tester, 'go');
+      await tapKey(tester, 'share-${c.folders.first.name}');
+      expect(rust(c).calls, ['give ${c.folders.first.name}']);
+
+      // One that does not sync yet.
+      host(c).picked = r'D:\Trips';
+      await tapKey(tester, 'go');
+      await tapKey(tester, 'share-another');
+      expect(rust(c).calls.skip(1), [r'add D:\Trips', 'give Trips']);
+    });
+
+    testWidgets('a PC shows a code that asks for a phone folder', (
+      tester,
+    ) async {
+      final c = await pump(tester, (c) => PairShowPage(c: c));
+      expect(find.byKey(const Key('join-where')), findsNothing);
+      await tapKey(tester, 'pair-gets');
+      expect(
+        textOf(tester, 'join-where'),
+        'In $parent, in a new folder with its name',
+      );
+      await tester.tap(find.byKey(const Key('show-code')));
+      await tester.pump();
+      await tester.pump();
+      expect(rust(c).calls, ['show take into $parent']);
+      expect(find.byKey(const Key('pair-qr')), findsOneWidget);
+      // The code is for this choice: it cannot change under it.
+      await tester.tap(find.byKey(const Key('pair-gives')));
+      await tester.pump();
+      expect(find.byKey(const Key('join-where')), findsOneWidget);
+    });
+
+    testWidgets('a PC without folders can still get one from a phone', (
+      tester,
+    ) async {
+      final c = await pump(
+        tester,
+        (c) => PairShowPage(c: c..folders = const []),
+      );
+      host(c).picked = r'D:\Phone';
+      await tapKey(tester, 'join-choose-folder');
+      await tester.tap(find.byKey(const Key('show-code')));
+      await tester.pump();
+      expect(rust(c).calls, [r'show take D:\Phone']);
     });
 
     testWidgets('the phone join page has no where row', (tester) async {

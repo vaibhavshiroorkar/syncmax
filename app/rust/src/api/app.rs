@@ -630,6 +630,12 @@ impl SyncmaxApp {
         Ok(self.0.pair_show(Offer::Take(location.into()), None)?)
     }
 
+    /// Show a code that asks the other device for a folder, kept in a new
+    /// folder under `parent`, named after it (D26).
+    pub fn pair_show_take_into(&self, parent: String) -> Result<String> {
+        Ok(self.0.pair_show(Offer::TakeInto(parent.into()), None)?)
+    }
+
     /// Wait for the other device to use the shown code.
     pub fn pair_wait(&self, timeout_secs: u32) -> Result<PairResult> {
         let o = self.0.pair_wait(Duration::from_secs(timeout_secs.into()))?;

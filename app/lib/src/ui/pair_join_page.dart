@@ -8,6 +8,8 @@ import '../controller.dart';
 import '../rust/api/app.dart';
 import 'line_icon.dart';
 import 'parts.dart';
+import 'received_folder_place.dart';
+import 'share_folder_sheet.dart';
 import 'theme.dart';
 
 /// Read a pairing code from an image file (a screenshot or photo of the
@@ -27,7 +29,8 @@ Future<String?> codeFromImage(String path) async {
 }
 
 /// Use a code another device shows: scan it with the camera, read it from
-/// an image, or paste it. Then pick where to keep the folder it shares.
+/// an image, or paste it. Then pick where to keep the folder it shares, or which
+/// folder to share if the code asks for one.
 class PairJoinPage extends StatefulWidget {
   const PairJoinPage({super.key, required this.c, this.android});
 
@@ -86,16 +89,22 @@ class _PairJoinPageState extends State<PairJoinPage> {
       _message = 'Pairing...';
     });
     try {
-      final r = await joinWithCode(widget.c, code.trim(), location: _location);
+      final r = await joinWithCode(
+        widget.c,
+        code.trim(),
+        location: _location,
+        share: () => askShareFolder(context, widget.c),
+      );
+      if (!mounted) return;
       setState(
         () => _message = r == null
             ? 'Cancelled'
             : 'Paired with ${r.peerName}. ${r.folderName} now syncs.',
       );
     } catch (e) {
-      setState(() => _message = 'Pairing failed: $e');
+      if (mounted) setState(() => _message = 'Pairing failed: $e');
     } finally {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -120,12 +129,15 @@ class _PairJoinPageState extends State<PairJoinPage> {
     final text = Theme.of(context).textTheme;
     final c = MaxColors.of(context);
     return Scaffold(
-      appBar: ColumnAppBar(title: const Text('Join with a code')),
+      appBar: ColumnAppBar(
+        title: Text(android ? 'Pair with a PC' : 'Join with a code'),
+      ),
       body: PageList(
         children: [
           Text(
-            'On the PC, open Syncmax and choose "Pair a phone". Then scan '
-            'the code it shows.',
+            'On the PC, open Syncmax and choose "Pair a phone". There you '
+            'also choose which of the two shares a folder. Then '
+            '${android ? 'scan' : 'paste'} the code it shows.',
             style: text.bodyMedium!.copyWith(color: c.inkSoft),
           ),
           const SizedBox(height: Space.l),
@@ -174,7 +186,8 @@ class _PairJoinPageState extends State<PairJoinPage> {
             ),
           const SizedBox(height: Space.xl),
           if (!android) ...[
-            _Where(
+            ReceivedFolderPlace(
+              title: 'Where a shared folder goes',
               parent: _parent,
               chosen: _location,
               onChoose: _busy ? null : _chooseLocation,
@@ -219,63 +232,22 @@ class _PairJoinPageState extends State<PairJoinPage> {
   }
 }
 
-/// Where a folder shared by the code goes on a PC, and the button to put
-/// it somewhere else.
-class _Where extends StatelessWidget {
-  const _Where({required this.parent, required this.chosen, this.onChoose});
-
-  final DefaultParent? parent;
-  final String? chosen;
-  final VoidCallback? onChoose;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final note = chosen == null ? parent?.note : null;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Where a shared folder goes', style: text.titleSmall),
-        const SizedBox(height: Space.s),
-        Text(
-          switch ((chosen, parent)) {
-            (final String c, _) => 'In $c',
-            (null, final DefaultParent p) =>
-              'In ${p.path}, in a new folder with its name',
-            (null, null) => 'Choose a folder for it first',
-          },
-          key: const Key('join-where'),
-          style: text.bodyMedium,
-        ),
-        if (note != null) ...[
-          const SizedBox(height: Space.m),
-          Note(icon: LinePaths.info, child: Text(note)),
-        ],
-        const SizedBox(height: Space.m),
-        OutlinedButton(
-          key: const Key('join-choose-folder'),
-          onPressed: onChoose,
-          child: const Text('Choose another folder'),
-        ),
-      ],
-    );
-  }
-}
-
 /// Pair with `code`. A code that shares a folder keeps it at `location` if
 /// given; else on a desktop in a new folder under the default parent, named
 /// after it (D26); else (a phone) where the user picks. A code that asks
-/// for a folder gets this device's only folder. Null if the user cancelled
-/// the picker.
+/// for a folder gets the one `share` answers by name; without `share`, this
+/// device's only one. Null if the user cancelled.
 Future<PairResult?> joinWithCode(
   AppController c,
   String code, {
   String? location,
+  Future<String?> Function()? share,
 }) => joinWith(
   c,
   code,
   gives: codeGives(code: code),
   location: location,
+  share: share,
 );
 
 /// [joinWithCode] once the code's kind is known; tests call it directly.
@@ -285,6 +257,7 @@ Future<PairResult?> joinWith(
   String code, {
   required bool gives,
   String? location,
+  Future<String?> Function()? share,
 }) async {
   final PairResult r;
   if (gives) {
@@ -297,7 +270,9 @@ Future<PairResult?> joinWith(
       r = await c.app.pairJoinTake(code: code, location: where);
     }
   } else {
-    r = await c.app.pairJoinGive(code: code);
+    final folder = await share?.call();
+    if (share != null && folder == null) return null;
+    r = await c.app.pairJoinGive(code: code, folder: folder);
   }
   await c.refresh();
   return r;
