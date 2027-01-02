@@ -62,6 +62,8 @@ struct State {
     /// The crash also panics, see [`MemFs::arm_kill`].
     kill: bool,
     next_tmp: u64,
+    /// Directories another program holds open, see [`MemFs::set_busy`].
+    busy: BTreeSet<String>,
     violations: Vec<Violation>,
     protect: Option<Protect>,
 }
@@ -99,6 +101,15 @@ impl State {
         self.dirs.contains(path) || self.has_children(path)
     }
 
+    fn is_in_a_file(&self, path: &str) -> bool {
+        let mut above = path.match_indices('/').map(|(i, _)| &path[..i]);
+        above.any(|d| self.files.contains_key(d))
+    }
+
+    fn is_empty_dir(&self, path: &str) -> bool {
+        self.dirs.contains(path) && !self.has_children(path)
+    }
+
     fn has_children(&self, dir: &str) -> bool {
         let inside = format!("{dir}/");
         let first = self.files.range(inside.clone()..).next();
@@ -108,6 +119,15 @@ impl State {
                 .range(inside.clone()..)
                 .next()
                 .is_some_and(|d| d.starts_with(&inside))
+    }
+
+    /// The directories `path` is in outlast it, as on a real disk.
+    fn keep_parents(&mut self, path: &str) {
+        if !path.starts_with(".syncmax/") {
+            let above = path.match_indices('/').map(|(i, _)| &path[..i]);
+            let dirs = above.filter(|d| !self.files.contains_key(*d));
+            self.dirs.extend(dirs.map(String::from));
+        }
     }
 
     /// Record a change to a protected user path.
@@ -196,6 +216,8 @@ impl MemFs {
     pub fn user_write(&self, path: &str, data: &[u8]) {
         let mut s = self.0.borrow_mut();
         let mtime = s.clock;
+        // The user removed an empty directory of that name first.
+        s.dirs.remove(path);
         s.files.insert(
             path.to_string(),
             MemFile {
@@ -213,7 +235,7 @@ impl MemFs {
     /// Rename like a file manager: refuses to replace an existing file.
     pub fn user_rename(&self, from: &str, to: &str) -> bool {
         let mut s = self.0.borrow_mut();
-        if s.files.contains_key(to) {
+        if s.files.contains_key(to) || s.is_empty_dir(to) {
             return false;
         }
         match s.files.remove(from) {
@@ -225,8 +247,51 @@ impl MemFs {
         }
     }
 
+    /// Does nothing if a file has the name.
     pub fn user_make_dir(&self, path: &str) {
-        self.0.borrow_mut().dirs.insert(path.to_string());
+        let mut s = self.0.borrow_mut();
+        if !s.files.contains_key(path) && !s.is_in_a_file(path) {
+            s.dirs.insert(path.to_string());
+        }
+    }
+
+    /// Delete a file and leave its directory. ([`MemFs::user_delete`] takes
+    /// the directory too if nothing else is in it.)
+    pub fn user_delete_in_place(&self, path: &str) -> bool {
+        let mut s = self.0.borrow_mut();
+        s.keep_parents(path);
+        s.files.remove(path).is_some()
+    }
+
+    /// Delete a directory with everything in it.
+    pub fn user_remove_dir(&self, path: &str) {
+        let mut s = self.0.borrow_mut();
+        let inside = format!("{path}/");
+        s.keep_parents(path);
+        s.files.retain(|p, _| !p.starts_with(&inside));
+        s.dirs.retain(|d| d != path && !d.starts_with(&inside));
+    }
+
+    /// Another program has a directory open: removing it fails.
+    pub fn set_busy(&self, dir: &str, busy: bool) {
+        let mut s = self.0.borrow_mut();
+        if busy {
+            s.busy.insert(dir.to_string());
+        } else {
+            s.busy.remove(dir);
+        }
+    }
+
+    /// Every user directory, with files in it or not.
+    pub fn user_dirs(&self) -> BTreeSet<String> {
+        let s = self.0.borrow();
+        let parents = s.files.keys().filter(|p| !p.starts_with(".syncmax/"));
+        let parents = parents.chain(&s.dirs).flat_map(|p| {
+            p.match_indices('/')
+                .map(|(i, _)| p[..i].to_string())
+                .collect::<Vec<_>>()
+        });
+        parents.chain(s.dirs.iter().cloned()).collect()
     }
 
     /// Directories without a file or another directory in them.
@@ -407,10 +472,11 @@ impl Fs for MemFs {
     fn rename_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
         let mut s = self.0.borrow_mut();
         s.tick()?;
-        if s.files.contains_key(to) {
+        if s.files.contains_key(to) || s.is_empty_dir(to) {
             return Err(exists(to));
         }
         let f = s.files.remove(from).ok_or_else(|| not_found(from))?;
+        s.keep_parents(from);
         s.audit(from);
         s.audit(to);
         if !f.synced && !to.starts_with(".syncmax/") {
@@ -453,20 +519,6 @@ impl Fs for MemFs {
         Ok(())
     }
 
-    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
-        let mut s = self.0.borrow_mut();
-        s.tick()?;
-        let mut rel = path;
-        while let Some((parent, _)) = rel.rsplit_once('/') {
-            if s.has_children(parent) {
-                break;
-            }
-            s.dirs.remove(parent);
-            rel = parent;
-        }
-        Ok(())
-    }
-
     fn is_dir(&self, path: &str) -> io::Result<bool> {
         let mut s = self.0.borrow_mut();
         s.tick()?;
@@ -479,6 +531,9 @@ impl Fs for MemFs {
         if s.is_dir(path) || s.files.contains_key(path) {
             return Err(exists(path));
         }
+        if s.is_in_a_file(path) {
+            return Err(io::Error::new(io::ErrorKind::NotADirectory, path));
+        }
         s.dirs.insert(path.to_string());
         Ok(())
     }
@@ -486,7 +541,14 @@ impl Fs for MemFs {
     fn remove_empty_dir(&self, path: &str) -> io::Result<bool> {
         let mut s = self.0.borrow_mut();
         s.tick()?;
-        Ok(!s.has_children(path) && s.dirs.remove(path))
+        if s.has_children(path) || !s.dirs.contains(path) {
+            return Ok(false);
+        }
+        if s.busy.contains(path) {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, path));
+        }
+        s.keep_parents(path);
+        Ok(s.dirs.remove(path))
     }
 
     fn move_dir_noreplace(&self, from: &str, to: &str) -> io::Result<()> {
@@ -500,6 +562,7 @@ impl Fs for MemFs {
         }
         // No audit: ignored files in a directory the user moves go along,
         // as in any file manager.
+        s.keep_parents(from);
         let inside = format!("{from}/");
         let moved = |p: &str| format!("{to}{}", &p[from.len()..]);
         let files = std::mem::take(&mut s.files);

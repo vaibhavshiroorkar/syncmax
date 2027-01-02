@@ -77,8 +77,13 @@ impl World {
         {
             for entry in &batch.entries {
                 let row = self.engine(from).index().get_file(&entry.path).unwrap();
+                // The version it started from was shared, and may go out
+                // in the poll that changed it.
+                let same = |e: &syncmax_types::Entry| {
+                    e.deleted == entry.deleted && e.list_hash[..] == entry.list_hash[..]
+                };
                 assert!(
-                    !row.is_some_and(|r| r.private),
+                    !row.is_some_and(|r| r.private && same(&r.entry)),
                     "private path announced: {}",
                     entry.path
                 );

@@ -8,6 +8,17 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.25 (2027-01-02)
+
+- Empty folders sync to all your devices (D57). Making, renaming, moving
+  and deleting one reaches the others, from the app or from Explorer. A
+  folder you made stays when its last file goes. V: `sim/tests/folders.rs`,
+  `crates/app/tests/moves.rs`, random seeds with `--dir-ops`, and a run
+  against the real 0.2.24 program.
+- A device on an older version gets the folder too, with a small empty
+  file named `.syncmax-folder` in it. The file goes once it is updated.
+- After the update, folders that were already empty sync too.
+
 ## 0.2.24 (2027-01-02)
 
 - Fixed: the Files page moved down when you went into a folder and back up

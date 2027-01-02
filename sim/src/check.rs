@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use syncmax_chunker::{chunk_bytes, list_hash};
-use syncmax_types::{Order, VersionVector};
+use syncmax_types::{Order, VersionVector, marked_dir};
 
 use crate::world::{Row, World};
 
@@ -24,7 +24,7 @@ pub fn never_destroy(w: &World) -> Vec<String> {
         .collect()
 }
 
-/// I1: same files and same index everywhere, nothing pending, and each
+/// I1: same files, same directories and same index everywhere, nothing pending, and each
 /// index agrees with its disk.
 pub fn converged(w: &World) -> Vec<String> {
     let mut out = Vec::new();
@@ -45,6 +45,14 @@ pub fn converged(w: &World) -> Vec<String> {
                 d.name,
                 b.difference(&a).collect::<Vec<_>>(),
                 a == b
+            ));
+        }
+        let (dirs0, dirs) = (w.devices[0].fs.user_dirs(), d.fs.user_dirs());
+        if dirs != dirs0 {
+            out.push(format!(
+                "I1 {} directories differ from d0: {:?}",
+                d.name,
+                dirs.symmetric_difference(&dirs0).collect::<Vec<_>>()
             ));
         }
         let s = w.engine(i).status().unwrap();
@@ -120,10 +128,18 @@ fn index_matches_disk(w: &World, d: usize) -> Vec<String> {
         .into_iter()
         .map(|(p, data)| (p, list_hash(&chunk_bytes(&data, &w.key))))
         .collect();
+    let dirs = dev.fs.user_dirs();
     w.engine(d)
         .index()
         .for_each_file(|r| {
             if r.entry.deleted {
+                return;
+            }
+            // Stands for a directory, not for a file (D57).
+            if let Some(dir) = marked_dir(&r.entry.path) {
+                if !dirs.contains(dir) {
+                    out.push(format!("I1 {} {dir} in index but not on disk", dev.name));
+                }
                 return;
             }
             match disk.remove(&r.entry.path) {
@@ -191,9 +207,20 @@ pub fn no_lost_edit(w: &World) -> Vec<String> {
     for r in &w.obs.scanned {
         scanned_by_path.entry(&r.path).or_default().push(r);
     }
+    let dirs = w.devices[0].fs.user_dirs();
     let mut out = Vec::new();
     for r in w.obs.rows.iter().filter(|r| !r.deleted) {
-        if live.contains(&r.list_hash) {
+        let there = match marked_dir(&r.path) {
+            // Or it gave way to a file of its name, or went with one it was
+            // in that did.
+            Some(dir) => {
+                let ends = dir.match_indices('/').map(|(i, _)| i).chain([dir.len()]);
+                let mut above = ends.map(|i| &dir[..i]);
+                dirs.contains(dir) || above.any(|d| by_path.contains_key(d))
+            }
+            None => live.contains(&r.list_hash),
+        };
+        if there {
             continue;
         }
         let v = vv(r);
@@ -224,6 +251,9 @@ pub fn someone_has_it(w: &World) -> Vec<String> {
         for path in w.away(d) {
             let mine = w.engine(d).index().get_file(&path).unwrap().unwrap().entry;
             let held = w.devices.iter().any(|o| {
+                if let Some(dir) = marked_dir(&path) {
+                    return o.fs.user_dirs().contains(dir);
+                }
                 o.fs.user_files()
                     .get(&path)
                     .is_some_and(|b| list_hash(&chunk_bytes(b, &w.key)) == mine.list_hash)

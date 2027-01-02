@@ -9,8 +9,9 @@
 //! every step an index seek: `B.txt` lists before `a.txt`.
 
 use rusqlite::{OptionalExtension, params};
+use syncmax_types::marked_dir;
 
-use crate::{Index, Result};
+use crate::{Index, NOT_MARK, Result};
 
 /// What a files list needs of a file to put it in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +80,8 @@ impl Range {
 
 impl Index {
     /// Up to `limit` subdirectory names of `dir` ("" for the folder's top)
-    /// that hold at least one live file, after the subdirectory `after`.
+    /// that hold at least one live file, or that are live themselves (D57),
+    /// after the subdirectory `after`.
     /// One index seek per subdirectory; files directly in `dir` are passed
     /// over inside the index without reading their rows.
     pub fn list_dirs(&self, dir: &str, after: Option<&str>, limit: usize) -> Result<Vec<String>> {
@@ -139,7 +141,10 @@ impl Index {
                 .conn()
                 .prepare_cached(&files_between_sql(from, upper.is_some()))?;
             for brief in stmt.query_map(params![lo, upper], brief_row)? {
-                out.push(brief?);
+                let brief = brief?;
+                if marked_dir(&brief.path).is_none() {
+                    out.push(brief);
+                }
             }
             match sub {
                 Some(p) => lo = r.past(r.child(&p).0),
@@ -179,7 +184,7 @@ impl Index {
         let mut out = Vec::new();
         while let Some(p) = rows.next()? {
             let path = p.get_ref(0)?.as_str()?;
-            if wanted(&path[r.prefix.len()..]) {
+            if marked_dir(path).is_none() && wanted(&path[r.prefix.len()..]) {
                 out.extend(row.query_row([path], brief_row).optional()?);
             }
         }
@@ -196,6 +201,30 @@ impl Index {
             .prepare_cached(&next_in_subdir_sql(source, r.end.is_some()))?
             .query_row(params![lo, r.end, from], |row| row.get(0))
             .optional()
+    }
+
+    /// Whether anything live is in `dir`, or `dir` is itself live (D57).
+    pub fn any_live_in(&self, dir: &str) -> Result<bool> {
+        self.has_live_under(FILES, &format!("{dir}/"), &format!("{dir}0"))
+    }
+
+    /// Whether a live file is anywhere in `dir`, or on its way there if
+    /// `arriving`. Folders do not count.
+    pub fn any_file_in(&self, dir: &str, arriving: bool) -> Result<bool> {
+        for from in [FILES, ARRIVING] {
+            if from.table == ARRIVING.table && !arriving {
+                continue;
+            }
+            let found = self
+                .conn()
+                .prepare_cached(&has_file_sql(from))?
+                .query_row([format!("{dir}/"), format!("{dir}0")], |_| Ok(()))
+                .optional()?;
+            if found.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Whether any live path lies in `from .. to` (a subdirectory's range).
@@ -262,6 +291,13 @@ fn has_live_sql(from: Source) -> String {
     )
 }
 
+fn has_file_sql(from: Source) -> String {
+    format!(
+        "SELECT 1 FROM {} WHERE path >= ?1 AND path < ?2 AND {} AND {NOT_MARK} LIMIT 1",
+        from.table, from.live
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,7 +320,7 @@ mod tests {
     fn listing_queries_search_the_path_index() {
         let ix = Index::open_memory("list_plan").unwrap();
         for from in [FILES, ARRIVING] {
-            let mut queries = vec![has_live_sql(from), brief_sql(from)];
+            let mut queries = vec![has_live_sql(from), has_file_sql(from), brief_sql(from)];
             for bounded in [true, false] {
                 queries.push(next_in_subdir_sql(from, bounded));
                 queries.push(files_between_sql(from, bounded));

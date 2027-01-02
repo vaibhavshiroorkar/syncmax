@@ -236,7 +236,12 @@ fn prune(fs: &dyn Fs) -> Result<(), String> {
     put(fs, "d1/d2/f", b"1")?;
     fs.rename_noreplace("d1/d2/f", ".syncmax/history/f~1")
         .map_err(io("to history"))?;
-    fs.prune_empty_dirs("d1/d2/f").map_err(io("prune"))?;
+    for d in ["d1/d2", "d1"] {
+        ensure(
+            fs.remove_empty_dir(d).map_err(io("prune"))?,
+            "an emptied directory did not go",
+        )?;
+    }
     let seen = walk(fs)?;
     ensure(
         !seen.iter().any(|(p, _)| p.starts_with("d1")),

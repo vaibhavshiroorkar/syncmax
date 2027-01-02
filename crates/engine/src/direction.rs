@@ -3,7 +3,7 @@
 
 use syncmax_fs::Fs;
 use syncmax_index::{Delta, FileRow};
-use syncmax_types::{ChunkRef, Entry, Mtime};
+use syncmax_types::{ChunkRef, Entry, Mtime, marked_dir};
 
 use crate::{Direction, Engine, Error, Result, ScanReport};
 
@@ -166,6 +166,9 @@ impl<F: Fs> Engine<F> {
                 let peer = base.source.unwrap_or(self.cfg.device);
                 self.ix
                     .tx(|ix| ix.put_need(&peer, &base.entry, None, Some(&chunks)))?;
+            } else if let Some(dir) = marked_dir(path) {
+                self.remove_dir(dir)?;
+                self.ix.tx(|ix| ix.remove_file(path))?;
             } else {
                 self.ready_for_user(&[path])?;
                 let list = self.ix.file_chunks(row.id)?;
@@ -175,7 +178,7 @@ impl<F: Fs> Engine<F> {
                     ix.remove_file(path)?;
                     Ok(())
                 })?;
-                self.fs.prune_empty_dirs(path)?;
+                self.prune_dirs(path)?;
             }
         }
         Ok(ScanReport::default())

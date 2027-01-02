@@ -22,7 +22,7 @@ pub struct FileItem {
     /// Folder-relative, with `/`.
     pub path: String,
     pub is_dir: bool,
-    /// A directory without a file in it: only this device has it (D52).
+    /// A directory without a file in it (D57).
     pub empty: bool,
     /// Zero for a directory.
     pub size: u64,
@@ -238,11 +238,8 @@ fn takes(e: &Engine<FolderFs>) -> bool {
     e.direction() != crate::Direction::SendOnly
 }
 
-/// The names of all subdirectories of `dir`, and which of them are empty.
-fn dirs_in(
-    e: &Engine<FolderFs>,
-    dir: &str,
-) -> syncmax_daemon::engine::Result<(Vec<String>, HashSet<String>)> {
+/// The names of all subdirectories of `dir`.
+fn dirs_in(e: &Engine<FolderFs>, dir: &str) -> syncmax_daemon::engine::Result<Vec<String>> {
     let ix = e.index();
     let mut dirs = ix.list_dirs(dir, None, usize::MAX)?;
     let mut known: HashSet<String> = dirs.iter().cloned().collect();
@@ -250,22 +247,16 @@ fn dirs_in(
         let new = ix.arriving_dirs(dir)?;
         dirs.extend(new.into_iter().filter(|d| known.insert(d.clone())));
     }
-    // Noted by the last scan: one may have got its first file since.
-    let empty = e.empty_dirs(dir)?.into_iter();
-    let empty: HashSet<String> = empty.filter(|d| !known.contains(d)).collect();
-    dirs.extend(empty.iter().cloned());
-    Ok((dirs, empty))
+    Ok(dirs)
 }
 
 fn has_dirs(e: &Engine<FolderFs>, dir: &str) -> syncmax_daemon::engine::Result<bool> {
     let ix = e.index();
-    Ok(!ix.list_dirs(dir, None, 1)?.is_empty()
-        || (takes(e) && !ix.arriving_dirs(dir)?.is_empty())
-        || !e.empty_dirs(dir)?.is_empty())
+    Ok(!ix.list_dirs(dir, None, 1)?.is_empty() || (takes(e) && !ix.arriving_dirs(dir)?.is_empty()))
 }
 
 fn tree_level(e: &Engine<FolderFs>, dir: &str) -> syncmax_daemon::engine::Result<Vec<DirItem>> {
-    let (mut names, _) = dirs_in(e, dir)?;
+    let mut names = dirs_in(e, dir)?;
     names.sort_by_cached_key(|n| dir_key(n));
     names
         .into_iter()
@@ -294,12 +285,12 @@ fn page(
     let mut items = Vec::new();
     let after = match cursor {
         Cursor::Dirs(after) if words.is_empty() => {
-            let (dirs, empty) = dirs_in(e, dir)?;
+            let dirs = dirs_in(e, dir)?;
             let (names, more) = cut(dirs, |n| dir_key(n), after.map(|a| dir_key(&a)), limit);
             let next = more.then(|| format!("d:{}", names[names.len() - 1]));
             for name in names {
                 let mut item = dir_item(dir, name);
-                item.empty = empty.contains(&item.name);
+                item.empty = !ix.any_file_in(&item.path, takes)?;
                 item.removed = ix.any_absent(&item.path)?;
                 items.push(item);
             }

@@ -53,6 +53,8 @@ pub struct Params {
     /// Rename and move files and directories from the app, and make new
     /// directories (D52).
     pub move_ops: bool,
+    /// Users make, empty and delete directories in a file manager (D57).
+    pub dir_ops: bool,
 }
 
 impl Default for Params {
@@ -71,6 +73,7 @@ impl Default for Params {
             ignore_ops: false,
             remove_ops: false,
             move_ops: false,
+            dir_ops: false,
         }
     }
 }
@@ -260,9 +263,9 @@ fn remove_op(w: &mut World) {
         .index()
         .for_each_file(|r| {
             if r.here() {
-                here.push(r.entry.path);
+                here.push(item_path(r.entry.path));
             } else if !r.entry.deleted {
-                away.push(r.entry.path);
+                away.push(item_path(r.entry.path));
             }
         })
         .expect("read the index");
@@ -299,6 +302,11 @@ fn remove_op(w: &mut World) {
     }
 }
 
+/// What the app lists for an entry: a folder is known by its own path.
+fn item_path(path: String) -> String {
+    syncmax_types::marked_dir(&path).map_or(path.clone(), String::from)
+}
+
 /// Names a random move gives, among them ones in use and ones that differ
 /// in case only.
 const MOVE_TO: [&str; 10] = [
@@ -327,7 +335,7 @@ fn move_op(w: &mut World) {
         .index()
         .for_each_file(|r| {
             if !r.entry.deleted {
-                let p = r.entry.path;
+                let p = item_path(r.entry.path);
                 from.extend(p.match_indices('/').map(|(i, _)| p[..i].to_string()));
                 from.push(p);
             }
@@ -350,6 +358,30 @@ fn move_op(w: &mut World) {
     }
     w.move_items(d, &items);
 }
+
+/// Make a directory, delete one with all that is in it, or delete a file
+/// and leave its directory, as in a file manager.
+fn dir_op(w: &mut World) {
+    let d = w.rng.random_range(0..w.devices.len());
+    let fs = w.devices[d].fs.clone();
+    if fs.is_unplugged() {
+        return;
+    }
+    let roll = w.rng.random_range(0..10);
+    let dirs: Vec<String> = fs.user_dirs().into_iter().collect();
+    let files: Vec<String> = fs.user_files().into_keys().collect();
+    if roll < 3 && !dirs.is_empty() {
+        fs.user_remove_dir(&dirs[w.rng.random_range(0..dirs.len())]);
+    } else if roll < 6 && !files.is_empty() {
+        fs.user_delete_in_place(&files[w.rng.random_range(0..files.len())]);
+    } else {
+        fs.user_make_dir(DIRS[w.rng.random_range(0..DIRS.len())]);
+    }
+}
+
+/// Directories a user makes: with files in them on another device, in one
+/// another, and next to them.
+const DIRS: [&str; 6] = ["dir", "dir/sub", "dir/new", "new", "new/a/b", "lone"];
 
 fn ignore_nothing() -> syncmax_engine::IgnoreSettings {
     syncmax_engine::IgnoreSettings {
@@ -514,7 +546,7 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
     w.corrupt_rate = p.corrupt_rate;
     let c = Contents::new(&mut w);
     for step in 0..p.steps {
-        if (p.app_ops || p.direction_ops || p.ignore_ops || p.remove_ops || p.move_ops)
+        if (p.app_ops || p.direction_ops || p.ignore_ops || p.remove_ops || p.move_ops || p.dir_ops)
             && step == p.steps / 2
         {
             // Links are down most of the random phase, so little history
@@ -530,6 +562,8 @@ pub fn run_seed_world(seed: u64, p: &Params) -> (World, bool) {
             remove_op(&mut w);
         } else if p.move_ops && w.rng.random_bool(0.08) {
             move_op(&mut w);
+        } else if p.dir_ops && w.rng.random_bool(0.08) {
+            dir_op(&mut w);
         } else if p.cloud == CloudMode::Off {
             random_step(&mut w, &c, p);
         } else {

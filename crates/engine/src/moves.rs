@@ -11,16 +11,15 @@
 //! A crash in between leaves what a move in a file manager leaves, which
 //! the next scan records.
 //!
-//! Sync knows files only. An empty directory is on this device until it
-//! holds a file; the scan notes the ones it meets for the app's list.
+//! A folder without files moves too: its entry (D57) goes as a file does.
 
 use std::collections::btree_map::Entry as Slot;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::io;
 
 use syncmax_fs::{FileMeta, Fs, names};
 use syncmax_index::{FileRow, Presence};
-use syncmax_types::{Entry, Mtime};
+use syncmax_types::{Entry, Mtime, marked_dir};
 
 use crate::scan::{BATCH, local_delta};
 use crate::{Direction, Engine, Error, Result, ScanReport};
@@ -64,12 +63,6 @@ fn base(path: &str) -> &str {
 /// The directories `path` is in, from the top.
 fn dirs_of(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(i, _)| &path[..i])
-}
-
-/// Whether `path` is `dir` or in it.
-fn within(path: &str, dir: &str) -> bool {
-    path.strip_prefix(dir)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// A name every device can store.
@@ -122,12 +115,9 @@ impl<F: Fs> Engine<F> {
             if p.dir {
                 // Files no scan saw yet went along.
                 self.rescan = true;
-                self.rename_empty_dirs(&p.from, &p.to);
             }
-            if !p.files.is_empty()
-                && let Err(e) = self.fs.prune_empty_dirs(&p.from)
-            {
-                syncmax_types::log!("could not remove an empty directory", "{}: {e}", p.from);
+            if !p.files.is_empty() {
+                self.prune_dirs(&p.from)?;
             }
             done.push(p);
         }
@@ -141,68 +131,18 @@ impl<F: Fs> Engine<F> {
         Ok(Moved { report, failed })
     }
 
-    /// Make an empty directory. It is on this device only until it holds a
-    /// file.
-    pub fn make_dir(&mut self, path: &str) -> Result<()> {
+    /// Make an empty directory, here and on the other devices (D57).
+    pub fn make_dir(&mut self, path: &str, now: Mtime) -> Result<ScanReport> {
         self.may_arrange()?;
         check_name(path)?;
         self.check_free(path, None, &mut Names::default())?;
         self.not_ignored(path, true)?;
-        self.fs.make_dir(path)?;
-        self.empty_dirs.insert(path.to_string());
-        Ok(())
-    }
-
-    /// The names of the directories in `dir` ("" for the top) that hold no
-    /// file, not even an ignored one.
-    pub fn empty_dirs(&self, dir: &str) -> Result<Vec<String>> {
-        let mut out = Vec::new();
-        for path in self.empty_dirs.iter().filter(|p| split(p).0 == dir) {
-            // Noted by the last scan; it may have gone since.
-            if self.fs.is_dir(path)? {
-                out.push(base(path).to_string());
-            }
-        }
-        Ok(out)
-    }
-
-    /// Whether anything empty is at `path` or in it.
-    pub(crate) fn holds_empty_dirs(&self, path: &str) -> bool {
-        self.empty_dirs.iter().any(|d| within(d, path))
-    }
-
-    /// Remove the empty directories at `top` and in it, and then `top`
-    /// itself if nothing is left.
-    pub(crate) fn drop_empty_dirs(&mut self, top: &str) {
-        let mut dirs = BTreeSet::new();
-        for d in self.empty_dirs.iter().filter(|d| within(d, top)) {
-            let all = dirs_of(d).chain([d.as_str()]);
-            dirs.extend(all.filter(|p| within(p, top)));
-        }
-        let dirs: Vec<String> = dirs.into_iter().map(String::from).collect();
-        // The inner ones sort after the ones they are in.
-        for d in dirs.iter().rev() {
-            match self.fs.remove_empty_dir(d) {
-                Ok(true) => {
-                    self.empty_dirs.remove(d);
-                }
-                Ok(false) => {}
-                Err(e) => syncmax_types::log!("could not remove an empty directory", "{d}: {e}"),
-            }
-        }
-    }
-
-    fn rename_empty_dirs(&mut self, from: &str, to: &str) {
-        self.empty_dirs = std::mem::take(&mut self.empty_dirs)
-            .into_iter()
-            .map(|d| {
-                if within(&d, from) {
-                    format!("{to}{}", &d[from.len()..])
-                } else {
-                    d
-                }
-            })
-            .collect();
+        self.fs.make_dir(path).map_err(|e| {
+            let name = base(path);
+            refused(format!("{name} could not be made: {}.", disk_reason(&e)))
+        })?;
+        let made = self.record_dirs(&[path.to_string()], now)?;
+        Ok(self.local_report(made))
     }
 
     fn may_arrange(&mut self) -> Result<()> {
@@ -273,7 +213,7 @@ impl<F: Fs> Engine<F> {
     /// Refuse a file whose new name would not reach the other devices.
     fn check_file(&mut self, row: &FileRow, to: &str) -> Result<FileMeta> {
         let path = &row.entry.path;
-        let name = base(path);
+        let name = base(marked_dir(path).unwrap_or(path));
         if !row.here() {
             return Err(refused(format!(
                 "{name} is not on this device. Download it first."
@@ -318,10 +258,7 @@ impl<F: Fs> Engine<F> {
     /// by a file on its way here, or by an item before it in the request.
     fn check_free(&self, to: &str, from: Option<&str>, names: &mut Names) -> Result<()> {
         let (dir, name) = split(to);
-        let known = dir.is_empty()
-            || self.fs.is_dir(dir)?
-            || !self.ix.list_dirs(dir, None, 1)?.is_empty()
-            || !self.ix.list_files(dir)?.is_empty();
+        let known = dir.is_empty() || self.fs.is_dir(dir)? || self.ix.any_live_in(dir)?;
         if !known {
             return Err(refused(format!("The folder {dir} is no longer there.")));
         }
@@ -351,7 +288,6 @@ impl<F: Fs> Engine<F> {
             all.extend(ix.arriving_dirs(dir)?);
             all.extend(ix.arriving_files(dir)?.into_iter().map(|f| f.path));
         }
-        all.extend(self.empty_dirs(dir)?);
         Ok(all.iter().map(|p| base(p).to_lowercase()).collect())
     }
 
@@ -364,9 +300,15 @@ impl<F: Fs> Engine<F> {
             let mut same = Vec::with_capacity(batch.len());
             for f in batch {
                 // Written to as it moved: the scan reads it and sorts it out.
-                match self.fs.stat(&f.to) {
-                    Ok(Some(m)) if (m.size, m.mtime) == (f.meta.size, f.meta.mtime) => same.push(f),
-                    _ => self.rescan = true,
+                let as_it_was = match marked_dir(&f.to) {
+                    Some(dir) => self.fs.is_dir(dir).unwrap_or(false),
+                    None => matches!(self.fs.stat(&f.to), Ok(Some(m))
+                        if (m.size, m.mtime) == (f.meta.size, f.meta.mtime)),
+                };
+                if as_it_was {
+                    same.push(f);
+                } else {
+                    self.rescan = true;
                 }
             }
             self.ix.tx(|ix| -> Result<()> {

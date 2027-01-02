@@ -90,7 +90,7 @@ impl<F: Fs> Engine<F> {
         let changed = match keep {
             Keep::Current => {
                 let stored = self.stash(copy_path, now)?;
-                self.fs.prune_empty_dirs(copy_path)?;
+                self.prune_dirs(copy_path)?;
                 let mut gone = self.tombstone(&copy.entry, now);
                 self.ix.tx(|ix| -> Result<()> {
                     ix.add_history(&copy.entry, &stored, &chunks, now, RESOLVED)?;
@@ -194,6 +194,9 @@ impl<F: Fs> Engine<F> {
     ) -> Result<Entry> {
         let prior = self.ix.get_file(to)?;
         let live = prior.as_ref().filter(|p| !p.entry.deleted);
+        if self.fs.is_dir(to)? {
+            return Err(refused(format!("there is a folder named {to} now")));
+        }
         let delta = local_delta(&self.ix, to, live, chunks, list_hash)?;
         let stashed = match live.filter(|l| l.here()) {
             Some(l) => Some((self.ix.file_chunks(l.id)?, self.stash(to, now)?)),

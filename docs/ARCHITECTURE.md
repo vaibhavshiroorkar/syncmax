@@ -237,6 +237,16 @@ new files and after them the deletes. A crash in between is repaired by
 the next scan. Nothing is replaced, so this device keeps no history copy;
 the others keep one, as for any delete.
 
+### Empty folders (D57)
+
+V, checked by `sim/tests/folders.rs` and by random seeds with `--dir-ops`.
+An empty folder is an index entry of zero bytes at
+`<folder>/.syncmax-folder`. The engine makes or removes the folder and
+never writes that file. Older versions do write it, and so get the folder.
+The engine removes only folders that are empty, so a file nobody synced
+yet keeps its folder. Where a file and an empty folder have one name, the
+folder gives way.
+
 ### Ignored paths (D28)
 
 V, checked by `sim/tests/ignores.rs` and the simulator's audit of every

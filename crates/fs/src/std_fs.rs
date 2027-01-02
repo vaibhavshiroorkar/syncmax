@@ -312,18 +312,6 @@ impl Fs for StdFs {
         }
     }
 
-    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
-        let mut rel = path;
-        while let Some((parent, _)) = rel.rsplit_once('/') {
-            match fs::remove_dir(self.abs(parent)?) {
-                Ok(()) => rel = parent,
-                // Not empty, or already gone: stop.
-                Err(_) => break,
-            }
-        }
-        Ok(())
-    }
-
     fn is_dir(&self, path: &str) -> io::Result<bool> {
         match fs::metadata(self.abs(path)?) {
             Ok(md) => Ok(md.is_dir()),
@@ -496,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn mtime_round_trips_and_empty_dirs_prune() {
+    fn mtime_round_trips_and_empty_dirs_go() {
         let (_d, fs) = setup();
         write_user(&fs, "d1/d2/f", b"1");
         fs.set_mtime("d1/d2/f", 1_700_000_000_123_456_700).unwrap();
@@ -506,7 +494,10 @@ mod tests {
         );
         fs.rename_noreplace("d1/d2/f", ".syncmax/history/f")
             .unwrap();
-        fs.prune_empty_dirs("d1/d2/f").unwrap();
+        assert!(!fs.remove_empty_dir("d1").unwrap());
+        for d in ["d1/d2", "d1"] {
+            assert!(fs.remove_empty_dir(d).unwrap());
+        }
         assert!(!fs.abs("d1").unwrap().exists());
     }
 }

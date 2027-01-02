@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use syncmax_chunker::{Splice, apply_splice, list_hash};
 use syncmax_fs::{Fs, names};
 use syncmax_index::{Delta, FileRow, Index};
-use syncmax_types::{ChunkRef, DeviceId, Entry};
+use syncmax_types::{ChunkRef, DIR_MARK, DeviceId, Entry, marked_dir};
 
 use crate::wire::{
     self, BadMessage, Frame, GetList, Hello, INLINE_LIST_MAX, IndexBatch, Kind, ListPart,
@@ -214,6 +214,15 @@ impl<F: Fs> Engine<F> {
                     continue;
                 }
                 let e = w.to_entry()?;
+                if let Some(dir) = marked_dir(&e.path)
+                    && !e.deleted
+                    && e.size != 0
+                {
+                    // Written to on a device with an older version (D57).
+                    let why = format!("its {DIR_MARK} file is not empty on another device");
+                    held.push((dir.to_string(), why));
+                    continue;
+                }
                 if let Some(l) = ix.get_file(&e.path)?
                     && l.entry.version.dominates_or_equals(&e.version)
                 {

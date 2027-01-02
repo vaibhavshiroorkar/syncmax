@@ -33,6 +33,9 @@ pub use list::FileBrief;
 pub use needs::NeedRow;
 pub use rusqlite::Error as DbError;
 
+/// Rows that stand for a file, not for a folder (`syncmax_types::DIR_MARK`).
+pub(crate) const NOT_MARK: &str = "substr(path, -16) != '/.syncmax-folder'";
+
 pub type Result<T> = std::result::Result<T, DbError>;
 
 /// Which way changes travel for a folder on this device.

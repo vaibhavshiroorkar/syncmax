@@ -9,6 +9,52 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D57. Empty folders sync
+
+The user asked whether folders sync too, and then for the empty ones to.
+D52 had left them out. This replaces that part of it.
+
+**Decision** (V: `sim/tests/folders.rs`, `crates/app/tests/moves.rs`,
+`crates/index/tests/list.rs`, and random seeds with `--dir-ops`).
+
+- An empty folder is an ordinary index entry of zero bytes, at
+  `<folder>/.syncmax-folder`. So it has versions, deletes and conflicts as
+  a file has, and the protocol and the cloud format stay as they are.
+- This version never writes that file. It makes or removes the folder.
+- An older version writes it as a file, which makes the folder there too.
+  Once that device is updated, the next scan removes the file. V: a script
+  ran the real 0.2.24 command line program against this version,
+  2027-01-02.
+- A scan gives an entry to every folder that holds no file. The entry stays
+  while files come and go, so a folder that was made outlasts its last
+  file. A folder that came with its files still goes with the last one.
+- A folder that holds only ignored files gets no entry. If it did, one
+  deleted elsewhere would come back from a device with such files.
+- If one device has a file and another an empty folder of the same name,
+  the folder goes: only the file has bytes to lose.
+- Not solved here: a folder with files in it and a file of the same name.
+- These entries are in no file list, search or count, and the mass-change
+  guard (rule 5) does not count them.
+
+**Found by the random seeds** (2027-01-02): folders and files of one name
+made devices answer each other for ever: those with the file ended the
+folder, another one brought it back. Now every device that knows the file
+ends the folder. V: three of those seeds are a test in
+`sim/tests/folders.rs`.
+
+**Checked** (V, 2027-01-02): 1,220 seeds with folder changes on the final
+code, no failure: with moves, removes and app actions, with ignore and
+direction changes, and with a cloud store. Not tried: a real phone (U).
+
+**Rejected**:
+
+- A new kind of entry in the protocol. Older versions would not know it,
+  so an empty folder would reach only updated devices.
+- A real marker file in every empty folder. The user would see it, and a
+  folder with a hidden file in it is not empty to other programs.
+
+---
+
 ## 2027-01-02 D56. The path is always on the Files page
 
 The user: "I don't like the UI moving around". The path row was only in
@@ -152,7 +198,7 @@ random seeds with `--move-ops`).
   why. The rest move.
 - Sync still knows files only. A new folder is made on this device, and the
   others get it with its first file. The last scan notes the empty ones,
-  so the Files page can list them.
+  so the Files page can list them. (Changed by D57: empty folders sync.)
 - The mass-change guard (rule 5) is unchanged. A rename of a folder with 50
   or more files that is over a quarter of the synced folder makes the
   other devices ask first.
@@ -182,7 +228,8 @@ passed all 16 checks there. Not tried: a real phone (U).
   one file, so other devices could not tell the new file from the deleted
   one. Rename twice instead.
 
-**Would change if**: people ask for empty folders on every device.
+**Would change if**: people ask for empty folders on every device. They did,
+see D57.
 
 ---
 

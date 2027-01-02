@@ -354,7 +354,7 @@ pub struct FileInfo {
     /// Folder-relative, with `/`.
     pub path: String,
     pub is_dir: bool,
-    /// A directory without a file in it: only this device has it (D52).
+    /// A directory without a file in it (D57).
     pub empty: bool,
     /// Zero for a directory.
     pub size: i64,

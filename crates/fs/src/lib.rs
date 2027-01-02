@@ -183,10 +183,6 @@ pub trait Fs {
     fn remove_owned(&self, path: &str) -> io::Result<()>;
     /// Remove every temp file (start-up clean-up after a crash).
     fn clear_tmp(&self) -> io::Result<()>;
-    /// Remove empty directories from `path`'s parent upwards, stopping at the
-    /// root or at the first directory that is not empty.
-    fn prune_empty_dirs(&self, path: &str) -> io::Result<()>;
-
     /// Whether a directory is at `path`.
     fn is_dir(&self, path: &str) -> io::Result<bool>;
     /// Make directory `path` and any missing parents. Fails with
@@ -270,9 +266,6 @@ impl<T: Fs + ?Sized> Fs for Box<T> {
     }
     fn clear_tmp(&self) -> io::Result<()> {
         (**self).clear_tmp()
-    }
-    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
-        (**self).prune_empty_dirs(path)
     }
     fn is_dir(&self, path: &str) -> io::Result<bool> {
         (**self).is_dir(path)

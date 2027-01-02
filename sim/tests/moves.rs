@@ -70,6 +70,15 @@ fn refused(w: &mut World, d: usize, items: &[(&str, &str)]) {
     assert_eq!(w.engine(d).status().unwrap().state_hash, state);
 }
 
+/// The folders in `dir` without a file in them, as the app lists them.
+fn empty_dirs(w: &World, dir: &str) -> Vec<String> {
+    let ix = w.engine(0).index();
+    let mut all = ix.list_dirs(dir, None, usize::MAX).unwrap();
+    let path = |d: &str| format!("{dir}/{d}").trim_start_matches('/').to_string();
+    all.retain(|d| !ix.any_file_in(&path(d), true).unwrap());
+    all
+}
+
 fn all_clean(w: &World) {
     assert_eq!(check::all(w), Vec::<String>::new());
 }
@@ -104,7 +113,7 @@ fn a_folder_moves_with_everything_in_it() {
     assert_eq!(w.make_dir(0, "2026"), Some(true));
     assert_eq!(go(&mut w, 0, &[("trip", "2026/Goa")]), Some(true));
     assert_eq!(w.devices[0].fs.empty_dirs(), ["2026/Goa/empty"]);
-    assert_eq!(w.engine(0).empty_dirs("2026/Goa").unwrap(), ["empty"]);
+    assert_eq!(empty_dirs(&w, "2026/Goa"), ["empty"]);
     settle(&mut w);
     let want = [
         "2026/Goa/a.jpg",
@@ -323,7 +332,7 @@ fn empty_folders_are_made_listed_moved_and_deleted() {
     for taken in ["new", "NEW", "trip", "Trip", "notes.txt", "a/b", "CON", ""] {
         assert_eq!(w.make_dir(0, taken), Some(false), "{taken}");
     }
-    let empty = |w: &World, dir: &str| w.engine(0).empty_dirs(dir).unwrap();
+    let empty = empty_dirs;
     assert_eq!(
         (empty(&w, ""), empty(&w, "new")),
         (paths(&["new"]), paths(&["inner"]))

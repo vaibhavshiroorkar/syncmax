@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, Row, params};
 use syncmax_types::{ChunkId, ChunkRef, DeviceId, Entry, Mtime};
 
 use crate::codec::{ChunkTable, ENTRY_COLS, blob32, encode_vv, entry_at};
-use crate::{Index, Result};
+use crate::{Index, NOT_MARK, Result};
 
 /// How a version's chunk list differs from a base list the receiver may
 /// hold: the base is named by path and list hash. The added entries are
@@ -372,7 +372,7 @@ impl Index {
     /// Files on this device.
     pub fn live_file_count(&self) -> Result<u64> {
         self.conn().query_row(
-            "SELECT COUNT(*) FROM files WHERE deleted = 0 AND absent = 0",
+            &format!("SELECT COUNT(*) FROM files WHERE deleted = 0 AND absent = 0 AND {NOT_MARK}"),
             [],
             |r| r.get(0),
         )

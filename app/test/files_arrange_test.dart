@@ -170,18 +170,15 @@ void main() {
       await type(tester, 'June');
       await tap(tester, 'name-save');
       expect(changes(c), ['make dir ${c.folders.first.id} "Trips" "June"']);
-      expect(
-        find.text('Made June. Your other devices get it with its first file.'),
-        findsOne,
-      );
-      expect(find.text('Empty, only on this device'), findsOne);
+      expect(find.text('Made June.'), findsOne);
+      expect(find.text('Empty'), findsOne);
 
       // Nothing to free, and nothing to find in History.
       await tap(tester, 'menu-Trips/June');
       expect(key('remove-Trips/June'), findsNothing);
       await tap(tester, 'delete-Trips/June');
       expect(
-        find.text('The folder is empty and only on this device.'),
+        find.textContaining('The folder is empty. It goes from this device'),
         findsOne,
       );
       await tap(tester, 'files-confirm');

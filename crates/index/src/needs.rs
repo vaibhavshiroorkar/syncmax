@@ -23,6 +23,11 @@ pub struct NeedRow {
 const COLS: &str = "id, peer, path, size, mtime, version, deleted, origin, list_hash, chunk_count, \
      has_list, base_path, base_hash, sp_start, sp_removed, sp_added";
 
+/// A need `n` that could replace or delete the local file `f`. A folder
+/// (D57) holds nothing to lose.
+const TOUCHING: &str = "f.deleted = 0 AND f.absent = 0 AND n.held = 0 \
+     AND (?1 OR n.deleted = 0) AND substr(n.path, -16) != '/.syncmax-folder'";
+
 fn need_row(r: &Row) -> Result<NeedRow> {
     Ok(NeedRow {
         id: r.get(0)?,
@@ -175,8 +180,9 @@ impl Index {
     /// keeps files deleted elsewhere (D27) deletes nothing.
     pub fn needs_touching_live(&self, deletes: bool) -> Result<u64> {
         self.conn().query_row(
-            "SELECT COUNT(*) FROM needs n JOIN files f ON f.path = n.path
-               WHERE f.deleted = 0 AND f.absent = 0 AND n.held = 0 AND (?1 OR n.deleted = 0)",
+            &format!(
+                "SELECT COUNT(*) FROM needs n JOIN files f ON f.path = n.path WHERE {TOUCHING}"
+            ),
             [deletes],
             |r| r.get(0),
         )
@@ -190,11 +196,10 @@ impl Index {
         limit: u32,
     ) -> Result<Vec<(String, bool)>> {
         self.conn()
-            .prepare(
+            .prepare(&format!(
                 "SELECT n.path, n.deleted FROM needs n JOIN files f ON f.path = n.path
-                   WHERE f.deleted = 0 AND f.absent = 0 AND n.held = 0 AND (?1 OR n.deleted = 0)
-                   ORDER BY n.deleted DESC, n.path LIMIT ?2",
-            )?
+                   WHERE {TOUCHING} ORDER BY n.deleted DESC, n.path LIMIT ?2"
+            ))?
             .query_map((deletes, limit), |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect()
     }

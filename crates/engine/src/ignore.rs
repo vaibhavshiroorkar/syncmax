@@ -15,7 +15,7 @@ use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use syncmax_fs::Fs;
 pub use syncmax_index::IgnoreSettings;
 use syncmax_index::Index;
-use syncmax_types::{Entry, Mtime};
+use syncmax_types::{Entry, Mtime, marked_dir};
 
 use crate::decide::parse_conflict_name;
 use crate::{Engine, Error, Result, ScanReport};
@@ -99,8 +99,12 @@ impl Ignores {
     /// True if the file at `path` is ignored, by its own name or by a
     /// directory it is in. A conflict copy is ignored exactly when the file
     /// it copies is, whatever its own name matches: rule 4 always gets its
-    /// copy, and the copy syncs like the original.
+    /// copy, and the copy syncs like the original. A folder's entry (D57)
+    /// goes by the folder: what it is called means nothing to a pattern.
     pub fn is_ignored(&self, path: &str) -> bool {
+        if let Some(dir) = marked_dir(path) {
+            return self.dir_ignored(dir);
+        }
         let original = parse_conflict_name(path);
         let path = original.as_ref().map_or(path, |(p, _)| p.as_str());
         self.ancestor_ignored(path) || self.matcher.matched(path, false).is_ignore()

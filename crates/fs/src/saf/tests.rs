@@ -110,7 +110,7 @@ fn pruning_keeps_a_file_that_arrives_meanwhile() {
             t.put("d/late.txt", b"late");
         }
     });
-    fs.prune_empty_dirs("d/gone.txt").unwrap();
+    assert!(!fs.remove_empty_dir("d").unwrap());
     assert_eq!(read(&fs, "d/late.txt"), b"late");
     assert!(files_under(&fake, STAGE_DIR).is_empty());
 }

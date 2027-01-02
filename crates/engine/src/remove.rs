@@ -22,7 +22,7 @@ use std::io;
 
 use syncmax_fs::{Fs, TMP_DIR};
 use syncmax_index::{FileRow, Presence};
-use syncmax_types::{DeviceId, Entry, Mtime, VersionVector};
+use syncmax_types::{DeviceId, Entry, Mtime, VersionVector, marked_dir};
 
 use crate::wire::{
     AskHeld, BadMessage, Frame, Held, HeldFile, Kind, hash32, vv_from_wire, vv_to_wire,
@@ -45,6 +45,16 @@ pub(crate) struct Removal {
     refused: Vec<(String, String)>,
 }
 
+impl Removal {
+    /// `path` stays. The user asked about files: a folder's entry (D57)
+    /// is not one, and is not told of.
+    fn refuse(&mut self, path: String, why: String) {
+        if marked_dir(&path).is_none() {
+            self.refused.push((path, why));
+        }
+    }
+}
+
 struct Waiting {
     list_hash: [u8; 32],
     version: VersionVector,
@@ -56,11 +66,23 @@ struct Waiting {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RemovalStatus {
     pub id: u64,
-    /// Files no device has answered for yet. Zero: it is done.
+    /// Files and folders no device has answered for yet. Zero: it is done.
     pub waiting: usize,
     pub removed: Vec<String>,
     /// Files that stayed here, each with why.
     pub refused: Vec<(String, String)>,
+}
+
+/// The order in which things leave the disk: files first, then folders,
+/// each after the ones in it.
+pub(crate) fn leave_first<T>(items: &mut [T], path: impl Fn(&T) -> &String) {
+    items.sort_by(|a, b| {
+        let (a, b) = (path(a), path(b));
+        match (marked_dir(a), marked_dir(b)) {
+            (Some(a), Some(b)) => b.cmp(a),
+            (a_dir, b_dir) => a_dir.is_some().cmp(&b_dir.is_some()).then(a.cmp(b)),
+        }
+    });
 }
 
 fn refused(why: impl Into<String>) -> Error {
@@ -82,11 +104,8 @@ impl<F: Fs> Engine<F> {
         if !self.marker_ok()? {
             return Err(refused("the folder is stopped"));
         }
-        // A directory may hold no file (D52).
-        let rows = match self.rows_at(paths) {
-            Err(Error::Refused(_)) if paths.iter().any(|p| self.holds_empty_dirs(p)) => Vec::new(),
-            rows => rows?,
-        };
+        let mut rows = self.rows_at(paths)?;
+        leave_first(&mut rows, |r| &r.entry.path);
         for row in rows.iter().filter(|r| r.here()) {
             // Keeps the date found, which the check below goes by.
             self.same_on_disk(row)?;
@@ -104,18 +123,22 @@ impl<F: Fs> Engine<F> {
                 gone.push(e);
                 continue;
             }
+            if let Some(dir) = marked_dir(path) {
+                self.remove_dir(dir)?;
+                self.ix
+                    .tx(|_| self.record_local(&mut e, Some(row), None, &[]))?;
+                gone.push(e);
+                continue;
+            }
             let chunks = self.ix.file_chunks(row.id)?;
             let stored = self.stash(path, now)?;
-            self.fs.prune_empty_dirs(path)?;
+            self.prune_dirs(path)?;
             self.ix.tx(|ix| -> Result<()> {
                 ix.add_history(&row.entry, &stored, &chunks, now, "deleted")?;
                 self.record_local(&mut e, Some(row), None, &[])?;
                 Ok(())
             })?;
             gone.push(e);
-        }
-        for p in paths {
-            self.drop_empty_dirs(p);
         }
         Ok(self.local_report(gone))
     }
@@ -159,7 +182,7 @@ impl<F: Fs> Engine<F> {
         for row in self.rows_at(paths)?.into_iter().filter(FileRow::here) {
             let path = row.entry.path.clone();
             if let Some(why) = self.not_removable(&row)? {
-                r.refused.push((path, why));
+                r.refuse(path, why);
                 continue;
             }
             let w = Waiting {
@@ -169,7 +192,7 @@ impl<F: Fs> Engine<F> {
             };
             r.waiting.insert(path, w);
         }
-        let files: Vec<HeldFile> = r
+        let mut files: Vec<HeldFile> = r
             .waiting
             .iter()
             .map(|(path, w)| HeldFile {
@@ -178,6 +201,7 @@ impl<F: Fs> Engine<F> {
                 version: vv_to_wire(&w.version),
             })
             .collect();
+        leave_first(&mut files, |f| &f.path);
         for batch in files.chunks(ASK_BATCH) {
             for peer in &askable {
                 let ask = AskHeld {
@@ -208,13 +232,14 @@ impl<F: Fs> Engine<F> {
         if let Some(r) = &mut self.removal {
             r.unsent.clear();
             for (path, _) in std::mem::take(&mut r.waiting) {
-                r.refused.push((path, "no device answered in time".into()));
+                r.refuse(path, "no device answered in time".into());
             }
         }
     }
 
     /// Fetch files removed from this device again; directories bring back
-    /// everything in them. Returns how many are on their way.
+    /// everything in them. Returns how many files are on their way, or
+    /// folders if there is no file.
     pub fn bring_back(&mut self, paths: &[String]) -> Result<usize> {
         if self.direction == Direction::SendOnly {
             return Err(refused(
@@ -243,7 +268,11 @@ impl<F: Fs> Engine<F> {
             }
             Ok(())
         })?;
-        Ok(away.len())
+        let files = away
+            .iter()
+            .filter(|r| marked_dir(&r.entry.path).is_none())
+            .count();
+        Ok(if files == 0 { away.len() } else { files })
     }
 
     fn rows_at(&self, paths: &[String]) -> Result<Vec<FileRow>> {
@@ -369,7 +398,7 @@ impl<F: Fs> Engine<F> {
             .collect();
         for path in none {
             r.waiting.remove(&path);
-            r.refused.push((path, NOT_HELD.into()));
+            r.refuse(path, NOT_HELD.into());
         }
     }
 
@@ -402,7 +431,17 @@ impl<F: Fs> Engine<F> {
             }
             Ok(())
         })?;
+        leave_first(&mut go, |p| p);
         for path in go {
+            if let Some(dir) = marked_dir(&path) {
+                self.remove_dir(dir)?;
+                if self.fs.is_dir(dir)? {
+                    // A file in it stays, so it does.
+                    self.ix.set_presence(&path, Presence::Here)?;
+                }
+                self.settle(path, Ok(()));
+                continue;
+            }
             // Two steps, so a crash leaves the file or a temp file, never
             // half of either.
             let result = match self.move_to_temp(&path) {
@@ -424,9 +463,7 @@ impl<F: Fs> Engine<F> {
                 }
             };
             self.settle(path.clone(), result);
-            if let Err(e) = self.fs.prune_empty_dirs(&path) {
-                syncmax_types::log!("could not remove an empty directory", "{path}: {e}");
-            }
+            self.prune_dirs(&path)?;
         }
         Ok(())
     }
@@ -435,12 +472,13 @@ impl<F: Fs> Engine<F> {
         let Some(r) = &mut self.removal else { return };
         r.waiting.remove(&path);
         match result {
-            Ok(()) => r.removed.push(path),
-            Err(why) => r.refused.push((path, why)),
+            Ok(()) if marked_dir(&path).is_none() => r.removed.push(path),
+            Ok(()) => {}
+            Err(why) => r.refuse(path, why),
         }
     }
 
-    fn move_to_temp(&self, path: &str) -> io::Result<String> {
+    pub(crate) fn move_to_temp(&self, path: &str) -> io::Result<String> {
         for n in 0.. {
             let to = format!("{TMP_DIR}/removed-{n}.tmp");
             match self.fs.rename_noreplace(path, &to) {

@@ -14,6 +14,7 @@ pub mod decide;
 mod direction;
 mod exchange;
 mod fetch;
+mod folders;
 mod history;
 pub mod ignore;
 mod moves;
@@ -160,8 +161,11 @@ pub struct Engine<F: Fs> {
     guard_waiting: Option<u64>,
     stopped: Option<String>,
     rescan: bool,
-    /// Directories without a file in them, noted by the last scan (D52).
-    empty_dirs: BTreeSet<String>,
+    /// Empty directories that were to go and could not yet (D57).
+    undropped: BTreeSet<String>,
+    /// Needs with something in the way here, and the local sequence then.
+    blocked: BTreeSet<String>,
+    blocked_at: u64,
     /// Files being removed from this device only (D47).
     removal: Option<remove::Removal>,
     /// Removals started, for their ids.
@@ -200,7 +204,9 @@ impl<F: Fs> Engine<F> {
             guard_waiting: None,
             stopped: None,
             rescan: false,
-            empty_dirs: BTreeSet::new(),
+            undropped: BTreeSet::new(),
+            blocked: BTreeSet::new(),
+            blocked_at: 0,
             removal: None,
             removals: 0,
             summary: Cell::new(None),

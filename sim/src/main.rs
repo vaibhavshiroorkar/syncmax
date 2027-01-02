@@ -10,6 +10,7 @@
 //! `--remove-ops` deletes files from the app, removes them from one device
 //! only and brings them back; all come back before that check.
 //! `--move-ops` renames and moves files and folders from the app.
+//! `--dir-ops` makes, empties and deletes folders as a file manager does.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -58,6 +59,7 @@ fn main() {
         ignore_ops: args.iter().any(|a| a == "--ignore-ops"),
         remove_ops: args.iter().any(|a| a == "--remove-ops"),
         move_ops: args.iter().any(|a| a == "--move-ops"),
+        dir_ops: args.iter().any(|a| a == "--dir-ops"),
         ..Params::default()
     };
     let next = Arc::new(AtomicU64::new(start));

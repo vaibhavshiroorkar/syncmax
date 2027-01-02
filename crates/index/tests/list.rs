@@ -104,6 +104,37 @@ fn a_subdirectory_lists_only_its_direct_children() {
     assert!(ix.list_dirs("nothing", None, 10).unwrap().is_empty());
 }
 
+/// An empty folder is an entry of its own (D57): listed as a folder, and
+/// never as the file it is stored as.
+#[test]
+fn an_empty_folder_is_a_folder_and_not_a_file() {
+    use syncmax_types::dir_mark;
+    let ix = sample();
+    for dir in ["empty", "docs", "left/inner"] {
+        put(&ix, &dir_mark(dir), false);
+    }
+    put(&ix, &dir_mark("gone"), true);
+    assert_eq!(
+        ix.list_dirs("", None, 100).unwrap(),
+        ["caf\u{e9}", "docs-old", "docs", "empty", "left"]
+    );
+    assert_eq!(ix.list_dirs("left", None, 100).unwrap(), ["inner"]);
+    assert!(files(&ix, "empty").is_empty());
+    assert_eq!(files(&ix, "docs"), ["docs/one.txt", "docs/two.txt"]);
+    assert!(search(&ix, "", "folder").is_empty());
+    for (dir, live, file) in [
+        ("empty", true, false),
+        ("left", true, false),
+        ("docs", true, true),
+        ("docs/deep", true, true),
+        ("gone", false, false),
+    ] {
+        assert_eq!(ix.any_live_in(dir).unwrap(), live, "{dir}");
+        assert_eq!(ix.any_file_in(dir, true).unwrap(), file, "{dir}");
+    }
+    assert_eq!(ix.live_file_count().unwrap(), 11);
+}
+
 #[test]
 fn pages_of_one_subdirectory_give_the_same_list() {
     let ix = sample();

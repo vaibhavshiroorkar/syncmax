@@ -244,18 +244,6 @@ impl<O: SafOps> Fs for SafFs<O> {
         Ok(())
     }
 
-    fn prune_empty_dirs(&self, path: &str) -> io::Result<()> {
-        check_rel(path)?;
-        let mut rel = path;
-        while let Some((parent, _)) = rel.rsplit_once('/') {
-            if !self.drop_empty_dir(parent)? {
-                break;
-            }
-            rel = parent;
-        }
-        Ok(())
-    }
-
     fn is_dir(&self, path: &str) -> io::Result<bool> {
         check_rel(path)?;
         Ok(self.ops.stat(path)?.is_some_and(|n| n.dir))

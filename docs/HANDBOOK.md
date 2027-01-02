@@ -98,7 +98,8 @@ the window is at least 900 px wide. Click a name to go there, or the arrow
 to look inside. With the keyboard, Right opens a folder and Left closes it.
 
 V, D52. New folder makes a folder in the one shown: a button on a PC, and in
-the Add sheet on a phone. Your other devices get it with its first file.
+the Add sheet on a phone. Your other devices get it too, also while it is
+empty (D57).
 Rename and "Move to..." are in the menu of a file or folder. Pick several
 items to move them together. A file that is not on this device must be
 downloaded first.

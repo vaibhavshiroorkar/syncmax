@@ -7,7 +7,7 @@ use std::io;
 use syncmax_chunker::{ChunkKey, chunk_stream, splice_between};
 use syncmax_fs::{Fs, HISTORY_DIR, Placed, Placement, ReadSeek, names};
 use syncmax_index::{Delta, FileRow, NeedRow, Presence};
-use syncmax_types::{ChunkRef, Entry, Mtime, VersionVector, time::utc_parts};
+use syncmax_types::{ChunkRef, Entry, Mtime, VersionVector, marked_dir, time::utc_parts};
 
 use crate::decide::{Action, Ctx, decide};
 use crate::fetch::{Job, MAX_JOBS, Want};
@@ -27,6 +27,10 @@ enum Step {
     BadName(String),
     /// The sync direction keeps it out (D27).
     Hold,
+    /// An empty folder here has the name of this file (D57).
+    FolderGivesWay,
+    /// This folder's entry has the name of a file (D57).
+    EndFolder(Option<FileRow>),
     Act(Action, Option<FileRow>),
     /// Assemble the file, from local copies and from `from` if `online`.
     Fetch {
@@ -150,7 +154,9 @@ impl<F: Fs> Engine<F> {
         if self.direction == Direction::SendOnly || self.stopped.is_some() || self.guard_blocks()? {
             return Ok(());
         }
-        self.fetch.local_changed(self.ix.local_seq()?);
+        let seq = self.ix.local_seq()?;
+        self.fetch.local_changed(seq);
+        self.unblock(seq);
         let mut checked = false;
         for need in self.ix.needs_to_apply(APPLY_BATCH)? {
             let step = self.next_step(&need)?;
@@ -179,13 +185,14 @@ impl<F: Fs> Engine<F> {
     /// What to do about a need now, from the index alone.
     fn next_step(&mut self, need: &NeedRow) -> Result<Step> {
         let path = &need.entry.path;
-        if self.fetch.jobs.contains_key(path) {
+        if self.fetch.jobs.contains_key(path) || self.blocked.contains(path) {
             return Ok(Step::Wait);
         }
         // Every job slot is taken: a need that may start a job waits for
         // a free slot. Deciding the same needs again on every poll cost
         // more than writing the files (first-sync profile, 2026-12-16).
-        if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted {
+        let folder = marked_dir(path).is_some();
+        if self.fetch.jobs.len() >= MAX_JOBS && !need.entry.deleted && !folder {
             return Ok(Step::Wait);
         }
         if self.ignores.is_ignored(path) {
@@ -198,6 +205,12 @@ impl<F: Fs> Engine<F> {
             return Ok(Step::BadName(why));
         }
         let local = self.ix.get_file(path)?;
+        if let Some(dir) = marked_dir(path) {
+            let all_gone = need.entry.deleted && local.as_ref().is_none_or(|r| r.entry.deleted);
+            if !all_gone && self.no_room(dir)? {
+                return Ok(Step::EndFolder(local));
+            }
+        }
         let Some(action) = self.plan_need(local.as_ref(), &need.entry)? else {
             return Ok(Step::Hold);
         };
@@ -206,6 +219,8 @@ impl<F: Fs> Engine<F> {
             Action::Ignore | Action::Meta(_) | Action::Note(_) | Action::Delete(_) => {
                 Step::Act(action, local)
             }
+            Action::Write { .. } if folder => Step::Act(action, local),
+            Action::Write { .. } if self.gives_way(path)? => Step::FolderGivesWay,
             Action::Write { .. } | Action::CopyRemote { .. } => {
                 let Some(from) = self.fetch_from(need) else {
                     return Ok(Step::Wait);
@@ -231,15 +246,21 @@ impl<F: Fs> Engine<F> {
             Step::Wait => {}
             Step::HoldIgnored => self.ix.hold_ignored_need(need.id)?,
             Step::BadName(why) => {
-                self.held.insert(path.clone(), why);
+                let shown = marked_dir(path).unwrap_or(path);
+                self.held.insert(shown.to_string(), why);
                 self.ix.remove_need(path)?;
             }
             Step::Hold => self.ix.hold_need(need.id)?,
+            Step::FolderGivesWay => self.give_way(path, now)?,
+            Step::EndFolder(local) => self.end_dir(need, local.as_ref(), now)?,
             Step::Act(action, local) => match action {
                 Action::Ignore => self.ix.remove_need(path)?,
                 Action::Meta(e) => self.apply_meta(need, local.as_ref(), &e)?,
                 Action::Note(e) => self.note(need, &e)?,
                 Action::Delete(e) => self.apply_delete(need, local.as_ref(), &e, now)?,
+                Action::Write { entry, .. } if marked_dir(path).is_some() => {
+                    self.apply_dir(need, &entry)?;
+                }
                 other => unreachable!("{other:?} needs a job"),
             },
             Step::Fetch {
@@ -289,10 +310,10 @@ impl<F: Fs> Engine<F> {
         if let Err(p) = names::check_windows(path) {
             return Ok(Some(p.to_string()));
         }
-        Ok(self
-            .ix
-            .case_twin(path)?
-            .map(|t| format!("differs only in case from {t}")))
+        Ok(self.ix.case_twin(path)?.map(|t| {
+            let t = marked_dir(&t).unwrap_or(&t);
+            format!("differs only in case from {t}")
+        }))
     }
 
     /// Rule 5: hold back a batch that would replace or delete too much.
@@ -320,6 +341,10 @@ impl<F: Fs> Engine<F> {
     /// True when the disk still holds what the index says is at `path`.
     /// False means a local change the scanner has not seen yet.
     pub(crate) fn disk_matches(&self, path: &str, local: Option<&FileRow>) -> Result<bool> {
+        if let Some(dir) = marked_dir(path) {
+            // One that is there without an entry is as good as made.
+            return Ok(!local.is_some_and(FileRow::here) || self.fs.is_dir(dir)?);
+        }
         let disk = self.fs.stat(path)?;
         Ok(match (disk, local.filter(|l| l.here())) {
             (None, None) => true,
@@ -328,7 +353,7 @@ impl<F: Fs> Engine<F> {
         })
     }
 
-    fn source_for(need: &NeedRow, e: &Entry) -> Option<syncmax_types::DeviceId> {
+    pub(crate) fn source_for(need: &NeedRow, e: &Entry) -> Option<syncmax_types::DeviceId> {
         (e.version == need.entry.version).then_some(need.peer)
     }
 
@@ -370,9 +395,17 @@ impl<F: Fs> Engine<F> {
             self.rescan = true;
             return Ok(());
         }
+        if let Some(dir) = marked_dir(path) {
+            self.remove_dir(dir)?;
+            return self.ix.tx(|ix| -> Result<()> {
+                ix.put_file(e, Self::source_for(need, e), None, &[])?;
+                ix.remove_need(path)?;
+                Ok(())
+            });
+        }
         let chunks = self.ix.file_chunks(local.id)?;
         let stored = self.stash(path, now)?;
-        self.fs.prune_empty_dirs(path)?;
+        self.prune_dirs(path)?;
         self.ix.tx(|ix| -> Result<()> {
             ix.add_history(&local.entry, &stored, &chunks, now, "deleted")?;
             ix.put_file(e, Self::source_for(need, e), None, &[])?;
@@ -530,11 +563,7 @@ impl<F: Fs> Engine<F> {
                     );
                     self.remove_temp(&temp)
                 }
-                Ok(Placed::Taken) => {
-                    // A user file appeared at the path just now: keep it, rescan.
-                    self.rescan = true;
-                    self.remove_temp(&temp)
-                }
+                Ok(Placed::Taken) => self.path_taken(path).and_then(|()| self.remove_temp(&temp)),
                 // The temp file is left for the start-up clean-up.
                 Err(e) => Err(e.into()),
             };
@@ -630,9 +659,8 @@ impl<F: Fs> Engine<F> {
         if placed {
             self.fs.set_mtime(path, entry.mtime)?;
         } else {
-            // A user file appeared at the path just now: keep it, rescan.
             self.remove_temp(temp)?;
-            self.rescan = true;
+            self.path_taken(path)?;
         }
         let delta = match live {
             Some(l) if l.private => None,

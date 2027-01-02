@@ -165,6 +165,18 @@ fn a_new_folder_is_listed_filled_and_deleted() {
     let expected = [("2026", true), ("dir", false), ("2026/May", false)];
     assert_eq!(rows.collect::<Vec<_>>(), expected);
 
+    // The phone has them too (D57), and nobody has a file for them.
+    wait_until("the empty folders on the phone", || {
+        p.dir_phone.join("2026/May").is_dir()
+    });
+    assert_eq!(names(&p.phone, &p.folder, "2026"), [("May".into(), true)]);
+    assert_eq!(
+        std::fs::read_dir(p.dir_phone.join("2026/May"))
+            .unwrap()
+            .count(),
+        0
+    );
+
     let into = |paths_: &[&str], dir: &str| p.pc.move_items(&p.folder, &paths(paths_), dir);
     assert!(why(into(&["a.txt"], "")).contains("Already in this folder"));
     assert!(why(into(&["2026"], "2026/May")).contains("into itself"));
@@ -177,10 +189,15 @@ fn a_new_folder_is_listed_filled_and_deleted() {
             && !p.dir_phone.join("a.txt").exists()
     });
 
-    // An empty folder can go, too.
-    make("", "spare").unwrap();
-    p.pc.delete_files(&p.folder, &paths(&["spare"])).unwrap();
-    assert!(!p.dir_pc.join("spare").exists());
+    // An empty folder can go, too, and one made outside the app arrives.
+    std::fs::create_dir(p.dir_pc.join("spare")).unwrap();
+    wait_until("a folder made in Explorer on the phone", || {
+        p.dir_phone.join("spare").is_dir()
+    });
+    let n = p.phone.delete_files(&p.folder, &paths(&["spare"])).unwrap();
+    assert_eq!(n, 0, "no file was deleted");
+    assert!(!p.dir_phone.join("spare").exists());
+    wait_until("the delete on the pc", || !p.dir_pc.join("spare").exists());
     assert_eq!(names(&p.pc, &p.folder, ""), [("2026".into(), false)]);
 }
 

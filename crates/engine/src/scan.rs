@@ -1,12 +1,12 @@
 //! Scanning: compare the disk with the index and record local changes.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io;
 
 use syncmax_chunker::{chunk_stream, list_hash, splice_between};
 use syncmax_fs::{FileMeta, Fs};
 use syncmax_index::{Delta, FileRow, Index, Presence};
-use syncmax_types::{ChunkRef, Entry, Mtime};
+use syncmax_types::{ChunkRef, Entry, Mtime, marked_dir};
 
 use crate::{Engine, Result, ScanReport};
 
@@ -73,10 +73,12 @@ impl<F: Fs> Engine<F> {
             });
         }
         self.rescan = false;
+        self.retry_undropped()?;
         let mut disk: BTreeMap<String, FileMeta> = BTreeMap::new();
         let ig = &self.ignores;
         let mut files = 0;
-        let mut dirs: Vec<String> = Vec::new();
+        let mut dirs: HashSet<String> = HashSet::new();
+        let mut mark_files: Vec<String> = Vec::new();
         let mut skipped: Vec<String> = Vec::new();
         // Directories with a file somewhere in them, ignored or not.
         let mut full: HashSet<String> = HashSet::new();
@@ -85,14 +87,29 @@ impl<F: Fs> Engine<F> {
         self.fs.walk_except(
             &mut |dir| {
                 let skip = ig.dir_ignored(dir);
-                let list = if skip { &mut skipped } else { &mut dirs };
-                list.push(dir.to_string());
+                if skip {
+                    skipped.push(dir.to_string());
+                } else {
+                    dirs.insert(dir.to_string());
+                }
                 skip
             },
             &mut |m| {
+                let mark = marked_dir(&m.path).is_some();
+                if mark && m.size == 0 {
+                    mark_files.push(m.path);
+                    return;
+                }
                 mark_parents(&m.path, &mut full);
                 if ig.is_ignored(&m.path) {
                     files += 1;
+                } else if mark {
+                    // Somebody wrote in it: not ours to remove, nor to sync.
+                    syncmax_types::log!(
+                        "a folder's own name holds a file; not synced",
+                        "{}",
+                        m.path
+                    );
                 } else {
                     disk.insert(m.path.clone(), m);
                 }
@@ -102,8 +119,12 @@ impl<F: Fs> Engine<F> {
         for dir in &skipped {
             mark_parents(dir, &mut full);
         }
-        dirs.retain(|d| !full.contains(d));
-        self.empty_dirs = dirs.into_iter().collect();
+        for path in &mark_files {
+            self.drop_mark_file(path);
+        }
+        // Folders without a file, less those the index has already (D57).
+        let mut empty: BTreeSet<String> = dirs.difference(&full).cloned().collect();
+        let mut back: Vec<FileRow> = Vec::new();
         let mut changed: Vec<(FileMeta, Option<FileRow>)> = Vec::new();
         let mut gone: Vec<FileRow> = Vec::new();
         let ig = &self.ignores;
@@ -112,6 +133,18 @@ impl<F: Fs> Engine<F> {
             // gone. Its last version stays on every device.
             .for_each_file(|row| match disk.remove(&row.entry.path) {
                 _ if ig.is_ignored(&row.entry.path) => {}
+                _ if marked_dir(&row.entry.path).is_some() => {
+                    let dir = marked_dir(&row.entry.path).expect("a folder's entry");
+                    let there = dirs.contains(dir);
+                    if there && !row.entry.deleted {
+                        empty.remove(dir);
+                    }
+                    if !there && row.here() {
+                        gone.push(row);
+                    } else if there && !row.entry.deleted && !row.here() {
+                        back.push(row);
+                    }
+                }
                 Some(m) => {
                     // A file at a path removed from this device (D47) is
                     // read whatever its size and time say.
@@ -179,7 +212,12 @@ impl<F: Fs> Engine<F> {
                 Ok(())
             })?;
         }
-        self.ix.tx(|_| -> Result<()> {
+        self.ix.tx(|ix| -> Result<()> {
+            for row in &back {
+                // A new sequence, as for a file that is back.
+                ix.put_file(&row.entry, row.source, row.delta.as_ref(), &[])?;
+                ix.set_presence(&row.entry.path, Presence::Here)?;
+            }
             for row in &gone {
                 let mut e = self.tombstone(&row.entry, now);
                 self.record_local(&mut e, Some(row), None, &[])?;
@@ -187,6 +225,10 @@ impl<F: Fs> Engine<F> {
             }
             Ok(())
         })?;
+        // After the deletes: of two names that differ in case only, a
+        // device that cannot tell them apart needs the old one gone first.
+        let made: Vec<String> = empty.into_iter().filter(|d| !self.lingers(d)).collect();
+        entries.extend(self.record_dirs(&made, now)?);
         Ok(self.local_report(entries))
     }
 
@@ -211,7 +253,7 @@ impl<F: Fs> Engine<F> {
     pub(crate) fn same_on_disk(&self, row: &FileRow) -> Result<bool> {
         if !row.here() {
             // Nothing there is what the index says.
-            return Ok(self.fs.stat(&row.entry.path)?.is_none());
+            return self.disk_matches(&row.entry.path, Some(row));
         }
         Ok(self.unchanged_on_disk(row)?.is_some())
     }
@@ -220,6 +262,13 @@ impl<F: Fs> Engine<F> {
     /// None if it is another file or none.
     pub(crate) fn unchanged_on_disk(&self, row: &FileRow) -> Result<Option<FileMeta>> {
         let path = &row.entry.path;
+        if let Some(dir) = marked_dir(path) {
+            return Ok(self.fs.is_dir(dir)?.then(|| FileMeta {
+                path: path.clone(),
+                size: 0,
+                mtime: row.entry.mtime,
+            }));
+        }
         let Some(meta) = self.fs.stat(path)?.filter(|m| m.size == row.entry.size) else {
             return Ok(None);
         };

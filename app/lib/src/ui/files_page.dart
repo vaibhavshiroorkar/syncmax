@@ -981,7 +981,7 @@ class _FilesPageState extends State<FilesPage>
         if (f.removed) f,
     ];
     final one = files.length == 1 ? files.single : null;
-    // An empty folder is on this device only.
+    // An empty folder has nothing to free.
     final removable = [
       for (final f in here)
         if (!f.empty) f,
@@ -1228,8 +1228,7 @@ class _FilesPageState extends State<FilesPage>
             : _dir.isEmpty
             ? 'Nothing here yet. Files show up once the folder is scanned '
                   'or synced.'
-            : 'This folder is empty. Your other devices get it with its first '
-                  'file.',
+            : 'This folder is empty.',
       );
     }
     return const SizedBox.shrink();
@@ -1331,10 +1330,7 @@ class _FileRow extends StatelessWidget {
                             style: text.bodySmall,
                           ),
                         if (f.empty)
-                          Text(
-                            'Empty, only on this device',
-                            style: text.bodySmall,
-                          ),
+                          Text('Empty', style: text.bodySmall),
                         if (f.notSent)
                           Text('Changed here, not sent', style: text.bodySmall),
                         if (incoming != null)

@@ -49,11 +49,11 @@ impl App {
     }
 
     /// Make directory `name` in `dir` ("" for the top); returns its path.
-    /// Sync knows files only: the other devices get it with its first file.
+    /// The other devices get it too (D57).
     pub fn make_dir(&self, folder: &str, dir: &str, name: &str) -> Result<String> {
         let path = join(dir, checked_name(name)?);
         let made = path.clone();
-        self.with_engine(folder, Box::new(move |e| e.make_dir(&path)))?;
+        self.with_engine(folder, Box::new(move |e| e.make_dir(&path, now())))?;
         Ok(made)
     }
 }

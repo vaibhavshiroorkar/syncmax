@@ -198,9 +198,8 @@ String itemsText(List<FileInfo> files) {
   ].join(' and ');
 }
 
-/// Said once a new folder is made: sync knows files only (D52).
-String madeText(String path) =>
-    'Made ${baseName(path)}. Your other devices get it with its first file.';
+/// Said once a new folder is made.
+String madeText(String path) => 'Made ${baseName(path)}.';
 
 /// How moving [files] to [where] went.
 String movedText(List<FileInfo> files, MovedInfo r, String where) {
@@ -218,15 +217,17 @@ String movedText(List<FileInfo> files, MovedInfo r, String where) {
 
 /// What the user is asked before [files] are deleted on every device (D47).
 String deleteText(FolderInfo folder, List<FileInfo> files) {
-  if (files.length == 1 && files.single.empty) {
-    return 'The folder is empty and only on this device.';
-  }
   final names = [for (final p in folder.peers) p.name];
   final from = names.isEmpty
       ? 'this device'
       : names.length == 1
       ? 'this device and ${names.single}'
       : 'this device and ${names.length} others';
+  if (files.every((f) => f.empty)) {
+    return files.length == 1
+        ? 'The folder is empty. It goes from $from.'
+        : 'The folders are empty. They go from $from.';
+  }
   final days = folder.historyKeepDays;
   final time = days == null ? '' : ' for ${countText(days, 'day')}';
   if (files.length > 1) {

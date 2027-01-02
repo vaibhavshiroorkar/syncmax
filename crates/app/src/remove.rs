@@ -4,6 +4,7 @@
 use std::time::{Duration, Instant};
 
 use syncmax_daemon::folder::now;
+use syncmax_types::marked_dir;
 
 use crate::{App, Error, Result};
 
@@ -28,7 +29,13 @@ impl App {
         let paths = paths.to_vec();
         self.with_engine(
             folder,
-            Box::new(move |e| Ok(e.delete(&paths, now())?.changed.len())),
+            Box::new(move |e| {
+                let gone = e.delete(&paths, now())?.changed;
+                Ok(gone
+                    .iter()
+                    .filter(|g| marked_dir(&g.path).is_none())
+                    .count())
+            }),
         )
     }
 

@@ -564,7 +564,7 @@ class FileInfo {
   final String path;
   final bool isDir;
 
-  /// A directory without a file in it: only this device has it (D52).
+  /// A directory without a file in it (D57).
   final bool empty;
 
   /// Zero for a directory.
