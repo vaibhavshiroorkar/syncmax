@@ -8,6 +8,15 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.26 (2027-01-02)
+
+- A taken name gets a number, like `photo (2).jpg`, when you rename, move
+  or make a folder. Before, the app refused it (D58). It says which name
+  was used. V: `sim/tests/moves.rs`, `crates/app/tests/moves.rs`,
+  `app/test/files_arrange_test.dart`.
+- "Keep both" names the copy `notes (2).txt`, not `notes 2.txt`. The same
+  for a version put back with the command line.
+
 ## 0.2.25 (2027-01-02)
 
 - Empty folders sync to all your devices (D57). Making, renaming, moving

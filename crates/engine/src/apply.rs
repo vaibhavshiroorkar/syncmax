@@ -40,8 +40,10 @@ enum Step {
     },
 }
 
-/// `dir/x.txt` -> `dir/x 2.txt` for n = 2.
-pub(crate) fn numbered(path: &str, n: u32) -> String {
+/// A conflict copy's path, numbered: `dir/x (conflict, ...) 2.txt`. Not as
+/// other names are (`syncmax_types::numbered`), since versions before 0.2.26
+/// know a conflict copy by this form.
+fn numbered_copy(path: &str, n: u32) -> String {
     let (dir, name) = path.rsplit_once('/').map_or(("", path), |(d, n)| (d, n));
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 => (&name[..i], &name[i..]),
@@ -433,7 +435,7 @@ impl<F: Fs> Engine<F> {
             let p = if n == 1 {
                 want.to_string()
             } else {
-                numbered(want, n)
+                numbered_copy(want, n)
             };
             let taken = self.ix.get_file(&p)?.is_some_and(|r| !r.entry.deleted);
             if !taken && self.fs.stat(&p)?.is_none() {
@@ -743,7 +745,7 @@ mod tests {
             ".syncmax/history/x~20261214-103205-2"
         );
         assert_eq!(
-            numbered("d/x (conflict, a, b).txt", 2),
+            numbered_copy("d/x (conflict, a, b).txt", 2),
             "d/x (conflict, a, b) 2.txt"
         );
     }

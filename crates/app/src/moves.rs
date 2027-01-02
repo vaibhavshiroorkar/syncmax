@@ -8,29 +8,32 @@ use crate::{App, Error, Result};
 /// What [`App::move_items`] did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Moved {
-    pub items: usize,
+    /// Where the items that moved are now: a taken name got a number (D58).
+    pub moved: Vec<String>,
     /// Items that stayed where they were, each with why.
     pub refused: Vec<(String, String)>,
 }
 
 impl App {
     /// Give the file or directory at `path` another name, in the same
-    /// directory. Refused, with nothing changed, if the name is taken or if
-    /// the new one would not reach the other devices.
-    pub fn rename_item(&self, folder: &str, path: &str, name: &str) -> Result<()> {
+    /// directory. Returns its new path, with a number if the name was taken.
+    /// Refused, with nothing changed, if the new name would not reach the
+    /// other devices.
+    pub fn rename_item(&self, folder: &str, path: &str, name: &str) -> Result<String> {
         let name = checked_name(name)?;
         let dir = path.rsplit_once('/').map_or("", |(dir, _)| dir);
         let to = join(dir, name);
         if to == path {
-            return Ok(());
+            return Ok(to);
         }
         let items = vec![(path.to_string(), to)];
-        self.with_engine(folder, Box::new(move |e| e.move_items(&items, now())))?;
-        Ok(())
+        let done = self.with_engine(folder, Box::new(move |e| e.move_items(&items, now())))?;
+        let to = done.moved.into_iter().next();
+        Ok(to.expect("one item that did not move is an error"))
     }
 
     /// Move files and directories into directory `dir` ("" for the top).
-    /// What is in it already stays. Refused as a whole if one cannot go.
+    /// What is in it already stays as it is. Refused as a whole if one cannot go.
     pub fn move_items(&self, folder: &str, paths: &[String], dir: &str) -> Result<Moved> {
         let items: Vec<_> = paths
             .iter()
@@ -40,10 +43,9 @@ impl App {
         if items.is_empty() {
             return Err(Error::State("Already in this folder.".into()));
         }
-        let asked = items.len();
         let done = self.with_engine(folder, Box::new(move |e| e.move_items(&items, now())))?;
         Ok(Moved {
-            items: asked - done.failed.len(),
+            moved: done.moved,
             refused: done.failed,
         })
     }
@@ -52,9 +54,8 @@ impl App {
     /// The other devices get it too (D57).
     pub fn make_dir(&self, folder: &str, dir: &str, name: &str) -> Result<String> {
         let path = join(dir, checked_name(name)?);
-        let made = path.clone();
-        self.with_engine(folder, Box::new(move |e| e.make_dir(&path, now())))?;
-        Ok(made)
+        let made = self.with_engine(folder, Box::new(move |e| e.make_dir(&path, now())))?;
+        Ok(made.0)
     }
 }
 

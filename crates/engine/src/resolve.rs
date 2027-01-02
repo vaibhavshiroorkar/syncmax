@@ -13,9 +13,8 @@ use std::io;
 
 use syncmax_fs::Fs;
 use syncmax_index::{FileRow, Index, Presence};
-use syncmax_types::{ChunkRef, Entry, Mtime};
+use syncmax_types::{ChunkRef, Entry, Mtime, numbered};
 
-use crate::apply::numbered;
 use crate::decide::parse_conflict_name;
 use crate::scan::local_delta;
 use crate::{Engine, Error, Result, ScanReport};
@@ -247,13 +246,13 @@ impl<F: Fs> Engine<F> {
         Ok(e)
     }
 
-    /// `x 2.ext`, `x 3.ext`, ...: the first that is free in the index and
+    /// `x (2).ext`, `x (3).ext`, ...: the first that is free in the index and
     /// on disk.
     fn free_plain_path(&self, path: &str) -> Result<String> {
         for n in 2.. {
-            let p = numbered(path, n);
+            let p = numbered(path, n, false);
             let taken = self.ix.get_file(&p)?.is_some_and(|r| !r.entry.deleted);
-            if !taken && self.fs.stat(&p)?.is_none() {
+            if !taken && self.fs.stat(&p)?.is_none() && !self.fs.is_dir(&p)? {
                 return Ok(p);
             }
         }

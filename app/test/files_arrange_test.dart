@@ -97,6 +97,38 @@ void main() {
     expect(key('file-a.jpg'), findsNothing);
   });
 
+  testWidgets('a taken name gets a number, and the page says so', (
+    tester,
+  ) async {
+    await show(tester);
+    await menu(tester, 'a.jpg', 'rename');
+    await type(tester, 'b.tar.gz');
+    await tap(tester, 'name-save');
+    expect(
+      find.text('Renamed a.jpg to b.tar (2).gz, as b.tar.gz is taken.'),
+      findsOne,
+    );
+    expect(key('file-b.tar (2).gz'), findsOne);
+    expect(key('file-b.tar.gz'), findsOne);
+  });
+
+  test('a move says which names got a number', () {
+    String text(List<String> from, List<String> to) => movedText(
+      [for (final p in from) fileItem(p)],
+      MovedInfo(moved: to, refused: const []),
+      'Work',
+    );
+    expect(text(['a.jpg'], ['Work/a.jpg']), 'Moved a.jpg to Work.');
+    expect(
+      text(['a.jpg'], ['Work/a (2).jpg']),
+      'Moved a.jpg to Work as a (2).jpg, as the name is taken there.',
+    );
+    expect(
+      text(['a.jpg', 'b.jpg'], ['Work/a.jpg', 'Work/b (2).jpg']),
+      'Moved 2 files to Work. Taken names got a number, like b (2).jpg.',
+    );
+  });
+
   testWidgets('a folder is renamed, its whole name picked', (tester) async {
     final c = await show(tester);
     await menu(tester, 'Trips', 'rename');

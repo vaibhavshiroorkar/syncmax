@@ -275,7 +275,7 @@ abstract class RustLibApi extends BaseApi {
     required String name,
   });
 
-  Future<void> crateApiAppSyncmaxAppRenameItem({
+  Future<String> crateApiAppSyncmaxAppRenameItem({
     required SyncmaxApp that,
     required String folderId,
     required String path,
@@ -1891,7 +1891,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<void> crateApiAppSyncmaxAppRenameItem({
+  Future<String> crateApiAppSyncmaxAppRenameItem({
     required SyncmaxApp that,
     required String folderId,
     required String path,
@@ -1916,7 +1916,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_unit,
+          decodeSuccessData: sse_decode_String,
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiAppSyncmaxAppRenameItemConstMeta,
@@ -3307,7 +3307,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (arr.length != 2)
       throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
     return MovedInfo(
-      items: dco_decode_u_32(arr[0]),
+      moved: dco_decode_list_String(arr[0]),
       refused: dco_decode_list_refused_file(arr[1]),
     );
   }
@@ -4135,9 +4135,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   MovedInfo sse_decode_moved_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    var var_items = sse_decode_u_32(deserializer);
+    var var_moved = sse_decode_list_String(deserializer);
     var var_refused = sse_decode_list_refused_file(deserializer);
-    return MovedInfo(items: var_items, refused: var_refused);
+    return MovedInfo(moved: var_moved, refused: var_refused);
   }
 
   @protected
@@ -4915,7 +4915,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_moved_info(MovedInfo self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
-    sse_encode_u_32(self.items, serializer);
+    sse_encode_list_String(self.moved, serializer);
     sse_encode_list_refused_file(self.refused, serializer);
   }
 
@@ -5338,7 +5338,7 @@ class SyncmaxAppImpl extends RustOpaque implements SyncmaxApp {
   );
 
   /// Make a directory in `dir` ("" for the top); returns its path (D52).
-  /// It is on this device only until it holds a file.
+  /// The path has a number if the name was taken (D58).
   Future<String> makeDir({
     required String folderId,
     required String dir,
@@ -5460,7 +5460,8 @@ class SyncmaxAppImpl extends RustOpaque implements SyncmaxApp {
       );
 
   /// Give a file or directory another name in the same directory (D52).
-  Future<void> renameItem({
+  /// Returns its new path, with a number if the name was taken (D58).
+  Future<String> renameItem({
     required String folderId,
     required String path,
     required String name,

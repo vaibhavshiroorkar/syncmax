@@ -422,7 +422,8 @@ class _FilesPageState extends State<FilesPage>
 
   Future<void> _rename(FileInfo f) async {
     final messenger = ScaffoldMessenger.of(context);
-    String? name;
+    String? asked;
+    String? now;
     final done = await askName(
       context,
       title: f.isDir ? 'Rename folder' : 'Rename file',
@@ -430,8 +431,8 @@ class _FilesPageState extends State<FilesPage>
       name: f.name,
       isDir: f.isDir,
       save: (typed) async {
-        name = typed.trim();
-        await widget.c.app.renameItem(
+        asked = typed.trim();
+        now = await widget.c.app.renameItem(
           folderId: widget.folder.id,
           path: f.path,
           name: typed,
@@ -439,9 +440,10 @@ class _FilesPageState extends State<FilesPage>
       },
     );
     if (!done) return;
+    final name = baseName(now!);
     if (name != f.name) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Renamed ${f.name} to $name.')),
+        SnackBar(content: Text(renamedText(f.name, asked!, name))),
       );
     }
     if (!mounted) return;
@@ -1329,8 +1331,7 @@ class _FileRow extends StatelessWidget {
                             _notice(f, removing: removing)!,
                             style: text.bodySmall,
                           ),
-                        if (f.empty)
-                          Text('Empty', style: text.bodySmall),
+                        if (f.empty) Text('Empty', style: text.bodySmall),
                         if (f.notSent)
                           Text('Changed here, not sent', style: text.bodySmall),
                         if (incoming != null)

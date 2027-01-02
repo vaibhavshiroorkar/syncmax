@@ -388,7 +388,8 @@ pub struct RemovedInfo {
 
 /// What moving items did (D52).
 pub struct MovedInfo {
-    pub items: u32,
+    /// Where the items that moved are now: a taken name got a number (D58).
+    pub moved: Vec<String>,
     /// Items that stayed where they were, each with why.
     pub refused: Vec<RefusedFile>,
 }
@@ -792,7 +793,8 @@ impl SyncmaxApp {
     }
 
     /// Give a file or directory another name in the same directory (D52).
-    pub fn rename_item(&self, folder_id: String, path: String, name: String) -> Result<()> {
+    /// Returns its new path, with a number if the name was taken (D58).
+    pub fn rename_item(&self, folder_id: String, path: String, name: String) -> Result<String> {
         Ok(self.0.rename_item(&folder_id, &path, &name)?)
     }
 
@@ -806,13 +808,13 @@ impl SyncmaxApp {
     ) -> Result<MovedInfo> {
         let m = self.0.move_items(&folder_id, &paths, &dir)?;
         Ok(MovedInfo {
-            items: m.items as u32,
+            moved: m.moved,
             refused: refused(m.refused),
         })
     }
 
     /// Make a directory in `dir` ("" for the top); returns its path (D52).
-    /// It is on this device only until it holds a file.
+    /// The path has a number if the name was taken (D58).
     pub fn make_dir(&self, folder_id: String, dir: String, name: String) -> Result<String> {
         Ok(self.0.make_dir(&folder_id, &dir, &name)?)
     }

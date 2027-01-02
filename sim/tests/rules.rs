@@ -556,7 +556,7 @@ fn rule_4_keep_both_renames_the_copy() {
     for e in 0..2 {
         let f = files(&w, e);
         assert_eq!(f["dir/x.txt"], b"from d1, later");
-        assert_eq!(f["dir/x 2.txt"], b"from d0, earlier");
+        assert_eq!(f["dir/x (2).txt"], b"from d0, earlier");
         assert_eq!(f.len(), 2, "device {e}: {:?}", f.keys());
     }
 }

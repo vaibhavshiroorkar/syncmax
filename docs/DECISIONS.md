@@ -9,6 +9,31 @@ cannot bend to fit a favorite.
 
 ---
 
+## 2027-01-02 D58. A taken name gets a number
+
+The user: "syncmax should be ready to rename like (1) (2) etc if two files
+with same name". Added files had this already (D34). D52 refused.
+
+**Decision** (V: `sim/tests/moves.rs`, `crates/app/tests/moves.rs`).
+
+- Rename, move and New folder take the first free name: `photo (2).jpg`,
+  then `(3)`. A folder's number goes last: `v1.2 (2)`. Nothing is replaced,
+  and two folders are not merged.
+- The second item gets (2), as in Explorer and as added files do, not (1).
+- What counts as taken is as in D52, also other capital letters and files
+  that are still on their way.
+- The app says so: "Renamed a.jpg to b (2).jpg, as b.jpg is taken."
+- Still refused: a rename that changes capital letters only, and one where
+  the number it would get is the one it has.
+- "Keep both" and a restore on the command line use the same form.
+
+**Not changed**: two edits of one file at the same time. The copy keeps the
+device and time in its name (rule 4), so you can tell whose it is. A second
+such copy keeps its old number form, since older versions know a conflict
+copy by it.
+
+---
+
 ## 2027-01-02 D57. Empty folders sync
 
 The user asked whether folders sync too, and then for the empty ones to.
@@ -187,6 +212,7 @@ random seeds with `--move-ops`).
     here;
   - has a newer version from another device waiting;
   - would get a name that is ignored, taken, or that Windows cannot store.
+    (Changed by D58: a taken name gets a number.)
 - A name counts as taken if it differs in capital letters only, also from
   a file that is removed from this device or still on its way.
 - A Receive only folder refuses all three: its changes reach nobody.

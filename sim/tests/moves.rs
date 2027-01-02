@@ -136,17 +136,11 @@ fn a_folder_moves_with_everything_in_it() {
 #[test]
 fn several_items_move_together_or_not_at_all() {
     let mut w = shared(2, &[&TRIP[..], &[("old/b.jpg", b"other")]].concat());
-    // One name is taken, so the other stays too.
+    // One name cannot be used, so the other stays too.
     refused(
         &mut w,
         0,
-        &[("trip/a.jpg", "old/a.jpg"), ("trip/b.jpg", "old/b.jpg")],
-    );
-    // Two files of one name into one folder.
-    refused(
-        &mut w,
-        0,
-        &[("trip/b.jpg", "b.jpg"), ("old/b.jpg", "b.jpg")],
+        &[("trip/a.jpg", "old/a.jpg"), ("trip/b.jpg", "old/CON")],
     );
     let two = [("trip/a.jpg", "old/a.jpg"), ("trip/sub", "old/sub")];
     assert_eq!(go(&mut w, 0, &two), Some(true));
@@ -164,14 +158,9 @@ fn several_items_move_together_or_not_at_all() {
 }
 
 #[test]
-fn a_taken_or_impossible_name_is_refused() {
+fn an_impossible_name_is_refused() {
     let mut w = shared(2, &[&TRIP[..], &[("Old/x", b"x")]].concat());
     for (from, to) in [
-        // Another device may not tell these from what is there.
-        ("notes.txt", "trip"),
-        ("notes.txt", "TRIP"),
-        ("trip", "old"),
-        ("trip/a.jpg", "trip/B.JPG"),
         // The same name in other letters: two names for one file on most
         // disks.
         ("notes.txt", "Notes.txt"),
@@ -191,11 +180,53 @@ fn a_taken_or_impossible_name_is_refused() {
     }
     // Every file in a folder gets a longer name with it.
     refused(&mut w, 0, &[("trip", &"n".repeat(236))]);
-    // On the disk, but not scanned yet.
-    w.write(0, "fresh.txt", b"fresh");
-    refused(&mut w, 0, &[("notes.txt", "fresh.txt")]);
     settle(&mut w);
     all_clean(&w);
+}
+
+/// A taken name gets a number (D58), and nothing is replaced.
+#[test]
+fn a_taken_name_gets_a_number() {
+    let mut w = shared(
+        2,
+        &[
+            ("a.txt", b"a"),
+            ("b.txt", b"b"),
+            ("v1.2/x", b"x"),
+            ("to/b.txt", b"old"),
+            ("to/V1.2/y", b"y"),
+        ],
+    );
+    // Two at once, and the second finds the name the first one got taken.
+    let both = [("a.txt", "to/b.txt"), ("b.txt", "to/B.TXT")];
+    assert_eq!(go(&mut w, 0, &both), Some(true));
+    // A folder's name has no extension.
+    assert_eq!(go(&mut w, 0, &[("v1.2", "to/v1.2")]), Some(true));
+    // On the disk, but not scanned yet.
+    w.write(0, "fresh.txt", b"fresh");
+    w.write(0, "c.txt", b"c");
+    w.scan(0);
+    w.write(0, "d.txt", b"d");
+    assert_eq!(go(&mut w, 0, &[("c.txt", "d.txt")]), Some(true));
+    settle(&mut w);
+    for d in 0..2 {
+        let f = files(&w, d);
+        let all: Vec<_> = f.iter().map(|(p, b)| (p.as_str(), &b[..])).collect();
+        let want: [(&str, &[u8]); 8] = [
+            ("d (2).txt", b"c"),
+            ("d.txt", b"d"),
+            ("fresh.txt", b"fresh"),
+            ("to/B (3).TXT", b"b"),
+            ("to/V1.2/y", b"y"),
+            ("to/b (2).txt", b"a"),
+            ("to/b.txt", b"old"),
+            ("to/v1.2 (2)/x", b"x"),
+        ];
+        assert_eq!(all, want, "device {d}");
+    }
+    all_clean(&w);
+    // The free name would be the one it has already.
+    refused(&mut w, 0, &[("d (2).txt", "d.txt")]);
 }
 
 /// The other devices would get the delete and never the file.
@@ -208,7 +239,10 @@ fn a_file_that_is_not_here_cannot_move() {
     refused(&mut w, 1, &[("trip/a.jpg", "a.jpg")]);
     refused(&mut w, 1, &[("trip", "goa")]);
     // Its name is taken all the same.
-    refused(&mut w, 1, &[("notes.txt", "trip/a.jpg")]);
+    assert_eq!(go(&mut w, 1, &[("notes.txt", "trip/a.jpg")]), Some(true));
+    settle(&mut w);
+    assert_eq!(files(&w, 0)["trip/a.jpg"], b"a");
+    assert_eq!(files(&w, 0)["trip/a (2).jpg"], b"notes");
     // The device that has it all can, and the other follows.
     assert_eq!(go(&mut w, 0, &[("trip", "goa")]), Some(true));
     settle(&mut w);
@@ -329,14 +363,23 @@ fn empty_folders_are_made_listed_moved_and_deleted() {
     let mut w = shared(2, &TRIP);
     assert_eq!(w.make_dir(0, "new"), Some(true));
     assert_eq!(w.make_dir(0, "new/inner"), Some(true));
-    for taken in ["new", "NEW", "trip", "Trip", "notes.txt", "a/b", "CON", ""] {
-        assert_eq!(w.make_dir(0, taken), Some(false), "{taken}");
+    for wrong in ["a/b", "CON", ""] {
+        assert_eq!(w.make_dir(0, wrong), Some(false), "{wrong}");
     }
     let empty = empty_dirs;
     assert_eq!(
         (empty(&w, ""), empty(&w, "new")),
         (paths(&["new"]), paths(&["inner"]))
     );
+    for (taken, made) in [
+        ("NEW", "NEW (2)"),
+        ("trip", "trip (2)"),
+        ("notes.txt", "notes.txt (2)"),
+    ] {
+        assert_eq!(w.make_dir(0, taken), Some(true), "{taken}");
+        assert!(w.devices[0].fs.user_dirs().contains(made), "{made}");
+        w.devices[0].fs.user_remove_dir(made);
+    }
     // Still known after a restart, and one made in Explorer too.
     w.devices[0].fs.user_make_dir("byhand");
     w.restart(0);

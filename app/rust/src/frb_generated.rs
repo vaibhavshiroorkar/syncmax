@@ -4082,10 +4082,10 @@ impl SseDecode for Vec<crate::api::app::WaitReason> {
 impl SseDecode for crate::api::app::MovedInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
-        let mut var_items = <u32>::sse_decode(deserializer);
+        let mut var_moved = <Vec<String>>::sse_decode(deserializer);
         let mut var_refused = <Vec<crate::api::app::RefusedFile>>::sse_decode(deserializer);
         return crate::api::app::MovedInfo {
-            items: var_items,
+            moved: var_moved,
             refused: var_refused,
         };
     }
@@ -4904,7 +4904,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::app::KeepSide> for crate::api
 impl flutter_rust_bridge::IntoDart for crate::api::app::MovedInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
-            self.items.into_into_dart().into_dart(),
+            self.moved.into_into_dart().into_dart(),
             self.refused.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -5583,7 +5583,7 @@ impl SseEncode for Vec<crate::api::app::WaitReason> {
 impl SseEncode for crate::api::app::MovedInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
-        <u32>::sse_encode(self.items, serializer);
+        <Vec<String>>::sse_encode(self.moved, serializer);
         <Vec<crate::api::app::RefusedFile>>::sse_encode(self.refused, serializer);
     }
 }

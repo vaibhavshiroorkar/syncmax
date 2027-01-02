@@ -188,13 +188,13 @@ class _ConflictCard extends StatelessWidget {
   }
 }
 
-/// `notes.txt` -> `notes 2.txt`: the name "keep both" gives the copy when
+/// `notes.txt` -> `notes (2).txt`: the name "keep both" gives the copy when
 /// it is free (the engine counts up from 2).
 String _plainName(String path) {
   final name = baseName(path);
   final dot = name.lastIndexOf('.');
-  if (dot <= 0) return '$name 2';
-  return '${name.substring(0, dot)} 2${name.substring(dot)}';
+  if (dot <= 0) return '$name (2)';
+  return '${name.substring(0, dot)} (2)${name.substring(dot)}';
 }
 
 /// One side of a conflict: whose version, when it changed, how big, where

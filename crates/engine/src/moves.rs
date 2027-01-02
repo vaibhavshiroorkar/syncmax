@@ -3,9 +3,9 @@
 //! To the other devices a move is a new file and a delete. If only the
 //! delete reached them, the move would be a loss, so everything that could
 //! stop the new file is looked for first: bytes that are not here, a name
-//! that is ignored, taken or impossible on another device, a change the
-//! scanner has not recorded. One such file refuses the whole request, and
-//! nothing has moved yet.
+//! that is ignored or impossible on another device, a change the scanner
+//! has not recorded. One such file refuses the whole request, and nothing
+//! has moved yet. A taken name gets a number (D58).
 //!
 //! Then the disk changes, a directory in one step, and the index after it.
 //! A crash in between leaves what a move in a file manager leaves, which
@@ -19,7 +19,7 @@ use std::io;
 
 use syncmax_fs::{FileMeta, Fs, names};
 use syncmax_index::{FileRow, Presence};
-use syncmax_types::{Entry, Mtime, marked_dir};
+use syncmax_types::{Entry, Mtime, marked_dir, numbered};
 
 use crate::scan::{BATCH, local_delta};
 use crate::{Direction, Engine, Error, Result, ScanReport};
@@ -28,6 +28,8 @@ use crate::{Direction, Engine, Error, Result, ScanReport};
 #[derive(Debug, Default)]
 pub struct Moved {
     pub report: ScanReport,
+    /// Where the items that moved are now.
+    pub moved: Vec<String>,
     /// Items that stayed where they were, each with why.
     pub failed: Vec<(String, String)>,
 }
@@ -126,23 +128,29 @@ impl<F: Fs> Engine<F> {
         {
             return Err(refused(format!("{} did not move: {why}.", base(path))));
         }
+        let moved = done.iter().map(|p| p.to.clone()).collect();
         let files: Vec<Going> = done.into_iter().flat_map(|p| p.files).collect();
         let report = self.record_moves(files, now)?;
-        Ok(Moved { report, failed })
+        Ok(Moved {
+            report,
+            moved,
+            failed,
+        })
     }
 
     /// Make an empty directory, here and on the other devices (D57).
-    pub fn make_dir(&mut self, path: &str, now: Mtime) -> Result<ScanReport> {
+    /// Returns its path, with a number if the name was taken.
+    pub fn make_dir(&mut self, path: &str, now: Mtime) -> Result<(String, ScanReport)> {
         self.may_arrange()?;
         check_name(path)?;
-        self.check_free(path, None, &mut Names::default())?;
-        self.not_ignored(path, true)?;
-        self.fs.make_dir(path).map_err(|e| {
-            let name = base(path);
+        let path = self.free_name(path, None, true, &mut Names::default())?;
+        self.not_ignored(&path, true)?;
+        self.fs.make_dir(&path).map_err(|e| {
+            let name = base(&path);
             refused(format!("{name} could not be made: {}.", disk_reason(&e)))
         })?;
-        let made = self.record_dirs(&[path.to_string()], now)?;
-        Ok(self.local_report(made))
+        let made = self.record_dirs(std::slice::from_ref(&path), now)?;
+        Ok((path, self.local_report(made)))
     }
 
     fn may_arrange(&mut self) -> Result<()> {
@@ -171,15 +179,15 @@ impl<F: Fs> Engine<F> {
             if dirs_of(to).any(|d| going.contains(d)) {
                 return Err(refused("A folder cannot move into itself."));
             }
-            self.check_free(to, Some(from), &mut names)?;
-            plans.push(self.plan_move(from, to)?);
+            let dir = self.fs.is_dir(from)?;
+            let to = self.free_name(to, Some(from), dir, &mut names)?;
+            plans.push(self.plan_move(from, &to, dir)?);
         }
         Ok(plans)
     }
 
-    fn plan_move(&mut self, from: &str, to: &str) -> Result<Plan> {
+    fn plan_move(&mut self, from: &str, to: &str, dir: bool) -> Result<Plan> {
         let rows = self.ix.live_at_or_under(from)?;
-        let dir = self.fs.is_dir(from)?;
         if rows.is_empty() && !dir {
             return Err(refused(format!(
                 "{} is no longer in the folder.",
@@ -253,10 +261,17 @@ impl<F: Fs> Engine<F> {
         Ok(())
     }
 
-    /// Refuse `to` if its directory is not there, or its name is taken: on
-    /// the disk, in the index (also by a file that is not on this device),
-    /// by a file on its way here, or by an item before it in the request.
-    fn check_free(&self, to: &str, from: Option<&str>, names: &mut Names) -> Result<()> {
+    /// `to`, or `to` with the first number that makes it free (D58). A name
+    /// is taken on the disk, in the index (also by a file that is not on
+    /// this device), by a file on its way here, or by an item before it in
+    /// the request. Refused if its directory is not there.
+    fn free_name(
+        &self,
+        to: &str,
+        from: Option<&str>,
+        is_dir: bool,
+        names: &mut Names,
+    ) -> Result<String> {
         let (dir, name) = split(to);
         let known = dir.is_empty() || self.fs.is_dir(dir)? || self.ix.any_live_in(dir)?;
         if !known {
@@ -274,10 +289,20 @@ impl<F: Fs> Engine<F> {
                  apart. Use another name first.",
             ));
         }
-        if !taken.insert(lower) || self.fs.stat(to)?.is_some() || self.fs.is_dir(to)? {
-            return Err(refused(format!("There is already an item named {name}.")));
+        for n in 1.. {
+            let free = numbered(to, n, is_dir);
+            if from == Some(&free) {
+                // The number it has is the one it would get.
+                return Err(refused(format!("There is already an item named {name}.")));
+            }
+            let new = taken.insert(base(&free).to_lowercase());
+            if new && self.fs.stat(&free)?.is_none() && !self.fs.is_dir(&free)? {
+                // A number makes it longer.
+                check_name(&free)?;
+                return Ok(free);
+            }
         }
-        Ok(())
+        unreachable!("numbers run out")
     }
 
     fn names_in(&self, dir: &str) -> Result<HashSet<String>> {

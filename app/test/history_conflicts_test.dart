@@ -88,7 +88,10 @@ void main() {
     const plan = 'Reports/plan (conflict, Pixel 8, 2026-12-19 0830).docx';
     expect(find.text('From DESK-PC'), findsOneWidget);
     expect(find.text('From Pixel 8'), findsNWidgets(2));
-    expect(find.text('The copy gets a plain name, like notes 2.txt'), findsOne);
+    expect(
+      find.text('The copy gets a plain name, like notes (2).txt'),
+      findsOne,
+    );
     // The file at the path of plan.docx was deleted: no "keep this" there.
     expect(find.byKey(const Key('keep-current-$plan')), findsNothing);
 

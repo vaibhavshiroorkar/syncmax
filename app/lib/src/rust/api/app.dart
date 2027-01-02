@@ -171,7 +171,7 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   });
 
   /// Make a directory in `dir` ("" for the top); returns its path (D52).
-  /// It is on this device only until it holds a file.
+  /// The path has a number if the name was taken (D58).
   Future<String> makeDir({
     required String folderId,
     required String dir,
@@ -242,7 +242,8 @@ abstract class SyncmaxApp implements RustOpaqueInterface {
   Future<void> renameFolder({required String folderId, required String name});
 
   /// Give a file or directory another name in the same directory (D52).
-  Future<void> renameItem({
+  /// Returns its new path, with a number if the name was taken (D58).
+  Future<String> renameItem({
     required String folderId,
     required String path,
     required String name,
@@ -943,22 +944,23 @@ enum KeepSide {
 
 /// What moving items did (D52).
 class MovedInfo {
-  final int items;
+  /// Where the items that moved are now: a taken name got a number (D58).
+  final List<String> moved;
 
   /// Items that stayed where they were, each with why.
   final List<RefusedFile> refused;
 
-  const MovedInfo({required this.items, required this.refused});
+  const MovedInfo({required this.moved, required this.refused});
 
   @override
-  int get hashCode => items.hashCode ^ refused.hashCode;
+  int get hashCode => moved.hashCode ^ refused.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is MovedInfo &&
           runtimeType == other.runtimeType &&
-          items == other.items &&
+          moved == other.moved &&
           refused == other.refused;
 }
 

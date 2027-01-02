@@ -454,11 +454,7 @@ cloud drives have?" The user chose the first two (D51).
 
 What exists today is V: read in the code on 2027-01-02.
 
-- [ ] 1. **Names with (1), (2)**. Added files get `photo (2).jpg` already
-      (`upload.rs`). To do: the same for a move, a rename and a new folder,
-      which refuse a taken name now, and for a restored version and "keep
-      both", which make `photo 2.jpg`. Two different edits of one file stay
-      a conflict copy with the device's name (rule 4).
+- [x] 1. **Names with (2), (3)** (D58, 0.2.26).
 - [ ] 2. **Details in the preview**. The preview shows size, date and
       device in its title. To do: a details button with name, folder, type,
       size, dates, the device that changed it, and a photo's size in pixels.

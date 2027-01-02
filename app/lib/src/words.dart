@@ -201,14 +201,32 @@ String itemsText(List<FileInfo> files) {
 /// Said once a new folder is made.
 String madeText(String path) => 'Made ${baseName(path)}.';
 
+/// How renaming [from] to [asked] went; [now] is its name (D58).
+String renamedText(String from, String asked, String now) => now == asked
+    ? 'Renamed $from to $now.'
+    : 'Renamed $from to $now, as $asked is taken.';
+
 /// How moving [files] to [where] went.
 String movedText(List<FileInfo> files, MovedInfo r, String where) {
   final to = baseName(where);
-  if (r.refused.isEmpty) return 'Moved ${itemsText(files)} to $to.';
+  final names = {for (final f in files) baseName(f.path)};
+  final numbered = [
+    for (final p in r.moved)
+      if (!names.contains(baseName(p))) baseName(p),
+  ];
+  if (r.refused.isEmpty) {
+    if (numbered.isEmpty) return 'Moved ${itemsText(files)} to $to.';
+    if (files.length == 1) {
+      return 'Moved ${itemsText(files)} to $to as ${numbered.single}, as the '
+          'name is taken there.';
+    }
+    return 'Moved ${itemsText(files)} to $to. Taken names got a number, '
+        'like ${numbered.first}.';
+  }
   final first = r.refused.first;
-  final done = r.items == 0
+  final done = r.moved.isEmpty
       ? 'Nothing was moved.'
-      : 'Moved ${countText(r.items, 'item')} to $to.';
+      : 'Moved ${countText(r.moved.length, 'item')} to $to.';
   final name = baseName(first.path);
   return r.refused.length == 1
       ? '$done $name stays: ${first.why}.'

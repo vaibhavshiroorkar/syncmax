@@ -231,8 +231,8 @@ only cannot remove files this way.
 V, checked by `sim/tests/moves.rs` and by random seeds with `--move-ops`.
 To the other devices a move is a new file and a delete. The engine refuses
 a move, before anything changes, if the new file would not reach them: its
-bytes are not here, its new name is ignored, taken or impossible, or a
-change to it is waiting. The disk moves first, then the index records all
+bytes are not here, its new name is ignored or impossible, or a change to
+it is waiting. A taken name gets a number (D58). The disk moves first, then the index records all
 new files and after them the deletes. A crash in between is repaired by
 the next scan. Nothing is replaced, so this device keeps no history copy;
 the others keep one, as for any delete.

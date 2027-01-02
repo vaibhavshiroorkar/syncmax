@@ -13,6 +13,8 @@ use syncmax_daemon::folder::{FolderFs, now};
 use syncmax_fs::Fs;
 use syncmax_fs::names::{check_safe, check_windows};
 
+use syncmax_types::numbered;
+
 use crate::{App, Direction, Error, Result};
 
 /// A file the user picked: the name to give it and its bytes. On a PC the
@@ -239,7 +241,7 @@ fn copy_in(e: &Engine<FolderFs>, dir: &str, name: &str, mut src: File) -> io::Re
 /// file there would replace it on the other devices.
 fn place(e: &Engine<FolderFs>, temp: &str, dir: &str, name: &str) -> io::Result<String> {
     for n in 1..=MAX_COPY_NUMBER {
-        let path = join(dir, &numbered(name, n));
+        let path = join(dir, &numbered(name, n, false));
         if away(e, &path).map_err(io::Error::other)? {
             continue;
         }
@@ -281,18 +283,6 @@ fn join(dir: &str, name: &str) -> String {
     }
 }
 
-/// `name` itself for 1, else the number before the extension:
-/// `photo (2).jpg`, `README (2)`, `.env (2)`.
-fn numbered(name: &str, n: u32) -> String {
-    if n == 1 {
-        return name.to_string();
-    }
-    match name.rfind('.') {
-        Some(i) if i > 0 => format!("{} ({n}){}", &name[..i], &name[i..]),
-        _ => format!("{name} ({n})"),
-    }
-}
-
 /// A name every device can store: characters Windows refuses become `_`,
 /// and a trailing dot or space goes, as Windows drops them anyway. A name
 /// still not storable (`CON.txt`, `.syncmax`) is refused, not renamed.
@@ -317,15 +307,6 @@ fn portable_name(raw: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn numbers_go_before_the_extension() {
-        assert_eq!(numbered("photo.jpg", 1), "photo.jpg");
-        assert_eq!(numbered("photo.jpg", 2), "photo (2).jpg");
-        assert_eq!(numbered("a.tar.gz", 3), "a.tar (3).gz");
-        assert_eq!(numbered("README", 2), "README (2)");
-        assert_eq!(numbered(".env", 2), ".env (2)");
-    }
 
     #[test]
     fn names_are_made_portable_or_refused() {

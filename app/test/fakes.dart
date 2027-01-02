@@ -395,6 +395,20 @@ class FakeApp implements SyncmaxApp {
   FileInfo _at(String path) =>
       files.values.expand((x) => x).firstWhere((f) => f.path == path);
 
+  /// [name] in [dir], numbered like Rust does it if it is taken. Enough for
+  /// names with one dot.
+  String _free(String dir, String name) {
+    final taken = {for (final f in files[dir] ?? const <FileInfo>[]) f.name};
+    var free = name;
+    for (var n = 2; taken.contains(free); n++) {
+      final dot = name.lastIndexOf('.');
+      free = dot > 0
+          ? '${name.substring(0, dot)} ($n)${name.substring(dot)}'
+          : '$name ($n)';
+    }
+    return dir.isEmpty ? free : '$dir/$free';
+  }
+
   /// Move the item at [from], with what a folder holds, to [to].
   void _moveTo(String from, String to) {
     final f = _at(from);
@@ -410,7 +424,7 @@ class FakeApp implements SyncmaxApp {
   }
 
   @override
-  Future<void> renameItem({
+  Future<String> renameItem({
     required String folderId,
     required String path,
     required String name,
@@ -418,7 +432,9 @@ class FakeApp implements SyncmaxApp {
     calls.add('rename $folderId $path to "$name"');
     if (removeRefusal != null) throw removeRefusal!;
     final dir = dirName(path);
-    _moveTo(path, dir.isEmpty ? name.trim() : '$dir/${name.trim()}');
+    final to = _free(dir, name.trim());
+    _moveTo(path, to);
+    return to;
   }
 
   @override
@@ -431,10 +447,12 @@ class FakeApp implements SyncmaxApp {
     if (removeRefusal != null) throw removeRefusal!;
     final stay = {for (final r in staying) r.path};
     final gone = paths.where((p) => !stay.contains(p)).toList();
+    final moved = <String>[];
     for (final p in gone) {
-      _moveTo(p, dir.isEmpty ? baseName(p) : '$dir/${baseName(p)}');
+      moved.add(_free(dir, baseName(p)));
+      _moveTo(p, moved.last);
     }
-    return MovedInfo(items: gone.length, refused: staying);
+    return MovedInfo(moved: moved, refused: staying);
   }
 
   @override

@@ -123,17 +123,18 @@ fn why<T: std::fmt::Debug>(r: syncmax_app::Result<T>) -> String {
 }
 
 #[test]
-fn a_rename_reaches_the_other_device_and_a_taken_name_does_not() {
+fn a_rename_reaches_the_other_device_and_a_wrong_name_does_not() {
     let p = with_files();
     let rename = |path: &str, name: &str| p.phone.rename_item(&p.folder, path, name);
-    assert!(why(rename("a.txt", "DIR")).contains("already an item named DIR"));
     assert!(why(rename("a.txt", "A.txt")).contains("capital letters"));
     assert!(why(rename("a.txt", "x/y")).contains("cannot contain"));
     assert!(why(rename("a.txt", "  ")).contains("Type a name"));
     assert!(why(rename("a.txt", "what?.txt")).contains("name cannot be used"));
     assert!(why(rename("gone.txt", "b.txt")).contains("no longer"));
-    rename("a.txt", "a.txt").unwrap();
-    rename("a.txt", " letter.txt ").unwrap();
+    assert_eq!(rename("a.txt", "a.txt").unwrap(), "a.txt");
+    // A taken name gets a number (D58).
+    assert_eq!(rename("a.txt", "DIR").unwrap(), "DIR (2)");
+    assert_eq!(rename("DIR (2)", " letter.txt ").unwrap(), "letter.txt");
     rename("dir", "Trip").unwrap();
     // In the list at once, without a scan.
     let want = [
@@ -157,7 +158,8 @@ fn a_new_folder_is_listed_filled_and_deleted() {
     let make = |dir: &str, name: &str| p.pc.make_dir(&p.folder, dir, name);
     assert_eq!(make("", "2026").unwrap(), "2026");
     assert_eq!(make("2026", "May").unwrap(), "2026/May");
-    assert!(why(make("", "Dir")).contains("already"));
+    assert_eq!(make("", "Dir").unwrap(), "Dir (2)");
+    p.pc.delete_files(&p.folder, &paths(&["Dir (2)"])).unwrap();
     assert!(names(&p.pc, &p.folder, "").contains(&("2026".into(), true)));
     assert_eq!(names(&p.pc, &p.folder, "2026"), [("May".into(), true)]);
     let tree = p.pc.list_dirs(&p.folder, &paths(&["", "2026"])).unwrap();
@@ -181,7 +183,8 @@ fn a_new_folder_is_listed_filled_and_deleted() {
     assert!(why(into(&["a.txt"], "")).contains("Already in this folder"));
     assert!(why(into(&["2026"], "2026/May")).contains("into itself"));
     let moved = into(&["a.txt", "dir"], "2026/May").unwrap();
-    assert_eq!((moved.items, moved.refused), (2, vec![]));
+    assert_eq!(moved.moved, ["2026/May/a.txt", "2026/May/dir"]);
+    assert_eq!(moved.refused, []);
     assert_eq!(names(&p.pc, &p.folder, ""), [("2026".into(), false)]);
     wait_until("the files on the phone", || {
         read(&p.dir_phone.join("2026/May/a.txt")).as_deref() == Some(b"photo")
@@ -229,7 +232,7 @@ fn a_file_in_use_stays_and_the_rest_moves() {
     let r =
         p.pc.move_items(&p.folder, &paths(&["a.txt", "dir"]), "new")
             .unwrap();
-    assert_eq!((r.items, r.refused.len()), (1, 1), "{r:?}");
+    assert_eq!((r.moved.len(), r.refused.len()), (1, 1), "{r:?}");
     drop(held);
     wait_until("the folder on the phone", || {
         read(&p.dir_phone.join("new/dir/b.txt")).is_some() && !p.dir_phone.join("dir").exists()

@@ -102,7 +102,7 @@ the Add sheet on a phone. Your other devices get it too, also while it is
 empty (D57).
 Rename and "Move to..." are in the menu of a file or folder. Pick several
 items to move them together. A file that is not on this device must be
-downloaded first.
+downloaded first. A taken name gets a number, like `photo (2).jpg` (D58).
 
 V, D47. A file's or folder's menu on the Files page has two ways to get
 rid of it:

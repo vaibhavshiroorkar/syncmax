@@ -309,7 +309,7 @@ impl World {
     }
 
     pub fn make_dir(&mut self, d: usize, path: &str) -> Option<bool> {
-        self.app_call(d, |e, now| e.make_dir(path, now))
+        self.app_call(d, |e, now| e.make_dir(path, now).map(|m| m.1))
     }
 
     pub fn bring_back(&mut self, d: usize, paths: &[String]) -> Option<bool> {

@@ -4,7 +4,7 @@ use std::io;
 
 use syncmax_fs::Fs;
 use syncmax_index::HistoryRow;
-use syncmax_types::Mtime;
+use syncmax_types::{Mtime, numbered};
 
 use crate::{BadMessage, Engine, Error, HistorySettings, MIN_KEEP, Result};
 
@@ -24,8 +24,8 @@ impl<F: Fs> Engine<F> {
             .ok_or_else(|| BadMessage(format!("no history version {id}")))?;
         let mut target = row.entry.path.clone();
         let mut n = 2;
-        while self.fs.stat(&target)?.is_some() {
-            target = crate::apply::numbered(&row.entry.path, n);
+        while self.fs.stat(&target)?.is_some() || self.fs.is_dir(&target)? {
+            target = numbered(&row.entry.path, n, false);
             n += 1;
         }
         self.fs.rename_noreplace(&row.stored, &target)?;
