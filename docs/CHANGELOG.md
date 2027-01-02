@@ -8,6 +8,13 @@ Finished work, grouped by version, newest first.
   with no scripts and no outside requests. It goes online with each
   release (D49): see [plans/website.md](plans/website.md).
 
+## 0.2.27 (2027-01-02)
+
+- An open photo or text file has a Details button (i): name, folder, type,
+  exact size, the last change and the device it was made on, and a photo's
+  size in pixels. V: `app/test/viewer_test.dart`. Pixels are "Unknown" for
+  kinds Flutter cannot read, such as HEIC on Windows.
+
 ## 0.2.26 (2027-01-02)
 
 - A taken name gets a number, like `photo (2).jpg`, when you rename, move

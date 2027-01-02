@@ -41,6 +41,14 @@ String extensionOf(String path) {
 FileKind kindOf(String path) =>
     _byExtension[extensionOf(path)] ?? FileKind.other;
 
+/// A file's type in words: `JPG photo`, `MD document`, `RS file`.
+String typeText(String path) {
+  final extension = extensionOf(path).toUpperCase();
+  final kind = kindOf(path);
+  final word = kind == FileKind.other ? 'file' : kind.name;
+  return extension.isEmpty ? 'File' : '$extension $word';
+}
+
 String kindIcon(FileKind kind) => switch (kind) {
   FileKind.photo => LinePaths.image,
   FileKind.video => LinePaths.video,

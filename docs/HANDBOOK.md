@@ -139,6 +139,8 @@ V, D40. Photos, text and Markdown open inside Syncmax. Pinch, double tap
 or turn the mouse wheel to zoom; swipe or use the arrow keys for the next
 photo; tap to hide the bar. Other files open in their own app. For a
 photo or text too, use Open in another app; on a phone there is Share.
+The (i) button shows the details: name, folder, type, size, the last change
+and the device it was made on, and a photo's size in pixels.
 
 V, D38. If other devices would delete or replace many files at once (over
 1,000, or over 25% of a folder and at least 50), the folder's card says

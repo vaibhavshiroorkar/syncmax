@@ -455,9 +455,7 @@ cloud drives have?" The user chose the first two (D51).
 What exists today is V: read in the code on 2027-01-02.
 
 - [x] 1. **Names with (2), (3)** (D58, 0.2.26).
-- [ ] 2. **Details in the preview**. The preview shows size, date and
-      device in its title. To do: a details button with name, folder, type,
-      size, dates, the device that changed it, and a photo's size in pixels.
+- [x] 2. **Details in the preview** (0.2.27).
 - [ ] 3. **The PC joins a phone's folder**. The engine can do it: a code can
       ask for a folder instead of giving one (`Offer::Take`), and a PC that
       shows such a code is joined by the phone. The app has no button for

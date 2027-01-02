@@ -178,6 +178,7 @@ final screens = <String, Screen>{
   // A file in the app (D40).
   'viewer-markdown': (c, phone) => _textPage(c, 'trip.md', _trip),
   'viewer-text': (c, phone) => _textPage(c, 'notes.txt', _notes),
+  'viewer-details': (c, phone) => _textPage(c, 'notes.txt', _notes),
   // As tiles (D39).
   'files-tiles': (c, phone) => FilesPage(
     c: c..settings = c.settings.copyWith(filesGrid: true),
@@ -316,6 +317,7 @@ String? _tapAfter(String screen, AppController c) => switch (screen) {
   'pair' => 'show-code',
   'add-folder' => 'add-folder',
   'files-add' => 'files-add',
+  'viewer-details' => 'viewer-details',
   'settings' ||
   'settings-backup' ||
   'settings-send' ||

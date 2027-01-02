@@ -13,9 +13,29 @@ import 'package:syncmax/src/rust/api/app.dart';
 import 'package:syncmax/src/ui/files_page.dart';
 import 'package:syncmax/src/ui/markdown_view.dart';
 import 'package:syncmax/src/ui/theme.dart';
+import 'package:syncmax/src/ui/thumbs.dart';
 import 'package:syncmax/src/ui/viewer.dart';
+import 'package:syncmax/src/words.dart';
 
 import 'fakes.dart';
+
+/// A JPEG of 40 x 20 pixels that its EXIF data turns on its side, as phones
+/// save a photo held upright.
+final _turned = base64Decode(
+  '/9j/4QAiRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAAAAAAD/4AAQSkZJRgABAQEAYABg'
+  'AAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQ'
+  'ERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQU'
+  'FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAAUACgDASIAAhEBAxEB/8QA'
+  'HwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQID'
+  'AAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6'
+  'Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWm'
+  'p6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QA'
+  'HwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC'
+  'AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5'
+  'OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOk'
+  'paanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oA'
+  'DAMBAAIRAxEAPwD8qqKKKACiiigAooooAKKKKACiiigAooooA//Z',
+);
 
 Uint8List _bytes(String s) => utf8.encode(s);
 
@@ -78,6 +98,30 @@ void main() {
     for (final other in ['a.mp4', 'a.pdf', 'a.html', 'a.csv', 'README']) {
       expect(viewOf(other), isNull, reason: other);
     }
+  });
+
+  testWidgets('a text file has details too, without pixels', (tester) async {
+    final c = await show(
+      tester,
+      [fileItem('notes.txt', madeOn: null, size: 2)],
+      contents: {'notes.txt': _bytes('hi')},
+    );
+    await open(tester, 'notes.txt');
+    await tester.tap(find.byKey(const Key('viewer-details')));
+    await settle(tester);
+    expect(find.text(c.folders.first.name), findsOneWidget);
+    expect(find.text('TXT document'), findsOneWidget);
+    expect(find.text('2 bytes'), findsOneWidget);
+    expect(find.text('This device'), findsOneWidget);
+    expect(find.byKey(const Key('detail-pixels')), findsNothing);
+  });
+
+  test('words of the details', () {
+    expect(pixelsText(4000, 3000), '4000 x 3000 (12 megapixels)');
+    expect(pixelsText(1600, 1200), '1600 x 1200 (1.9 megapixels)');
+    expect(exactSizeText(1023), '1023 bytes');
+    expect(typeText('a/README'), 'File');
+    expect(typeText('main.rs'), 'RS file');
   });
 
   group('photos', () {
@@ -247,6 +291,45 @@ void main() {
         v.transformationController!.value.getMaxScaleOnAxis(),
         greaterThan(1.5),
       );
+    });
+
+    testWidgets('details tell what is known, and the pixels as shown', (
+      tester,
+    ) async {
+      final photo = fileItem('a.jpg', size: 2000000);
+      await show(tester, [photo], contents: {'a.jpg': _turned}, phone: true);
+      await open(tester, 'a.jpg');
+      await tester.tap(find.byKey(const Key('viewer-details')));
+      await tester.pump();
+      final line = find.byKey(const Key('detail-pixels'));
+      await tester.pump(const Duration(seconds: 1));
+      final top = tester.getTopLeft(find.byKey(const Key('detail-changed')));
+      await settle(tester);
+      String detail(String name) =>
+          tester.widget<Text>(find.byKey(Key('detail-$name'))).data!;
+      expect(line, findsOneWidget);
+      expect(detail('pixels'), '20 x 40');
+      // Nothing moved when the pixels came.
+      expect(tester.getTopLeft(find.byKey(const Key('detail-changed'))), top);
+      expect(detail('name'), 'a.jpg');
+      expect(detail('type'), 'JPG photo');
+      expect(detail('size'), '1.9 MB (2,000,000 bytes)');
+      expect(detail('changed on'), 'Pixel 8');
+      expect(detail('changed'), dateText(photo.modifiedMs));
+    });
+
+    testWidgets('a photo Flutter cannot read has unknown pixels', (
+      tester,
+    ) async {
+      await show(
+        tester,
+        [fileItem('a.heic')],
+        contents: {'a.heic': _bytes('x')},
+      );
+      await open(tester, 'a.heic');
+      await tester.tap(find.byKey(const Key('viewer-details')));
+      await settle(tester);
+      expect(find.text('Unknown'), findsOneWidget);
     });
 
     testWidgets('a tap hides the bar; share and open leave the app', (

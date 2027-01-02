@@ -13,6 +13,7 @@ import '../controller.dart';
 import '../host.dart';
 import '../rust/api/app.dart';
 import '../words.dart';
+import 'details_sheet.dart';
 import 'line_icon.dart';
 import 'markdown_view.dart';
 import 'parts.dart';
@@ -40,7 +41,7 @@ FileView? viewOf(String path) {
   return kindOf(path) == FileKind.photo ? FileView.photo : null;
 }
 
-/// Share and "Open in another app", on the right of a viewer's title.
+/// Details, Share and "Open in another app", on the right of a viewer's title.
 List<Widget> _actions(
   BuildContext context,
   AppController c,
@@ -57,6 +58,12 @@ List<Widget> _actions(
   }
 
   return [
+    IconButton(
+      key: const Key('viewer-details'),
+      tooltip: 'Details',
+      icon: const LineIcon(LinePaths.info, size: 20),
+      onPressed: () => showDetails(context, c, folder, f),
+    ),
     if (c.host.isPhone)
       IconButton(
         key: const Key('viewer-share'),

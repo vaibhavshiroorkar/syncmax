@@ -56,6 +56,33 @@ String whenText(int ms, {DateTime? now}) {
   return '$date ${t.year} $hhmm';
 }
 
+/// A moment in full, for a details list: `18 Dec 2026, 14:02`.
+String dateText(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.day} ${_months[t.month - 1]} ${t.year}, '
+      '${two(t.hour)}:${two(t.minute)}';
+}
+
+/// `2000000` -> `2,000,000`.
+String _grouped(int n) => n.toString().replaceAllMapped(
+  RegExp(r'(\d)(?=(\d{3})+$)'),
+  (m) => '${m[1]},',
+);
+
+/// `1.9 MB (2,000,000 bytes)`; the bytes alone for a tiny file.
+String exactSizeText(int bytes) => bytes < 1024
+    ? sizeText(bytes)
+    : '${sizeText(bytes)} (${_grouped(bytes)} bytes)';
+
+/// `4000 x 3000 (12 megapixels)`.
+String pixelsText(int w, int h) {
+  final mp = w * h / 1e6;
+  if (mp < 0.1) return '$w x $h';
+  final n = mp < 10 ? mp.toStringAsFixed(1) : mp.round().toString();
+  return '$w x $h ($n megapixels)';
+}
+
 /// `1 file`, `60 files`.
 String countText(int n, String thing) => n == 1 ? '1 $thing' : '$n ${thing}s';
 
